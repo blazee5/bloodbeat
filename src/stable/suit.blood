@@ -5,16 +5,18 @@ namespace bloosu
 pub struct Suit { leaves: Vec<Leaf> = [], spots: Map<str, (u64, u64)> = Map.new(), waits: bool = false, own: u64 = 0, first: u32 = PICTURES }
 
 const CARD: str = "menu-button-background"
+const SCENE: str = "menu-background"
 const EXIT: str = "menu-back"
 const LEAPER: str = "play-skip"
 const GRADE: str = "ranking-grade"
-const BENCH: [str; 28] = ["songselect-top", "songselect-bottom", CARD, "selection-tab", "star", "selection-mode", "selection-mods", "selection-random", "selection-options", "selection-mode-over", "selection-mods-over", "selection-random-over", "selection-options-over", "mode-osu-small", "mode-mania-small", "ranking-xh-small", "ranking-x-small", "ranking-sh-small", "ranking-s-small", "ranking-a-small", "ranking-b-small", "ranking-c-small", "ranking-d-small", "score-x", "section-pass", "section-fail", "arrow-warning", "play-warningarrow"]
+const BENCH: [str; 54] = ["songselect-top", "songselect-bottom", CARD, "selection-tab", "star", "selection-mode", "selection-mods", "selection-random", "selection-options", "selection-mode-over", "selection-mods-over", "selection-random-over", "selection-options-over", "mode-osu-small", "mode-mania-small", "ranking-xh-small", "ranking-x-small", "ranking-sh-small", "ranking-s-small", "ranking-a-small", "ranking-b-small", "ranking-c-small", "ranking-d-small", "score-x", "section-pass", "section-fail", "arrow-warning", "play-warningarrow", "arrow-pause", "scorebar-bg", "scorebar-marker", "scorebar-ki", "scorebar-kidanger", "scorebar-kidanger2", "inputoverlay-background", "inputoverlay-key", "selection-mod-easy", "selection-mod-nofail", "selection-mod-halftime", "selection-mod-hardrock", "selection-mod-suddendeath", "selection-mod-perfect", "selection-mod-doubletime", "selection-mod-nightcore", "selection-mod-hidden", "selection-mod-flashlight", "selection-mod-relax", "selection-mod-relax2", "selection-mod-spunout", "selection-mod-autoplay", "selection-mod-cinema", "selection-mod-random", "selection-mod-mirror", "selection-mod-target"]
+const HALTS: [str; 5] = ["pause-continue", "pause-retry", "pause-back", "pause-overlay", "fail-background"]
 const STAGE: [str; 10] = ["ranking-panel", "ranking-graph", "ranking-maxcombo", "ranking-accuracy", "ranking-perfect", "ranking-title", "ranking-retry", "ranking-replay", "pause-retry", "pause-replay"]
 const MARKED: [[str; 6]; 2] = [["hit300", "hit300g", "hit100", "hit100k", "hit50", "hit0"], ["mania-hit300", "mania-hit300g", "mania-hit200", "mania-hit100", "mania-hit50", "mania-hit0"]]
 const BESIDE: f64 = 2.2
 
 fn Suit.hang(mut s: Suit, files: Map<str, str>, name: str) -> bool needs { Mac } {
-    for (tail, shrink) in [("@2x.png", 0.5f32), (".png", 1.0)] {
+    for (tail, shrink) in [("@2x.png", 0.5f32), (".png", 1.0), ("@2x.jpg", 0.5), (".jpg", 1.0)] {
         let .Some(path) = files.lookup("$name$tail") else { continue }
         let id = Mac.picture_later(path, WIDEST)
         if id >= PICTURES { return false }
@@ -35,7 +37,8 @@ fn Suit.take(mut s: Suit, files: Map<str, str>, key: str, name: str, frames: u64
 pub fn Suit.of(files: Map<str, str>, digits: str) -> Suit needs { Mac } {
     let s = Suit {}
     for name in BENCH { s.take(files, name, if name == "score-x" { "${plain(digits)}-x" } else { name.clone() }, 0) }
-    for name in [EXIT, LEAPER] { s.take(files, name, name, FRAMES) }
+    s.take(files, SCENE, SCENE, 0)
+    for name in [EXIT, LEAPER, "scorebar-colour"] { s.take(files, name, name, FRAMES) }
     s.own = s.leaves.len()
     s
 }
@@ -51,12 +54,23 @@ pub fn Suit.open(mut s: Suit, files: Map<str, str>, grade: str, falls: bool) nee
     }
 }
 
+pub fn Suit.halt(mut s: Suit, files: Map<str, str>, own: Map<str, str>, failed: bool) needs { Mac } {
+    s.close()
+    s.first = Mac.pictures_count()
+    for name in HALTS {
+        if name == (if failed { "pause-overlay" } else { "fail-background" }) { continue }
+        let from = s.leaves.len()
+        if s.hang(own, name) || s.hang(files, name) { s.spots.insert(name.clone(), (from, 1)) }
+    }
+}
+
 pub fn Suit.close(mut s: Suit) needs { Mac } {
     if s.first >= PICTURES { return }
     Mac.pictures_cut(s.first)
     s.first = PICTURES
     s.leaves = s.leaves.slice(0, s.own)
     for name in STAGE { let _ = s.spots.remove(name) }
+    for name in HALTS { let _ = s.spots.remove(name) }
     let _ = s.spots.remove(GRADE)
     for row in MARKED { for name in row { let _ = s.spots.remove(name) } }
 }

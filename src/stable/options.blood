@@ -1,0 +1,272 @@
+namespace bloosu
+
+const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
+const OLD_ROWS: [(u64, str, Tweak, str); 70] = [
+    (0, "osu! folder", .Folder, "osu! folder"),
+    (0, "Interface", .Style, "Look"),
+    (1, "Renderer", .Frames, "Frame limiter"),
+    (1, "Renderer", .Fps, "Show FPS counter"),
+    (1, "Layout", .Full, "Fullscreen mode"),
+    (1, "Layout", .Small, "Interface size"),
+    (1, "Detail settings", .SnakeIn, "Snaking sliders"),
+    (1, "Detail settings", .SnakeOut, "Sliders shrink behind the ball"),
+    (1, "Detail settings", .Video, "Background video"),
+    (1, "Detail settings", .Story, "Storyboards"),
+    (1, "Detail settings", .Bursts, "Bursts when hit"),
+    (1, "Detail settings", .Path, "Follow points"),
+    (1, "Detail settings", .Danger, "Red edges when health is low"),
+    (1, "Detail settings", .Border, "Playfield border"),
+    (1, "Main menu", .Lean, "Parallax"),
+    (1, "Main menu", .LeanTo, "Parallax direction"),
+    (2, "General", .Dim, "Background dim"),
+    (2, "General", .Blur, "Background blur"),
+    (2, "General", .Breaks, "Don't change dim level during breaks"),
+    (2, "General", .Progress, "Progress display"),
+    (2, "General", .Errors, "Score meter"),
+    (2, "General", .ErrorSize, "Score meter size"),
+    (2, "General", .Keys, "Always show key overlay"),
+    (2, "General", .FirstRing, "Show approach circle on first \"Hidden\" object"),
+    (2, "General", .Pp, "Performance points"),
+    (2, "General", .Unstable, "Unstable rate"),
+    (2, "Interface", .Hud, "Show the interface"),
+    (2, "Interface", .Rivals, "Scoreboard"),
+    (2, "Interface", .HealthBar, "Health"),
+    (2, "Interface", .Total, "Score"),
+    (2, "Interface", .Share, "Accuracy"),
+    (2, "Interface", .Combo, "Combo"),
+    (2, "osu!mania", .Fall, "Scroll speed"),
+    (2, "osu!mania", .Upward, "Scroll direction"),
+    (3, "Volume", .Master, "Master"),
+    (3, "Volume", .Music, "Music"),
+    (3, "Volume", .Effects, "Effect"),
+    (3, "Volume", .Interface, "Interface"),
+    (3, "Volume", .MapSounds, "Ignore beatmap hitsounds"),
+    (3, "Offset adjustment", .Offset, "Universal offset"),
+    (3, "Sounds", .Stereo, "Hitsounds in stereo"),
+    (3, "Sounds", .Tone, "Interface sounds"),
+    (3, "Sounds", .FirstBreak, "Always play the first combo break"),
+    (3, "Sounds", .MenuMusic, "Music in the main menu"),
+    (3, "Sounds", .ModMusic, "Speed mods change the music in song select"),
+    (4, "Skin", .Skin, "Current skin"),
+    (4, "Skin", .MapSkin, "Ignore all beatmap skins"),
+    (4, "Skin", .MapColours, "Use beatmap combo colours"),
+    (4, "Skin", .Cursor, "Cursor size"),
+    (4, "Skin", .FitCursor, "Automatic cursor size"),
+    (4, "Skin", .Trail, "Cursor trail"),
+    (5, "Mouse", .Sense, "Sensitivity"),
+    (5, "Mouse", .Raw, "Raw input"),
+    (5, "Mouse", .Clicks, "Disable mouse buttons in play mode"),
+    (5, "Mouse", .Ripples, "Cursor ripples"),
+    (5, "Keyboard", .Left, "Left click"),
+    (5, "Keyboard", .Right, "Right click"),
+    (5, "Keyboard", .LeftMore, "Left click, second key"),
+    (5, "Keyboard", .RightMore, "Right click, second key"),
+    (5, "Keyboard", .Retry, "Quick retry"),
+    (5, "Keyboard", .Skip, "Skip cutscene"),
+    (5, "Keyboard", .Pause, "Pause, besides Esc"),
+    (5, "Keyboard", .Hide, "Toggle interface"),
+    (5, "osu!mania layout", .Four, "4K"),
+    (5, "osu!mania layout", .Five, "5K"),
+    (5, "osu!mania layout", .Six, "6K"),
+    (5, "osu!mania layout", .Seven, "7K"),
+    (5, "osu!mania layout", .Eight, "8K"),
+    (5, "osu!mania layout", .Nine, "9K"),
+    (5, "osu!mania layout", .Ten, "10K"),
+]
+const OLD_RAIL: f32 = 64.0
+const OLD_PANEL: f32 = 502.0
+const OLD_LEFT: f32 = 98.0
+const OLD_WIDE: f32 = 383.0
+const OLD_FIELD: f32 = 0.45
+const OLD_LINE: f32 = 37.0
+const OLD_LEAD: f32 = 103.0
+const HEADLINE: u32 = 0xFF62C8EF
+const TEAL: u32 = 0xFF1282A8
+const CHANGED: u32 = 0xFFFFD24A
+
+fn Tweak.turned(id: Tweak) -> bool { id is .MapSounds | .Breaks | .Clicks | .MapSkin }
+
+fn App.panel_wide(a: App) -> f32 { if a.retro() { OLD_PANEL * a.grow } else { PANEL } }
+
+fn App.rail_wide(a: App) -> f32 { if a.retro() { OLD_RAIL * a.grow } else { RAIL } }
+
+fn App.rows_from(a: App) -> f32 { if a.retro() { 0.0 } else { ROWS - 10.0 } }
+
+fn App.part_count(a: App) -> u64 { if a.retro() { OLD_PARTS.len() } else { PARTS.len() } }
+
+fn App.lead(a: App) -> f32 { if a.retro() { OLD_LEAD * a.grow } else { ROWS + 54.0 } }
+
+fn App.rail_spot(a: App, k: u64) -> Area { if a.retro() { Area { x: 0.0, y: (96.0 + k.to_f32() * OLD_RAIL) * a.grow, w: OLD_RAIL * a.grow, h: OLD_RAIL * a.grow } } else { rail_area(k) } }
+
+fn App.revert_spot(a: App, row: Area) -> Area { if a.retro() { Area { x: row.x - 24.0 * a.grow, y: row.y, w: 24.0 * a.grow, h: row.h } } else { revert_area(row) } }
+
+fn App.slider_spot(a: App, row: Area) -> Area { if a.retro() { Area { x: row.x + row.w * OLD_FIELD + 8.0 * a.grow, y: row.y, w: row.w * (1.0 - OLD_FIELD) - 20.0 * a.grow, h: row.h } } else { slider_area(row) } }
+
+fn App.on_slider(a: App, row: Area) -> bool { if a.retro() { a.pointer.x >= a.slider_spot(row).x - 12.0 * a.grow } else { a.pointer.y >= row.y + 22.0 } }
+
+fn App.old_lines(a: App) -> Vec<Line> {
+    let out: Vec<Line> = []
+    let k = a.grow
+    let (y, part) = (198.0 * k, OLD_PARTS.len())
+    let box = ""
+    let hunt = std.text.ascii_lower_str(a.hunt.trim())
+    for i in 0..OLD_ROWS.len() {
+        let (one, caption, id, name) = OLD_ROWS[i]
+        let at = knob_of(id)
+        if id is .Frames && std.os.target() is .MacOs { continue }
+        if !hunt.is_empty() && !std.text.ascii_lower_str("${OLD_PARTS[one].0} $caption $name ${KNOBS[at].name}").contains(hunt) { continue }
+        let opens = one != part
+        let heads = opens || caption != box
+        if heads { y += (if out.is_empty() { 118.0 } else if opens { 158.0 } else { 76.0 }) * k }
+        part = one
+        box = caption.clone()
+        out.push(Line { at, y, h: OLD_LINE * k, opens, heads, part, row: i })
+        y += OLD_LINE * k + a.list_tall(at)
+    }
+    out
+}
+
+fn App.old_end(a: App) -> f32 {
+    let lines = a.lines()
+    let end: f32 = 0.0
+    for l in lines { if l.opens { end = l.y - a.lead() } }
+    if lines.is_empty() { return 0.0 }
+    let last = lines[lines.len() - 1]
+    end.max(last.y + last.h + a.list_tall(last.at) + 90.0 * a.grow - a.height).max(0.0)
+}
+
+fn App.part_seen(a: App) -> u64 {
+    let now = a.part_count()
+    for l in a.lines() { if now == a.part_count() || (l.opens && l.y - a.lead() - a.slid.at < 60.0 * a.grow) { now = l.part } }
+    now
+}
+
+fn Paint.knob(mut c: Paint, at: P, k: f32, r: f32, full: f32, light: f32) {
+    c.ring(at, r * k, 1.75 * k, faded(BLUSH, light))
+    if full > 0.01 { c.disc(at, (r - 1.0) * k * full, faded(BLUSH, light)) }
+}
+
+fn App.draw_old_list(a: App, mut c: Paint, l: Line) needs { Mac } {
+    if a.unrolled != l.at || a.flow.drop < 0.02 { return }
+    let (box, all, k) = (a.list_area(l), a.choices(l.at), a.grow)
+    let (tall, size) = (a.choice_tall(), c.room.sheet().letter(16.0))
+    c.frame(box, 0.0, 0xF5000000, faded(WHITE, 0.35), 1.0)
+    if all.is_empty() && box.h > tall { c.write("Nothing found", P { x: box.x + 10.0 * k, y: box.y + 5.0 + tall / 2.0 }, size, .Plain, faded(WHITE, 0.6), 0.0) }
+    let from = a.list_from(all.len())
+    for i in 0..std.num.min(all.len(), MOST_CHOICES) {
+        let row = Area { x: box.x + 1.0, y: box.y + 5.0 + i.to_f32() * tall, w: box.w - 2.0, h: tall }
+        if row.y + row.h > box.y + box.h { break }
+        let one = all[from + i]
+        if from + i == a.picked { c.plate(row, 0.0, BLUSH) }
+        c.write(fitted(one.name, size, .Plain, row.w - 30.0 * k), P { x: row.x + 10.0 * k, y: row.y + tall / 2.0 }, size, if a.chosen_now(one) { .Bold } else { .Plain }, WHITE, 0.0)
+    }
+    if all.len() <= MOST_CHOICES { return }
+    let (room, whole) = (box.h - 10.0, all.len().to_f32())
+    c.plate(Area { x: box.x + box.w - 7.0 * k, y: box.y + 5.0 + room * from.to_f32() / whole, w: 4.0 * k, h: room * MOST_CHOICES.to_f32() / whole }, 0.0, faded(WHITE, 0.6))
+}
+
+fn App.draw_old_line(a: App, mut c: Paint, s: Sheet, l: Line) needs { Mac } {
+    let (one, k, area) = (KNOBS[l.at], s.k, a.line_area(l))
+    let (part, caption, id, name) = OLD_ROWS[l.row]
+    let (y, size) = (area.y + area.h / 2.0, s.letter(16.5))
+    if l.opens { c.write(std.text.ascii_upper_str(OLD_PARTS[part].0), P { x: area.x + area.w - 2.0 * k, y: area.y - 73.0 * k }, s.letter(32.0), .Plain, HEADLINE, 1.0) }
+    if l.heads { c.write(std.text.ascii_upper_str(caption), P { x: area.x, y: area.y - 19.0 * k }, s.letter(14.5), .Bold, WHITE, 0.0) }
+    let line = Area { x: area.x - 11.0 * k, y: area.y - (if l.heads { 29.0 * k } else { 0.0 }), w: 2.0 * k, h: area.h + a.list_tall(l.at) + (if l.heads { 29.0 * k } else { 0.0 }) }
+    c.plate(line, 0.0, 0xFF565252)
+    if !a.settings.is_plain(id) { c.plate(Area { x: area.x - 12.0 * k, y: area.y + 3.0 * k, w: 4.0 * k, h: area.h - 6.0 * k }, 0.0, if a.revert_spot(area).holds(a.pointer) { WHITE } else { CHANGED }) }
+    let warm = a.heat(1000 + l.at).warm.max(on(l.at == a.row))
+    if one.dial is .Folder {
+        c.plate(Area { x: area.x, y: area.y + 4.0 * k, w: area.w, h: area.h - 8.0 * k }, 0.0, lit(TEAL, warm))
+        c.write(fitted("$name: ${a.value_text(one)}", size, .Plain, area.w - 20.0 * k), P { x: area.x + area.w / 2.0, y }, size, .Plain, WHITE, 0.5)
+        return
+    }
+    let v = a.knobs[l.at]
+    let open = a.unfurled && a.unrolled == l.at
+    let sliding = one.dial is .Slide(_, _, _, _)
+    a.draw_old_dial(mut c, area, Face {
+        name: name.clone(),
+        text: if open && one.dial is .Skin { if a.sought.is_empty() { "Type to search!" } else { a.sought.clone() } } else { a.value_text(one) },
+        sliding,
+        share: if sliding { .Some(v) } else { .None },
+        yes: if one.dial is .Flag { .Some(if id.turned() { 1.0 - v } else { v }) } else { .None },
+        warm,
+        lit: a.waiting == .Some(id),
+        held: a.dragged == .Some(l.at),
+        drops: if one.lists() { .Some(open) } else { .None },
+    })
+    a.draw_old_list(mut c, l)
+}
+
+fn App.draw_old_dial(a: App, mut c: Paint, area: Area, f: Face) needs { Mac } {
+    let (k, y) = (a.grow, area.y + area.h / 2.0)
+    let size = c.room.sheet().letter(16.5)
+    let ink = mixed(WHITE, 0xFFFFC4D8, f.warm)
+    if f.yes is .Some(v) {
+        c.knob(P { x: area.x + 11.0 * k, y }, k, 6.5, v, 1.0)
+        c.write(fitted(f.name, size, .Plain, area.w - 27.0 * k), P { x: area.x + 27.0 * k, y }, size, .Plain, ink, 0.0)
+        return
+    }
+    c.write(f.name, P { x: area.x, y }, size, .Plain, ink, 0.0)
+    if f.sliding {
+        let rail = a.slider_spot(area)
+        let x = rail.x + rail.w * (f.share ?? 0.0)
+        c.plate(Area { x: rail.x, y: y - 0.75 * k, w: rail.w, h: 1.5 * k }, 0.0, faded(BLUSH, 0.45))
+        c.plate(Area { x: rail.x, y: y - 0.75 * k, w: x - rail.x, h: 1.5 * k }, 0.0, BLUSH)
+        c.frame(Area { x: x - 8.0 * k, y: y - 8.0 * k, w: 16.0 * k, h: 16.0 * k }, 8.0 * k, if f.held || f.warm > 0.5 { BLUSH } else { 0xFF000000 }, BLUSH, 2.0 * k)
+        return
+    }
+    let field = Area { x: area.x + area.w * OLD_FIELD, y: area.y + 6.0 * k, w: area.w * (1.0 - OLD_FIELD), h: area.h - 12.0 * k }
+    if f.drops is .Some(open) {
+        c.plate(field, 0.0, mixed(0xE0000000, 0xE03A3436, f.warm))
+        c.write(fitted(f.text, size, .Plain, field.w - 38.0 * k), P { x: field.x + 9.0 * k, y }, size, .Plain, WHITE, 0.0)
+        c.chevron(P { x: field.x + field.w - 16.0 * k, y }, 8.0 * k, 2.5 * k, if open { -std.f32.PI / 2.0 } else { std.f32.PI / 2.0 }, WHITE)
+        return
+    }
+    c.frame(field, 0.0, 0xE0000000, if f.lit { BLUSH } else { faded(WHITE, 0.4 + 0.4 * f.warm) }, 1.5 * k)
+    c.write(fitted(f.text, size, .Plain, field.w - 12.0 * k), P { x: field.x + field.w / 2.0, y }, size, .Plain, WHITE, 0.5)
+}
+
+fn App.draw_old_options(a: App, mut c: Paint) needs { Mac } {
+    let shown = a.flow.options
+    let (r, s) = (c.room, c.room.sheet())
+    c.slide = P { x: (shown - 1.0) * OLD_PANEL * s.k }
+    c.plate(Area { x: OLD_RAIL * s.k, y: 0.0, w: (OLD_PANEL - OLD_RAIL) * s.k, h: r.h }, 0.0, 0xD2000000)
+    let up = a.slid.at / s.k
+    let middle = (OLD_RAIL + OLD_PANEL) / 2.0
+    c.words(s, "Options", middle, 80.0 - up, 25.0, .Plain, WHITE, 0.5)
+    c.words(s, "Change the way bloosu behaves", middle, 107.0 - up, 17.0, .Plain, BLUSH, 0.5)
+    let sought = fitted(if a.hunt.is_empty() { "Type to search!" } else { a.hunt }, s.letter(22.0), .Plain, 330.0 * s.k)
+    let wide = measure(sought, s.letter(22.0), .Plain) / s.k
+    c.words(s, sought, middle + 15.0, 175.0 - up, 22.0, .Plain, WHITE, 0.5)
+    c.icon(ICON_SEARCH, s.at(middle - wide / 2.0 - 7.0, 176.0 - up), s.letter(26.0), WHITE)
+    let lines = a.lines()
+    for l in lines {
+        let area = a.line_area(l)
+        if area.y - 100.0 * s.k > r.h || area.y + area.h + a.list_tall(l.at) < 0.0 { continue }
+        a.draw_old_line(mut c, s, l)
+    }
+    if lines.is_empty() { c.words(s, "Nothing found", middle, 240.0, 17.0, .Plain, faded(WHITE, 0.7), 0.5) }
+    a.draw_rail(mut c, .Options)
+    c.plate(Area { x: 0.0, y: 0.0, w: OLD_RAIL * s.k, h: r.h }, 0.0, 0xF0000000)
+    c.plate(s.area(OLD_RAIL - 6.0, 96.0 + a.flow.part * OLD_RAIL, 6.0, OLD_RAIL), 0.0, BLUSH)
+    let now = a.part_seen()
+    for n in 0..OLD_PARTS.len() {
+        let spot = a.rail_spot(n)
+        c.icon(OLD_PARTS[n].1, P { x: OLD_RAIL * s.k / 2.0, y: spot.y + spot.h / 2.0 }, s.letter(25.0), faded(WHITE, if n == now { 1.0 } else { 0.55 + 0.35 * a.heat(1200 + n).warm }))
+    }
+    a.draw_way_back(mut c, s, a.dye())
+    c.slide = P {}
+    for l in lines {
+        let area = a.line_area(l)
+        if !(KNOBS[l.at].dial is .Slide(_, _, _, _)) || !(a.dragged == .Some(l.at) || (a.dragged is .None && area.holds(a.pointer) && a.on_slider(area))) { continue }
+        c.told_at(a.value_text(KNOBS[l.at]), P { x: a.pointer.x, y: area.y + area.h }, s)
+    }
+}
+
+fn Paint.told_at(mut c: Paint, text: str, at: P, s: Sheet) needs { Mac } {
+    let size = s.letter(14.0)
+    let wide = measure(text, size, .Plain) + 14.0 * s.k
+    let note = Area { x: (at.x + 12.0 * s.k).min(c.room.w - wide - 5.0), y: at.y, w: wide, h: 25.0 * s.k }
+    c.frame(note, 4.0 * s.k, 0xF0000000, faded(WHITE, 0.6), 1.0)
+    c.write(text, P { x: note.x + wide / 2.0, y: note.y + note.h / 2.0 }, size, .Plain, WHITE, 0.5)
+}

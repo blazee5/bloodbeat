@@ -120,7 +120,7 @@ const SLANT: f32 = 0.2
 
 @derive(Copy) pub struct Area { x: f32, y: f32, w: f32, h: f32 }
 
-pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0, dim: f32 = 1.0, slide: P = P {}, warp: Option<Stance> = .None }
+pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0, dim: f32 = 1.0, slide: P = P {}, warp: Option<Stance> = .None, tilt: f32 = 0.0 }
 
 pub fn Area.holds(a: Area, p: P) -> bool { p.x >= a.x && p.x < a.x + a.w && p.y >= a.y && p.y < a.y + a.h }
 
@@ -150,6 +150,7 @@ pub fn Paint.start(mut p: Paint) needs { Mac } {
     p.dim = 1.0
     p.slide = P {}
     p.warp = .None
+    p.tilt = 0.0
     Mac.size(mut p.room)
 }
 
@@ -295,7 +296,7 @@ pub fn Paint.write(mut p: Paint, text: str, at: P, size: f32, weight: Weight, fi
     let slot = Slot {}
     for code in text.chars() {
         Mac.glyph(code, weight.number(), size, mut slot)
-        if slot.w > 0.0 { p.put(Inst { x: (pen * s).round() / s + slot.dx, y: base + slot.dy, w: slot.w / s, h: slot.h / s, a: slot.u, b: slot.v, c: slot.w, d: slot.h, fill, kind: GLYPH }) }
+        if slot.w > 0.0 { p.put(Inst { x: (pen * s).round() / s + slot.dx - p.tilt * (slot.dy + slot.h / s / 2.0), y: base + slot.dy, w: slot.w / s, h: slot.h / s, a: slot.u, b: slot.v, c: slot.w, d: slot.h, fill, kind: GLYPH, q: p.tilt }) }
         pen += slot.step
     }
 }

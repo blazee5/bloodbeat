@@ -24,6 +24,7 @@ fn App.strip_area(a: App, r: Room, i: u64) -> Area {
 fn control_area(r: Room, i: u64) -> Area { Area { x: r.w - 18.0 - 15.0 - (2 - i).to_f32() * 32.0 - 8.0, y: 102.0, w: 31.0, h: 31.0 } }
 
 fn App.menu_spots(a: App, r: Room) -> Vec<Button> {
+    if a.retro() { return a.foyer_spots(r) }
     let out = [Button { id: SPOT_GEAR, area: Area { x: r.pad, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_HOME, area: Area { x: r.pad + 46.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_NOTE, area: Area { x: r.w - 148.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_FACE, area: a.face_area(r), lean: false }]
     if !a.library.songs.is_empty() { for i in 0..3u64 { out.push(Button { id: SPOT_LAST + i, area: control_area(r, i), lean: false }) } }
     if a.opened { for i in 0..STRIP.len() { out.push(Button { id: SPOT_STRIP + i, area: a.strip_area(r, i) }) } }
@@ -69,30 +70,37 @@ fn App.to_select(mut a: App) needs { Mac, std.sys.Fs } {
     a.go(.Select)
 }
 
-fn App.do_menu(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
+fn App.shuffle(mut a: App) needs { Mac, std.sys.Fs } {
+    if !a.library.songs.is_empty() {
+        a.next_song()
+        let chart = a.draw_lot() % a.library.songs[a.song].charts.len()
+        let song = a.song
+        a.choose(song, chart)
+    }
+    a.to_select()
+}
+
+fn App.do_menu(mut a: App, id: u64, r: Room) needs { Mac, std.sys.Fs } {
     match id {
         WARM_MARK => {
             a.push_mark()
-            if a.opened { a.to_select() } else { a.opened = true }
+            if !a.opened { a.opened = true } else if a.retro() && !a.lining { a.lining = true } else { a.to_select() }
         }
         SPOT_GEAR => a.toggle_panel(.Options),
         SPOT_HOME => { a.opened = false }
         SPOT_NOTE | SPOT_PAUSE => a.hold_music(),
         SPOT_FACE => a.toggle_panel(.Gate),
+        SPOT_DIRECT => a.open_market(),
         SPOT_LAST => a.last_song(),
         SPOT_NEXT => a.next_song(),
+        SPOT_RUN => { if a.held { a.hold_music() } }
+        SPOT_STOP => a.stop_music(),
+        SPOT_REEL => a.seek_music(r),
+        _ if a.retro() => a.do_plank(id - SPOT_STRIP),
         _ => match id - SPOT_STRIP {
             0 => a.toggle_panel(.Options),
             1 => a.to_select(),
-            2 => {
-                if !a.library.songs.is_empty() {
-                    a.next_song()
-                    let chart = a.draw_lot() % a.library.songs[a.song].charts.len()
-                    let song = a.song
-                    a.choose(song, chart)
-                }
-                a.to_select()
-            }
+            2 => a.shuffle(),
             3 => a.open_market(),
             _ => { a.quit = true }
         },
@@ -102,14 +110,14 @@ fn App.do_menu(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
 fn App.touch_menu(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if t.kind != PRESSED { return }
     match t.code {
-        ESCAPE => if a.opened { a.opened = false } else { a.toggle_panel(.Quit) },
-        ENTER | KEYPAD_ENTER | SPACE | KEY_P => a.do_menu(WARM_MARK),
+        ESCAPE => if a.lining { a.lining = false } else if a.opened && !a.retro() { a.opened = false } else { a.toggle_panel(.Quit) },
+        ENTER | KEYPAD_ENTER | SPACE | KEY_P => a.do_menu(WARM_MARK, r),
         KEY_O => a.toggle_panel(.Options),
         KEY_B => a.open_market(),
         KEY_Q => { a.quit = a.opened }
         LEFT_ARROW => a.last_song(),
         RIGHT_ARROW => a.next_song(),
-        MOUSE => { if a.spot_at(r) is .Some(id) { a.do_menu(id) } }
+        MOUSE => { if a.spot_at(r) is .Some(id) { a.do_menu(id, r) } }
         _ => {}
     }
 }
@@ -189,6 +197,10 @@ fn App.draw_shelf(a: App, mut c: Paint) needs { Mac } {
 }
 
 fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
+    if a.retro() {
+        a.draw_foyer(mut c)
+        return
+    }
     let r = c.room
     c.veil = a.flow.menu
     a.draw_strip(mut c)

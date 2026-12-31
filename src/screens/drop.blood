@@ -38,23 +38,26 @@ fn App.chosen_now(a: App, c: Choice) -> bool { if KNOBS[a.unrolled].dial is .Ski
 
 fn shown_choices(n: u64) -> u64 { std.num.clamp(n, 1, MOST_CHOICES) }
 
-fn App.list_tall(a: App, i: u64) -> f32 { if a.unrolled == i { (shown_choices(a.choices(i).len()).to_f32() * CHOICE + 14.0) * a.flow.drop } else { 0.0 } }
+fn App.choice_tall(a: App) -> f32 { if a.retro() { 27.0 * a.grow } else { CHOICE } }
+
+fn App.list_tall(a: App, i: u64) -> f32 { if a.unrolled == i { (shown_choices(a.choices(i).len()).to_f32() * a.choice_tall() + 14.0) * a.flow.drop } else { 0.0 } }
 
 fn App.list_area(a: App, l: Line) -> Area {
     let line = a.line_area(l)
-    Area { x: line.x, y: line.y + line.h + 3.0, w: line.w, h: (a.list_tall(l.at) - 4.0).max(0.0) }
+    let from = if a.retro() { line.w * OLD_FIELD } else { 0.0 }
+    Area { x: line.x + from, y: line.y + line.h + (if a.retro() { -6.0 * a.grow } else { 3.0 }), w: line.w - from, h: (a.list_tall(l.at) - 4.0).max(0.0) }
 }
 
-fn App.list_from(a: App, n: u64) -> u64 { std.num.min((a.list_at / CHOICE).round().to_u64(), n - std.num.min(n, MOST_CHOICES)) }
+fn App.list_from(a: App, n: u64) -> u64 { std.num.min((a.list_at / a.choice_tall()).round().to_u64(), n - std.num.min(n, MOST_CHOICES)) }
 
 fn App.list_row(a: App) -> Option<u64> {
-    if !a.unfurled || !(a.panel is .Options) || a.pointer.y < ROWS - 10.0 { return .None }
+    if !a.unfurled || !(a.panel is .Options) || a.pointer.y < a.rows_from() { return .None }
     for l in a.lines() {
         if l.at != a.unrolled { continue }
         let box = a.list_area(l)
         if !box.holds(a.pointer) { return .None }
         let n = a.choices(l.at).len()
-        let row = ((a.pointer.y - box.y - 5.0) / CHOICE).max(0.0).to_u64()
+        let row = ((a.pointer.y - box.y - 5.0) / a.choice_tall()).max(0.0).to_u64()
         return if row < std.num.min(n, MOST_CHOICES) { .Some(a.list_from(n) + row) } else { .None }
     }
     .None
@@ -67,8 +70,8 @@ fn App.over_list(a: App) -> bool {
 }
 
 fn App.show_picked(mut a: App) {
-    let row = a.picked.to_f32() * CHOICE
-    a.list_at = a.list_at.clamp((row - (MOST_CHOICES - 1).to_f32() * CHOICE).max(0.0), row)
+    let row = a.picked.to_f32() * a.choice_tall()
+    a.list_at = a.list_at.clamp((row - (MOST_CHOICES - 1).to_f32() * a.choice_tall()).max(0.0), row)
 }
 
 fn App.unroll(mut a: App, i: u64) {
@@ -85,7 +88,7 @@ fn App.unroll(mut a: App, i: u64) {
     let all = a.choices(i)
     for n in 0..all.len() { if a.chosen_now(all[n]) { a.picked = n } }
     a.show_picked()
-    let whole = shown_choices(all.len()).to_f32() * CHOICE + 24.0
+    let whole = shown_choices(all.len()).to_f32() * a.choice_tall() + 24.0
     for l in a.lines() { if l.at == i && l.y + l.h + whole - a.slid.to > a.height { a.slide_to(l.y + l.h + whole - a.height) } }
 }
 
@@ -138,7 +141,7 @@ fn App.press_list(mut a: App, code: u32) needs { Mac, std.sys.Fs } {
 
 fn App.roll_list(mut a: App, by: f32) {
     let n = a.choices(a.unrolled).len()
-    a.list_at = (a.list_at - by).clamp(0.0, (n - std.num.min(n, MOST_CHOICES)).to_f32() * CHOICE)
+    a.list_at = (a.list_at - by).clamp(0.0, (n - std.num.min(n, MOST_CHOICES)).to_f32() * a.choice_tall())
 }
 
 fn App.draw_unrolled(a: App, mut c: Paint, l: Line) needs { Mac } {

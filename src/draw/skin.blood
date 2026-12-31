@@ -50,6 +50,7 @@ pub struct Look {
     age: f64 = 2.7
     ink: Option<u32> = .None
     faint: Option<u32> = .None
+    keyed: Option<u32> = .None
 }
 
 const SMALL: u32 = 160
@@ -134,6 +135,7 @@ fn Look.read(mut k: Look, text: str) {
             "cursorrotate" => { k.turns = on }
             "version" => { k.age = real(value) ?? 2.7 }
             "songselectactivetext" => { k.ink = colour_of(value) }
+            "inputoverlaytext" => { k.keyed = colour_of(value) }
             "songselectinactivetext" => { k.faint = colour_of(value) }
             "animationframerate" => { k.rate = real(value) ?? 0.0 }
             name => { if name.starts_with("combo") && name.len() == 6 && colour_of(value) is .Some(c) { combos.push((name.clone(), c)) } }

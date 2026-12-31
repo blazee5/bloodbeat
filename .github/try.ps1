@@ -17,7 +17,7 @@ public static class Hand {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
     static void Send(Input i) { if (SendInput(1, new[] { i }, Marshal.SizeOf(typeof(Input))) != 1) throw new Exception("SendInput " + Marshal.GetLastWin32Error()); }
-    public static void Key(ushort scan, bool up) { var i = new Input { type = 1 }; i.any.k.scan = scan; i.any.k.flags = 8u | (up ? 2u : 0u); Send(i); }
+    public static void Key(ushort scan, bool up) { var i = new Input { type = 1 }; i.any.k.scan = (ushort)(scan & 0xFF); i.any.k.flags = 8u | (scan > 0xFF ? 1u : 0u) | (up ? 2u : 0u); Send(i); }
     public static void Move(int dx, int dy) { var i = new Input(); i.any.m.dx = dx; i.any.m.dy = dy; i.any.m.flags = 1; Send(i); }
     public static void Button(bool up) { var i = new Input(); i.any.m.flags = up ? 4u : 2u; Send(i); }
 }
@@ -84,8 +84,8 @@ foreach ($n in 1..60) { $k = (0x20, 0x21, 0x24, 0x25)[$n % 4]; [Hand]::Key($k, $
 Picture "12-end"
 Close-Game "log4"
 Open-Game "log3" "--measure"
-Press 0x18; Start-Sleep 1
-foreach ($n in 1..70) { Click -220 -231; if ($game.HasExited) { "closed at skin $n, code $($game.ExitCode)"; exit 1 }; if ($n % 14 -eq 0) { Picture "11-skin-$n" } }
+Press 0x18; Start-Sleep 1; Press 0xE050
+foreach ($n in 1..70) { Press 0xE04D; if ($game.HasExited) { "closed at skin $n, code $($game.ExitCode)"; exit 1 }; if ($n % 14 -eq 0) { Picture "11-skin-$n" } }
 Close-Game "log3"
 $skin = "$Stable\Skins\lanes"; New-Item -ItemType Directory -Force $skin | Out-Null
 function Plate($name, $w, $h, $colour) { $b = New-Object System.Drawing.Bitmap $w, $h; [System.Drawing.Graphics]::FromImage($b).Clear([System.Drawing.Color]::FromName($colour)); $b.Save("$skin\$name.png") }
@@ -94,13 +94,13 @@ Plate "mania-note1" 60 20 "White"; Plate "mania-note2" 60 40 "DeepSkyBlue"; Plat
 Set-Content "$skin\skin.ini" "[General]", "Version: 2.5", "[Mania]", "Keys: 4", "ColumnWidth: 45,60,60,45", "Colour1: 60,0,0,255"
 foreach ($look in "lanes", "Blood (built in)") {
     $settings = "$env:APPDATA\Bloosu\settings.json"
-    $told = [IO.File]::ReadAllText($settings) -replace '"skin":"(\\.|[^"\\])*"', "`"skin`":`"$look`""
+    $told = [IO.File]::ReadAllText($settings) -replace '"skin":"(\\.|[^"\\])*"', "`"skin`":`"$look`"" -replace '"style":\d', '"style":1'
     if (-not $told.Contains("`"skin`":`"$look`"")) { "no skin in the settings"; exit 1 }
     [IO.File]::WriteAllText($settings, $told)
     Open-Game "log5" "--measure", "$PSScriptRoot\lanes.osz"
-    Press 0x1C; Start-Sleep 4
+    Picture "13-select-$($look.Split(' ')[0])"; Press 0x1C; Start-Sleep 4
     foreach ($n in 1..40) { $k = (0x20, 0x21, 0x24, 0x25)[$n % 4]; [Hand]::Key($k, $false); Start-Sleep -Milliseconds 30; [Hand]::Key($k, $true); Start-Sleep -Milliseconds 30 }
-    Picture "13-$($look.Split(' ')[0])"
+    Picture "13-$($look.Split(' ')[0])"; Press 0x01; Start-Sleep 1; Picture "13-pause-$($look.Split(' ')[0])"
     Close-Game "log5"
 }
 Get-ChildItem -Recurse "$env:APPDATA\Bloosu" -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200

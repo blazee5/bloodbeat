@@ -1,0 +1,103 @@
+namespace bloosu
+
+const ASK_RED: u32 = 0xFFE83000
+const ASK_GREY: u32 = 0xFF6E6E6E
+const ASK_GREEN: u32 = 0xFF86B81C
+const ASK_VIOLET: u32 = 0xFFB966C0
+const ASK_WIDE: f32 = 723.0
+const ASK_TALL: f32 = 56.0
+const ASK_STEP: f32 = 80.0
+const ASK_KEYS: [u32; 6] = [18, 19, 20, 21, 23, 22]
+const DIMMED: u32 = 0xDC000000
+
+struct Ask { word: str, tone: u32 }
+
+fn ask_area(r: Room, y: f32) -> Area {
+    let s = r.sheet()
+    s.area((s.w - ASK_WIDE) / 2.0, y - ASK_TALL / 2.0, ASK_WIDE, ASK_TALL)
+}
+
+fn App.asks(a: App) -> Vec<Ask> {
+    match a.panel {
+        .Quit => [Ask { word: "Yes", tone: ASK_RED }, Ask { word: "No", tone: ASK_GREY }],
+        .Deeds => [Ask { word: "Manage Collections", tone: ASK_GREEN }, Ask { word: if a.pile.is_empty() { "Show One Collection" } else { "Show All Beatmaps" }, tone: ASK_VIOLET }, Ask { word: "Options", tone: ASK_VIOLET }, Ask { word: "Cancel", tone: ASK_GREY }],
+        _ => [],
+    }
+}
+
+fn App.ask_spot(a: App, r: Room, i: u64) -> Area {
+    let s = r.sheet()
+    ask_area(r, s.h / 2.0 + (i.to_f32() - (a.asks().len() - 1).to_f32() / 2.0) * ASK_STEP)
+}
+
+fn App.ask_spots(a: App, r: Room) -> Vec<Button> { [Button { id: SPOT_HALT + i, area: a.ask_spot(r, i), lean: false } for i in 0..a.asks().len()] }
+
+fn asked(code: u32) -> Option<u64> {
+    for i in 0..ASK_KEYS.len() { if ASK_KEYS[i] == code { return .Some(i) } }
+    .None
+}
+
+fn App.reply(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
+    if a.panel is .Quit {
+        if i == 0 { a.quit = true } else { a.panel = .None }
+        return
+    }
+    match i {
+        0 => a.toggle_panel(.Piles),
+        1 => {
+            a.panel = .None
+            if a.pile.is_empty() { a.turn_fold(.Pile) } else { a.pick_pile("") }
+        }
+        2 => a.toggle_panel(.Options),
+        _ => { a.panel = .None }
+    }
+}
+
+fn App.touch_asks(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if t.kind != PRESSED { return }
+    if t.code == ESCAPE {
+        a.panel = .None
+        return
+    }
+    if t.code == ENTER || t.code == KEYPAD_ENTER {
+        if a.panel is .Quit { a.quit = true }
+        return
+    }
+    let i = if t.code == MOUSE { (a.spot_at(r) ?? WARMS) - SPOT_HALT } else { asked(t.code) ?? WARMS }
+    if i < a.asks().len() { a.reply(i) }
+}
+
+fn Paint.ask(mut c: Paint, area: Area, word: str, tone: u32, warm: f32, flash: f32) needs { Mac } {
+    let s = c.room.sheet()
+    c.plate(area, 2.0 * s.k, mixed(lit(tone, warm * 1.3), WHITE, 0.4 * flash))
+    let size = s.letter(38.0)
+    c.print(fitted(word, size, .Plain, area.w - 20.0 * s.k), P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }, size, .Plain, WHITE, 0.5)
+}
+
+fn Paint.heading(mut c: Paint, s: Sheet, lines: [str]) needs { Mac } {
+    let room = (s.w - 20.0) * s.k
+    for i in 0..lines.len() {
+        let size = (29.0 * (room / measure(lines[i], s.letter(29.0), .Plain)).min(1.0)).max(18.0)
+        c.words(s, fitted(lines[i], s.letter(size), .Plain, room), 9.0, 22.0 + i.to_f32() * 39.0, size, .Plain, WHITE, 0.0)
+    }
+}
+
+fn App.draw_asks(a: App, mut c: Paint) needs { Mac } {
+    let k = a.flow.asks
+    if k <= 0.01 || a.asks().is_empty() { return }
+    let (r, s) = (c.room, c.room.sheet())
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(DIMMED, k))
+    c.veil = k
+    if a.panel is .Quit { c.heading(s, ["Are you sure you want to exit bloosu?"]) } else {
+        let song = a.library.songs[a.song]
+        c.heading(s, ["${song.artist} - ${song.title}", "What do you want to do with this beatmap?"])
+    }
+    let all = a.asks()
+    for i in 0..all.len() {
+        let far = (1.0 - soften(stagger(k, i))) * r.w * 0.5
+        c.slide = P { x: if i % 2 == 0 { -far } else { far } }
+        c.ask(a.ask_spot(r, i), "${i + 1}. ${all[i].word}", all[i].tone, a.warm[SPOT_HALT + i], a.heat(SPOT_HALT + i).flash)
+    }
+    c.slide = P {}
+    c.veil = 1.0
+}

@@ -85,6 +85,14 @@ fn App.touch_drill(mut a: App, t: Touch, r: Room) -> bool {
 }
 
 fn App.orders(a: App) -> Vec<Order> {
+    let all = a.all_orders()
+    if !a.retro() { return all }
+    let out = [o for o in all if o.old() is .Some(_)]
+    for o in all { if o.old() is .None { out.push(o) } }
+    out
+}
+
+fn App.all_orders(a: App) -> Vec<Order> {
     if a.watches() { return if a.halt is .Failed { [.Again, .Play, .Quit] } else { [.Continue, .Again, .Quit] } }
     if a.halt is .Failed { return [.Again, .Practice, .Watch, .Quit] }
     if a.drill is .Some(_) { [.Continue, .Again, .Whole, .Quit] } else { [.Continue, .Again, .Practice, .Quit] }

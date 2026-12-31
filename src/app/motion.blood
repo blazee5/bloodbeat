@@ -108,7 +108,7 @@ fn App.tint(mut a: App, r: Room) {
     let old = a.retro()
     let seen = if old { a.flow.aside } else { a.warm[SPOT_GROUP] }
     let (soft, light): (f32, f32) = match a.screen {
-        .Menu => (0.0, 0.86),
+        .Menu => (0.0, if old { 0.6 } else { 0.86 }),
         .Select => (if a.settings.soft && !old { 1.0 } else { 0.0 }, if old { 0.92 } else { 0.72 }),
         .Load => (lerp(1.0, a.settings.blur.to_f32() * SOFTEST / r.w, seen), lerp(0.42, a.settings.light.to_f32(), seen)),
         .Play => (a.play.blur(a.settings, r), a.play.lit_at(a.settings, a.play.game.now) * (if a.halt is .Falling | .Failed { 0.4 } else { 1.0 })),

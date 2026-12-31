@@ -53,6 +53,11 @@ const ICON_FORWARD: u32 = 0xE01E
 const ICON_BACKWARD: u32 = 0xE01F
 const ICON_FAST: u32 = 0xE020
 const ICON_FIRST: u32 = 0xE021
+const ICON_TICKS: u32 = 0xE022
+const ICON_DOOR: u32 = 0xE023
+const ICON_MONITOR: u32 = 0xE024
+const ICON_PAD: u32 = 0xE025
+const ICON_WRENCH: u32 = 0xE026
 
 fn linear(a: u32, b: u32, k: f32) -> u32 {
     let out: u32 = 0

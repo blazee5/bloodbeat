@@ -5,7 +5,7 @@ const MORE_KEYS: [(u32, str); 44] = [(51, "Backspace"), (76, "Keypad Enter"), (1
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
-@derive(Copy) struct Line { at: u64, y: f32, h: f32, opens: bool }
+@derive(Copy) struct Line { at: u64, y: f32, h: f32, opens: bool, heads: bool = false, part: u64 = 0, row: u64 = 0 }
 
 pub fn key_name(code: u32) -> str {
     if code == NO_KEY { return "none" }
@@ -49,6 +49,7 @@ fn App.value_text(a: App, k: Knob) -> str {
 }
 
 fn App.lines(a: App) -> Vec<Line> {
+    if a.retro() { return a.old_lines() }
     let out: Vec<Line> = []
     let y = ROWS
     let part = PARTS.len()
@@ -61,13 +62,13 @@ fn App.lines(a: App) -> Vec<Line> {
         part = k.part
         if opens { y += 54.0 }
         let h: f32 = if k.dial is .Slide(_, _, _, _) { 58.0 } else { 42.0 }
-        out.push(Line { at: i, y, h, opens })
+        out.push(Line { at: i, y, h, opens, part })
         y += h + 4.0 + a.list_tall(i)
     }
     out
 }
 
-fn App.line_area(a: App, l: Line) -> Area { Area { x: RAIL + 28.0, y: l.y - a.slid.at, w: PANEL - RAIL - 42.0, h: l.h } }
+fn App.line_area(a: App, l: Line) -> Area { if a.retro() { Area { x: OLD_LEFT * a.grow, y: l.y - a.slid.at, w: OLD_WIDE * a.grow, h: l.h } } else { Area { x: RAIL + 28.0, y: l.y - a.slid.at, w: PANEL - RAIL - 42.0, h: l.h } } }
 
 fn revert_area(row: Area) -> Area { Area { x: row.x - 26.0, y: row.y, w: 26.0, h: row.h } }
 
@@ -76,6 +77,7 @@ fn slider_area(row: Area) -> Area { Area { x: row.x + 22.0, y: row.y + 30.0, w: 
 fn rail_area(k: u64) -> Area { Area { x: 0.0, y: 96.0 + k.to_f32() * 54.0, w: RAIL, h: 54.0 } }
 
 fn App.slide_end(a: App) -> f32 {
+    if a.retro() { return a.old_end() }
     let end: f32 = 0.0
     for l in a.lines() { if l.opens { end = l.y - ROWS - 54.0 } }
     end
@@ -84,10 +86,10 @@ fn App.slide_end(a: App) -> f32 {
 fn App.slide_to(mut a: App, y: f32) { a.slid.aim(y.clamp(0.0, a.slide_end()), 0.05) }
 
 fn App.rolls(a: App) -> bool {
-    if a.pointer.x < RAIL || a.pointer.x >= PANEL || a.pointer.y < ROWS - 10.0 { return false }
+    if a.pointer.x < a.rail_wide() || a.pointer.x >= a.panel_wide() || a.pointer.y < a.rows_from() { return false }
     for l in a.lines() {
         let area = a.line_area(l)
-        if KNOBS[l.at].dial is .Slide(_, _, _, _) && area.holds(a.pointer) && a.pointer.y >= area.y + 22.0 { return false }
+        if KNOBS[l.at].dial is .Slide(_, _, _, _) && area.holds(a.pointer) && a.on_slider(area) { return false }
     }
     true
 }
@@ -176,30 +178,30 @@ fn App.drag(mut a: App, i: u64) {
     let .Slide(low, high, _, _) = KNOBS[i].dial else { return }
     for l in a.lines() {
         if l.at != i { continue }
-        let s = slider_area(a.line_area(l))
+        let s = a.slider_spot(a.line_area(l))
         let part = ((a.pointer.x - s.x) / s.w).to_f64()
         a.slide(i, low + part * (high - low))
     }
 }
 
 fn App.click_options(mut a: App) needs { Mac, std.sys.Fs } {
-    if a.pointer.x >= PANEL {
+    if a.pointer.x >= a.panel_wide() {
         a.panel = .None
         return
     }
     let lines = a.lines()
-    if a.pointer.x < RAIL {
-        for k in 0..PARTS.len() {
-            if !rail_area(k).holds(a.pointer) { continue }
+    if a.pointer.x < a.rail_wide() {
+        for k in 0..a.part_count() {
+            if !a.rail_spot(k).holds(a.pointer) { continue }
             for l in lines {
-                if KNOBS[l.at].part != k { continue }
-                a.slide_to(l.y - ROWS - 54.0)
+                if l.part != k { continue }
+                a.slide_to(l.y - a.lead())
                 return
             }
         }
         return
     }
-    if a.pointer.y < ROWS - 10.0 { return }
+    if a.pointer.y < a.rows_from() { return }
     if a.over_list() {
         if a.list_row() is .Some(n) { a.take_choice(n) }
         return
@@ -207,14 +209,14 @@ fn App.click_options(mut a: App) needs { Mac, std.sys.Fs } {
     for l in lines {
         let area = a.line_area(l)
         if a.unrolled == l.at && !area.holds(a.pointer) { a.unfurled = false }
-        if revert_area(area).holds(a.pointer) && !a.settings.is_plain(KNOBS[l.at].id) {
+        if a.revert_spot(area).holds(a.pointer) && !a.settings.is_plain(KNOBS[l.at].id) {
             a.revert(l.at)
             return
         }
         if !area.holds(a.pointer) { continue }
         a.row = l.at
         if KNOBS[l.at].dial is .Slide(_, _, _, _) {
-            if a.pointer.y >= area.y + 22.0 && (!(KNOBS[l.at].id is .Sense) || a.settings.raw) {
+            if a.on_slider(area) && (!(KNOBS[l.at].id is .Sense) || a.settings.raw) {
                 a.dragged = .Some(l.at)
                 a.drag(l.at)
             }
@@ -227,6 +229,10 @@ fn App.click_options(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
     if a.panel is .Mods { return a.touch_mods(t, r) }
+    if a.retro() && a.panel is .Quit | .Deeds {
+        a.touch_asks(t, r)
+        return true
+    }
     if a.panel is .Quit {
         a.touch_quit(t, r)
         return true
@@ -292,7 +298,7 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         }
     }
     if t.code >= MOUSE {
-        if t.code == MOUSE { if a.rolls() { a.grab(r, .Options, t) } else { a.click_options() } }
+        if t.code == MOUSE { if a.retro() && a.old_back(r).holds(a.pointer) { a.panel = .None } else if a.rolls() { a.grab(r, .Options, t) } else { a.click_options() } }
         return true
     }
     if a.unfurled {
@@ -386,6 +392,10 @@ fn App.draw_line(a: App, mut c: Paint, l: Line) needs { Mac } {
 fn App.draw_options(a: App, mut c: Paint) needs { Mac } {
     let k = a.flow.options
     if k <= 0.01 { return }
+    if a.retro() {
+        a.draw_old_options(mut c)
+        return
+    }
     let r = c.room
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0x8C000000, k))
     c.slide = P { x: (k - 1.0) * (PANEL + 30.0) }

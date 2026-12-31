@@ -63,7 +63,7 @@ fn browse(path: str) -> str needs { std.sys.Net } fails { std.sys.IoError, std.M
     read_all(fd)?
 }
 
-fn stroll(w: Wire, swift: std.sync.Channel<Ask>, heavy: std.sync.Channel<Ask>, news: std.sync.Channel<News>) -> str needs { std.sys.Fs, std.sys.Net } fails { std.sys.IoError, std.Malformed, std.json.Bad, std.sync.ChannelClosed } {
+fn stroll(w: Wire, swift: std.sync.Channel<Chore>, heavy: std.sync.Channel<Chore>, news: std.sync.Channel<News>) -> str needs { std.sys.Fs, std.sys.Net } fails { std.sys.IoError, std.Malformed, std.json.Bad, std.sync.ChannelClosed } {
     let _ = swift.try_send(.Hunt(3, Wish {}.url(w.mirror, "xi", 0)))
     if !(news.recv()? is .Found(3, _, 2)) { return "search" }
 
@@ -110,7 +110,7 @@ test "search, download, sign in, renew and sign out work against a server" {
         let w = Wire.new("${dir.path()}/home", "${dir.path()}/larder")
         w.mirror = FAKE
         w.site = FAKE
-        let (swift, heavy, news) = (std.sync.Channel.new<Ask>(0), std.sync.Channel.new<Ask>(0), std.sync.Channel.new<News>(0))
+        let (swift, heavy, news) = (std.sync.Channel.new<Chore>(0), std.sync.Channel.new<Chore>(0), std.sync.Channel.new<News>(0))
         let stop = std.sync.Atomic.new(false)
         let failed = "not run"
         scope {

@@ -96,3 +96,98 @@ test "a skin without a picture leaves it to the look, a picture on its way draws
     s.spots.insert("broken", (1, 1))
     assert s.pic("menu-back", 0.0, 0.0) is .None && s.pic("broken", 0.0, 0.0) is .None && s.pic("star", 0.0, 0.0) is .Some(p) && p.w == 0.0
 }
+
+fn spread_out(all: Vec<Button>, r: Room) -> bool {
+    for i in 0..all.len() {
+        let p = all[i].area.middle()
+        if !(p.x > 0.0 && p.x < r.w && p.y > 0.0 && p.y < r.h) { return false }
+        for n in 0..all.len() { if n != i && all[n].area.holds(p) { return false } }
+    }
+    true
+}
+
+test "every button of the stable menu, dialogs, mods and pause is in the window and on no other button" {
+    for (w, h) in WINDOWS {
+        let r = Room { w, h, scale: 1.0 }
+        let a = stable_songs(r)
+        a.screen = .Menu
+        a.opened = true
+        for lining in [false, true] {
+            a.lining = lining
+            let all = a.menu_spots(r)
+            assert all.len() >= 8 && spread_out(all, r)
+        }
+        a.panel = .Quit
+        assert a.spots(r).len() == 2 && spread_out(a.spots(r), r)
+        a.screen = .Select
+        a.panel = .Deeds
+        assert a.spots(r).len() == 4 && spread_out(a.spots(r), r)
+        a.panel = .Mods
+        a.mods = Mods { bits: Mod.DoubleTime.bit() }
+        for more in [false, true] {
+            a.more = more
+            assert a.spots(r).len() >= 15 && spread_out(a.spots(r), r)
+        }
+        a.panel = .None
+        a.screen = .Play
+        for halt in [Halt.Menu, .Failed] {
+            a.halt = halt
+            assert a.orders().len() == 4 && spread_out(a.spots(r), r)
+        }
+    }
+}
+
+test "in the stable look Esc on the pause leaves, whatever the place of the button" {
+    let a = three_songs()
+    for style in 0..3u64 {
+        a.settings.style = style
+        for halt in [Halt.Menu, .Failed] {
+            a.halt = halt
+            assert a.orders()[a.quits_at()] is .Quit
+        }
+    }
+}
+
+test "the options of the stable look have every setting once" {
+    for k in KNOBS {
+        let seen: u64 = 0
+        for (_, _, id, _) in OLD_ROWS { if id == k.id { seen += 1 } }
+        assert seen == (if k.id is .Soft | .ModKeys { 0 } else { 1 })
+    }
+    for i in 1..OLD_ROWS.len() { assert OLD_ROWS[i].0 >= OLD_ROWS[i - 1].0 && OLD_ROWS[i].0 < OLD_PARTS.len() }
+}
+
+test "the mods screen of the stable look has every mod once, in both modes" {
+    let a = three_songs()
+    for falls in [false, true] {
+        a.settings.mode = if falls { MANIA } else { 0 }
+        for i in 0..MODS.len() {
+            if !a.offers(i) { continue }
+            let seen: u64 = 0
+            for more in [false, true] {
+                a.more = more
+                for row in a.charm_rows() { for charm in row.charms { if charm.contains(i) { seen += 1 } } }
+            }
+            assert seen == 1
+        }
+    }
+}
+
+test "the score is told with eight digits" { assert padded(0) == "00000000" && padded(263642) == "00263642" && padded(123456789) == "123456789" }
+
+test "a player who gets past others takes their place, and they move one down" {
+    assert stands(0, 2.0) == 0.0 && stands(1, 2.0) == 1.0 && stands(2, 2.0) == 3.0 && stands(1, 1.0) == 2.0 && stands(1, 1.5) == 1.5
+}
+
+test "the leaderboard of a play goes from the best score down and starts at the end" {
+    let a = three_songs()
+    for total in [300u64, 900, 500, 700, 100, 200, 400] { a.library.pasts.push(Past { total, best: 1 }) }
+    a.board = [i for i in 0..a.library.pasts.len()]
+    a.gather_rivals()
+    assert [a.library.pasts[i].total for i in a.rivals] == [900, 700, 500, 400, 300, 200, 100] && a.flow.rival == 5.0
+    assert a.rival_place() == 7
+    a.play.total_seen = 600.0
+    assert a.rival_place() == 2
+    a.play.total_seen = 1000.0
+    assert a.rival_place() == 0
+}

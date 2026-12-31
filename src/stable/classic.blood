@@ -81,12 +81,10 @@ fn App.draw_old_rest(a: App, mut c: Paint, at: f64) needs { Mac } {
 
 fn App.draw_standing(a: App, mut c: Paint) needs { Mac } {
     if a.settings.hud > 1 || !a.settings.share { return }
-    let l = a.play.album.look
+    let sheet = c.room.sheet()
     let s = a.play.game.score
-    let k = c.room.h / 768.0
-    let told = "${fixed(s.accuracy() * 100.0, 2)}%"
-    let taken = if l.score.is_empty() { measure(told, 17.0, .Bold) } else { wide(l.score, marks_of(told), l.score_lap) * k * 0.58 }
-    let at = P { x: c.room.w - 28.0 - taken - 26.0 * k, y: if l.score.is_empty() { 70.0 } else { 36.0 + l.score[0].h * k * 0.85 } }
+    let k = sheet.k
+    let at = sheet.at(a.share_left(sheet) - 24.0 - (if a.settings.progress { PIE * 2.0 } else { 0.0 }), a.share_at())
     if a.worn("ranking-${grade_file(s.grade(), a.play.game.map.mods.names())}-small") is .Some(p) { c.pin(p, at, P { x: 0.5, y: 0.5 }, k * 0.8, WHITE) } else { c.print(s.grade(), at, 26.0 * k, .Round, rank_tone(s.grade()), 0.5) }
 }
 
@@ -166,11 +164,9 @@ fn App.draw_tray(a: App, mut c: Paint) needs { Mac } {
     a.draw_told(mut c, [tray])
 }
 
-fn App.lines_above(a: App) -> f32 { on(a.settings.pp && a.play.game.map.whole is .None) + on(a.settings.unstable) + on(a.play.game.map.mods.bits != 0) }
-
 fn App.moves_area(a: App, r: Room, i: u64) -> Area {
-    let (k, rows) = (r.sheet().k, a.lines_above())
-    Area { x: r.w - 118.0 * k, y: (120.0 * k).max(98.0 + rows * 24.0) + i.to_f32() * 32.0 * k, w: 98.0 * k, h: 26.0 * k }
+    let k = r.sheet().k
+    Area { x: r.w - 118.0 * k, y: (a.crawl_at() + (if a.play.game.map.mods.bits == 0 { 20.0 } else { 86.0 }) + i.to_f32() * 32.0) * k, w: 98.0 * k, h: 26.0 * k }
 }
 
 fn App.old_moves(a: App, r: Room) -> Vec<Button> { if a.retro() && a.watches() && !a.play.game.map.mods.has(.Cinema) { [Button { id: SPOT_PACE + i, area: a.moves_area(r, i), lean: false } for i in 0..2u64] } else { [] } }
@@ -185,7 +181,7 @@ fn App.draw_watching(a: App, mut c: Paint, now: f64) needs { Mac } {
     let (text, size) = (a.watched_name(), s.letter(17.0))
     let long = measure(text, size, .Plain)
     let way = (c.room.w + long).to_f64()
-    c.print(text, P { x: c.room.w - (((now - a.since).max(0.0) * CRAWL * s.k.to_f64()) % way).to_f32(), y: if a.lines_above() > 0.0 { a.moves_area(c.room, 2).y + 12.0 * s.k } else { 106.0 * s.k } }, size, .Plain, WHITE, 0.0)
+    c.print(text, P { x: c.room.w - (((now - a.since).max(0.0) * CRAWL * s.k.to_f64()) % way).to_f32(), y: a.crawl_at() * s.k }, size, .Plain, WHITE, 0.0)
     for i in 0..2u64 {
         let (area, warm) = (a.moves_area(c.room, i), a.warm[SPOT_PACE + i])
         c.frame(area, 0.0, lit(NAVY, warm), WHITE, 1.5 * s.k)

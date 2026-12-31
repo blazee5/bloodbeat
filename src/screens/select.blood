@@ -184,7 +184,11 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
         SPOT_BACK => if a.panel is .Mods { a.panel = .None } else { a.go(.Menu) },
         SPOT_MODS => a.toggle_panel(.Mods),
         SPOT_RANDOM => a.surprise(),
-        SPOT_OPTIONS => a.toggle_panel(.Options),
+        SPOT_OPTIONS => a.toggle_panel(if a.retro() { .Deeds } else { .Options }),
+        SPOT_MORE => {
+            a.more = !a.more
+            a.row = std.u64.MAX
+        }
         SPOT_MODE => a.flip_mode(),
         SPOT_SCORES => { a.detailed = false }
         SPOT_DETAILS => { a.detailed = true }
@@ -203,7 +207,7 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
         _ => if id >= SPOT_TAB { a.pick_tab(id - SPOT_TAB) } else if id >= SPOT_PLUS {
             a.fold = fold
             a.flip_pile(a.fold_from + id - SPOT_PLUS - 1, false)
-        } else if id >= SPOT_BY { a.pick_line(fold, id - SPOT_BY) } else if id >= SPOT_MOD { a.flip_mod(id - SPOT_MOD) } else {
+        } else if id >= SPOT_BY { a.pick_line(fold, id - SPOT_BY) } else if id >= SPOT_MOD { if a.retro() { a.turn_charm(id - SPOT_MOD) } else { a.flip_mod(id - SPOT_MOD) } } else {
             let next = FOLDS[id - SPOT_SORT]
             if next != fold { a.turn_fold(next) }
         },
@@ -373,7 +377,7 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         },
         TAB | F1 => a.toggle_panel(.Mods),
         F2 => a.surprise(),
-        F3 => a.turn_sort(),
+        F3 => if a.retro() { a.toggle_panel(.Deeds) } else { a.turn_sort() },
         F4 => a.toggle_panel(.Options),
         F5 => a.flip_mode(),
         MOUSE => if a.roll_at(r) is .Some(roll) { a.grab(r, roll, t) } else { a.click(r) },

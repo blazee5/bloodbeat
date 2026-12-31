@@ -1,0 +1,183 @@
+namespace bloosu
+
+const ZONES: [u32; 3] = [0xFFDAAE46, 0xFF57E313, 0xFF32BCE7]
+const KEY_TONES: [u32; 2] = [0xFFFFDE00, 0xFFF8009E]
+const KEY_SPOTS: [f32; 4] = [350.0, 398.0, 446.0, 492.0]
+const KEY_SIDE: f32 = 41.6
+const GAUGE: (f32, f32, f32, f32) = (11.0, 13.0, 648.0, 9.0)
+const CRISIS: f32 = 0.2
+const PIE: f32 = 16.0
+const DASH_EDGE: f32 = 8.0
+const RIVALS: u64 = 6
+const RIVAL: (f32, f32, f32) = (322.0, 57.6, 138.0)
+
+fn App.paid(a: App) -> bool { a.settings.pp && a.play.game.map.whole is .None }
+
+fn App.crawl_at(a: App) -> f32 { 88.0 + (20.0 * (on(a.paid()) + on(a.settings.unstable))).max(18.0) }
+
+fn padded(total: u64) -> str {
+    let out = "$total"
+    while out.len() < 8 { out = "0$out" }
+    out
+}
+
+fn App.score_tall(a: App) -> f32 { if a.play.album.look.score.is_empty() { 42.0 } else { a.play.album.look.score[0].h * 0.96 } }
+
+fn App.share_at(a: App) -> f32 { a.score_tall() + (if a.play.album.look.score.is_empty() { 18.0 } else { 8.0 + a.play.album.look.score[0].h * 0.29 }) }
+
+fn App.share_left(a: App, s: Sheet) -> f32 needs { Mac } {
+    let l = a.play.album.look
+    let told = "${fixed(a.play.share_seen * 100.0, 2)}%"
+    let right = s.w - DASH_EDGE
+    if !a.settings.share { return right }
+    right - 8.0 - (if l.score.is_empty() { measure(told, s.letter(27.0), .Bold) / s.k } else { wide(l.score, marks_of(told), l.score_lap) * 0.58 })
+}
+
+fn App.draw_gauge(a: App, mut c: Paint, s: Sheet) {
+    let life = a.play.life
+    if a.pic("scorebar-bg") is .Some(p) { c.pin(p, P {}, P {}, s.k, WHITE) }
+    if a.pic("scorebar-colour") is .Some(p) {
+        if p.w <= 0.0 { return }
+        let marker = a.worn("scorebar-marker")
+        let from = if marker is .Some(_) { P { x: 12.0, y: 12.5 } } else { P { x: 4.8, y: 16.0 } }
+        let end = from.x + p.w * life
+        let tone = if marker is .None || life >= 0.5 { WHITE } else if life < CRISIS { mixed(0xFFFF0000, 0xFF000000, life / CRISIS) } else { mixed(0xFF000000, WHITE, life / 0.5) }
+        c.sprite(p.id, s.at(from.x + p.w / 2.0, from.y + p.h / 2.0), P { x: p.w * s.k, y: p.h * s.k }, 0.0, tone, false, 0.0, end * s.k)
+        if marker is .Some(m) { c.picture(m, s.at(end, from.y + p.h / 2.0), s.k, 0.0, faded(WHITE, (life / CRISIS).min(1.0)), true) } else if a.worn(if life < CRISIS { "scorebar-kidanger2" } else if life < 0.5 { "scorebar-kidanger" } else { "scorebar-ki" }) is .Some(m) { c.picture(m, s.at(end, 16.0), s.k, 0.0, WHITE, false) }
+        return
+    }
+    let (x, y, long, tall) = GAUGE
+    let tone = if life >= 0.5 { WHITE } else { mixed(BAD, WHITE, life * 2.0) }
+    c.frame(s.area(x - 2.0, y - 2.0, long + 4.0, tall + 4.0), (tall / 2.0 + 2.0) * s.k, 0x40000000, 0x66FFFFFF, 1.5 * s.k)
+    c.plate(s.area(x, y, (long * life).max(tall), tall), tall / 2.0 * s.k, tone)
+    c.disc(s.at(x + (long * life).max(tall) - tall / 2.0, y + tall / 2.0), 10.0 * s.k, tone)
+}
+
+fn App.draw_pie(a: App, mut c: Paint, at: P, k: f32, now: f64) {
+    let map = a.play.game.map
+    let (first, last) = (map.objects[0].start, map.last_end())
+    let (part, tone) = if now < first { (1.0 - part_of(now, a.onset, (first - a.onset).max(1.0)), 0xFFC7FF2Fu32) } else { (part_of(now, first, (last - first).max(1.0)), WHITE) }
+    if part > 0.0 { c.arc(at, (PIE - 2.0) * k, (PIE - 2.0) * k, 0.0, part, faded(tone, 0.6)) }
+    c.ring(at, PIE * k, 2.0 * k, WHITE)
+    c.disc(at, 2.0 * k, WHITE)
+}
+
+fn App.draw_digits(a: App, mut c: Paint, s: Sheet, at: f64) needs { Mac } {
+    let p = a.play
+    let o = a.settings
+    let l = p.album.look
+    let right = s.w - DASH_EDGE
+    let (tall, low) = (a.score_tall(), a.share_at())
+    let share = "${fixed(p.share_seen * 100.0, 2)}%"
+    if o.total { if l.score.is_empty() { c.words(s, padded(p.total_seen.round().to_u64()), right, 4.0 + tall / 2.0, 47.0, .Bold, WHITE, 1.0) } else { c.figures(l.score, padded(p.total_seen.round().to_u64()), l.score_lap, s.at(right, 4.0 + tall / 2.0), s.k * 0.96, 1.0, WHITE) } }
+    if o.share { if l.score.is_empty() { c.words(s, share, right, low, 27.0, .Bold, WHITE, 1.0) } else { c.figures(l.score, share, l.score_lap, s.at(right, low), s.k * 0.58, 1.0, WHITE) } }
+    if o.progress { a.draw_pie(mut c, s.at(a.share_left(s) - PIE, low), s.k, at) }
+    let y = 88.0
+    if a.paid() {
+        c.words(s, "${fixed(p.pp_seen, 0)} pp", right, y, 16.0, .Plain, faded(WHITE, 0.75), 1.0)
+        y += 20.0
+    }
+    if o.unstable { c.words(s, "${if p.slips.is_empty() { "–" } else { fixed(spread(p.slips).1 * 10.0, 0) }} UR", right, y, 16.0, .Plain, faded(WHITE, 0.75), 1.0) }
+    a.draw_badges(mut c, p.game.map.mods, s.at(s.w - 48.0, a.crawl_at() + 44.0), s.k, -1.0, 300.0 * s.k)
+    let combo = p.combo_seen.round().to_u64()
+    if !o.combo || combo == 0 || p.game.map.lanes > 0 { return }
+    let swell = part_of(at, p.popped, 300.0)
+    let pop = 1.0 + 0.06 * (1.0 - soften(part_of(at, p.popped, 160.0)))
+    for (grown, tone) in [(1.56 - 0.56 * swell, faded(WHITE, 0.6 * (1.0 - swell))), (pop, WHITE)] {
+        if tone >> 24 == 0 { continue }
+        if l.combo.is_empty() { c.words(s, "${combo}x", DASH_EDGE, s.h - 6.0 - 24.0 * grown, 62.0 * grown, .Bold, tone, 0.0) } else { c.figures(l.combo, "${combo}x", l.combo_lap, s.at(DASH_EDGE, s.h - 6.0 - l.combo[0].h * 0.64 * grown), s.k * 1.28 * grown, 0.0, tone) }
+    }
+}
+
+fn App.draw_old_keys(a: App, mut c: Paint, s: Sheet) needs { Mac } {
+    let p = a.play
+    if a.worn("inputoverlay-background") is .Some(b) { c.sprite(b.id, s.at(s.w - b.h / 2.0, 320.0 + b.w * 0.525), P { x: b.w * 1.05 * s.k, y: b.h * s.k }, std.f32.PI / 2.0, WHITE, false, 0.0, 0.0) }
+    let own = a.pic("inputoverlay-key")
+    for i in 0..4u64 {
+        let k = p.sunk_keys[i]
+        let grown = 1.0 - 0.25 * k
+        let at = s.at(s.w - 24.0, KEY_SPOTS[i])
+        let tone = mixed(WHITE, KEY_TONES[i / 2], k)
+        let half = KEY_SIDE * grown * s.k / 2.0
+        if own is .Some(b) { if b.w > 0.0 { c.picture(b, at, s.k * grown, 0.0, tone, false) } } else { c.plate(Area { x: at.x - half, y: at.y - half, w: half * 2.0, h: half * 2.0 }, 6.0 * s.k, tone) }
+        c.write(if p.counts[i] > 0 { "${p.counts[i]}" } else { ["K1", "K2", "M1", "M2"][i] }, at, s.letter(19.0) * grown, .Bold, p.album.look.keyed ?? 0xFF202020, 0.5)
+    }
+}
+
+fn App.draw_ruler(a: App, mut c: Paint, s: Sheet, at: f64) {
+    let p = a.play
+    let w = p.game.windows
+    let size = a.settings.error_size.to_f32()
+    let k = 104.0 * size / w.meh.to_f32()
+    let (x, y) = (s.w / 2.0, s.h - 10.0 * size)
+    for i in 0..3u64 {
+        let half = [w.meh, w.ok, w.great][i].to_f32() * k
+        c.plate(s.area(x - half, y - 2.5 * size, half * 2.0, 5.0 * size), 0.0, ZONES[i])
+    }
+    let i = p.slips.len()
+    let seen: u64 = 0
+    while i > 0 && seen < 40 {
+        i -= 1
+        seen += 1
+        let slip = p.slips[i]
+        let left = 1.0 - part_of(at, slip.at, 8000.0)
+        if left <= 0.0 { break }
+        let off = slip.late.abs()
+        c.plate(s.area(x + slip.late.to_f32() * k - 1.5, y - 9.0 * size, 3.0, 18.0 * size), 0.0, faded(if off <= w.great { ZONES[2] } else if off <= w.ok { ZONES[1] } else { ZONES[0] }, 0.5 * left))
+    }
+    c.plate(s.area(x - 1.0, y - 11.0 * size, 2.0, 22.0 * size), 0.0, WHITE)
+    if p.mean is .Some(_) { c.chevron(s.at(x + p.mean_seen * k, y - 15.0 * size), 5.0 * size * s.k, 2.0 * size * s.k, std.f32.PI / 2.0, WHITE) }
+}
+
+fn App.gather_rivals(mut a: App) {
+    let all = if a.drill is .None { a.board.clone() } else { [] }
+    all.sort_by { x, y => a.library.pasts[y].total.cmp(a.library.pasts[x].total) }
+    a.rivals = move all
+    a.flow.rival = std.num.min(a.rivals.len(), RIVALS - 1).to_f32()
+}
+
+fn App.rival_place(a: App) -> u64 {
+    let ahead: u64 = 0
+    for i in a.rivals { if a.library.pasts[i].total.to_f64() > a.play.total_seen { ahead += 1 } }
+    ahead
+}
+
+fn stands(i: u64, own: f32) -> f32 { i.to_f32() + (i.to_f32() + 1.0 - own).clamp(0.0, 1.0) }
+
+fn App.draw_rivals(a: App, mut c: Paint, s: Sheet) needs { Mac } {
+    if a.rivals.is_empty() { return }
+    let shown = std.num.min(a.rivals.len(), RIVALS - 1)
+    let (own, d) = (a.flow.rival, a.dye())
+    for i in 0..=shown {
+        let mine = i == shown
+        let y = RIVAL.0 + (if mine { own } else { stands(i, own) }) * RIVAL.1
+        let past = a.library.pasts[a.rivals[if mine { 0 } else { i }]]
+        let (total, best, name) = if mine { (a.play.total_seen.round().to_u64(), a.play.game.score.best, if a.play.reel is .None { "You" } else if a.player.is_empty() { "osu!" } else { a.player.clone() }) } else { (past.total, past.best, past.player()) }
+        c.plate(s.area(0.0, y, RIVAL.2, RIVAL.1 - 5.0), 0.0, faded(if mine { d.cards[0] } else { d.cards[4] }, if mine { 0.6 } else { 0.5 }))
+        c.cut(s, name, 5.0, y + 15.0, 18.0, .Plain, WHITE, RIVAL.2 - 10.0)
+        c.words(s, grouped(total), 5.0, y + 38.0, 14.0, .Plain, WHITE, 0.0)
+        c.words(s, "${best}x", RIVAL.2 - 5.0, y + 38.0, 14.0, .Plain, 0xFFA6DCF2, 1.0)
+    }
+}
+
+fn App.draw_dash(a: App, mut c: Paint, at: f64) needs { Mac } {
+    let p = a.play
+    let o = a.settings
+    let falls = p.game.map.lanes > 0
+    if p.game.map.mods.has(.Cinema) { return }
+    let come = p.arrived()
+    c.veil = p.dash_seen(o, at)
+    if c.veil <= 0.0 { return }
+    let s = c.room.sheet()
+    c.slide = P { y: (1.0 - come) * 40.0 }
+    if o.errors { if falls { p.draw_slips(mut c, o, at) } else { a.draw_ruler(mut c, s, at) } }
+    c.slide = P { y: (come - 1.0) * 40.0 }
+    if o.health_bar && (!falls || p.album.rig.on) { a.draw_gauge(mut c, s) }
+    a.draw_digits(mut c, s, at)
+    c.slide = P { x: (1.0 - come) * 60.0 }
+    if o.keys && !falls { a.draw_old_keys(mut c, s) }
+    c.slide = P { x: (come - 1.0) * 200.0 }
+    if o.rivals { a.draw_rivals(mut c, s) }
+    c.slide = P {}
+    c.veil = 1.0
+}

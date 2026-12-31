@@ -31,10 +31,11 @@ fn App.face_area(a: App, r: Room) -> Area {
     Area { x: r.w - 150.0 - w, y: 0.0, w, h: SHELF }
 }
 
-fn App.my_name(a: App) -> str { if a.gate.member is .Some(m) { m.player.name.clone() } else { "Guest" } }
+fn App.my_name(a: App) -> str { if a.gate.member is .Some(m) { m.player.name.clone() } else { GUEST } }
 
 fn App.gate_area(a: App, r: Room) -> Area {
     let h: f32 = if a.gate.member is .Some(_) { 268.0 } else if a.gate.waits { 168.0 } else { 396.0 }
+    if a.retro() { return Area { x: 12.0, y: BAND * r.sheet().k + 8.0, w: GATE_WIDE, h } }
     Area { x: (r.w - GATE_WIDE - 12.0).max(0.0), y: SHELF + 8.0, w: GATE_WIDE, h }
 }
 
@@ -156,7 +157,7 @@ fn App.hear_gate(mut a: App, news: News) needs { Mac, std.sys.Fs } {
             a.gate.snag = .Some(snag)
             if snag is .Refused { a.gate.member = .None }
         }
-        .Faced => { if a.gate.member is .Some(m) { if stands(face_file(a.larder, m.player.id)) { a.gate.face = face_file(a.larder, m.player.id) } } }
+        .Faced => { if a.gate.member is .Some(m) { if on_disk(face_file(a.larder, m.player.id)) { a.gate.face = face_file(a.larder, m.player.id) } } }
         _ => {}
     }
 }
@@ -190,10 +191,8 @@ fn App.book(a: App) -> Standing {
     if a.settings.mode < m.player.books.len() { m.player.books[a.settings.mode].clone() } else { Standing {} }
 }
 
-fn App.draw_old_me(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
-    let .Some(m) = a.gate.member else { return }
+fn App.draw_old_me(a: App, mut c: Paint, s: Sheet, m: Member, x: f32, y: f32) needs { Mac } {
     let b = a.book()
-    let (x, y) = (560.0f32, s.h - 80.0)
     c.words(s, placed(b.rank), x + 236.0, y + 34.0, 26.0, .Plain, faded(WHITE, 0.18), 1.0)
     a.draw_face(mut c, s.area(x, y, 72.0, 72.0), 0.0)
     c.cut(s, m.player.name, x + 80.0, y + 9.0, 18.0, .Plain, WHITE, 156.0)
@@ -201,7 +200,7 @@ fn App.draw_old_me(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     c.words(s, "Accuracy:${fixed(b.accuracy, 2)}%", x + 80.0, y + 42.0, 12.5, .Plain, WHITE, 0.0)
     c.words(s, "Lv${b.level}", x + 80.0, y + 57.0, 12.5, .Plain, WHITE, 0.0)
     c.plate(s.area(x + 118.0, y + 53.0, 118.0, 9.0), 4.5 * s.k, faded(WHITE, 0.2))
-    c.plate(s.area(x + 118.0, y + 53.0, 118.0 * b.part.clamp(0.08, 1.0).to_f32(), 9.0), 4.5 * s.k, d.bar)
+    c.plate(s.area(x + 118.0, y + 53.0, 118.0 * b.part.clamp(0.08, 1.0).to_f32(), 9.0), 4.5 * s.k, AMBER)
 }
 
 fn App.draw_card_of_me(a: App, mut c: Paint, box: Area, m: Member) needs { Mac } {

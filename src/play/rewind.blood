@@ -102,6 +102,7 @@ fn App.draw_seek(a: App, mut c: Paint, at: f64) needs { Mac } {
     let near = held || a.pointer.y < SEEK_TALL
     let (first, last) = a.play.game.map.span()
     let part = if held { a.seek_part(r).to_f32() } else { part_of(at, first, (last - first).max(1.0)) }
+    if !near && a.retro() { return }
     let h: f32 = if near { 7.0 } else { 2.5 }
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h }, 0.0, 0x40FFFFFF)
     c.plate(Area { x: 0.0, y: 0.0, w: r.w * part, h }, 0.0, if near { ROSE } else { faded(WHITE, 0.75) })

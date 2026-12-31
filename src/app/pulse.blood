@@ -84,7 +84,7 @@ fn App.listen(mut a: App) needs { Mac } {
 
 fn App.carry_mark(mut a: App, r: Room) {
     let (x, y, d): (f32, f32, f32) = match a.screen {
-        .Menu => if a.opened { (r.w / 2.0 - 188.0, r.h / 2.0 + 18.0, 262.0) } else { (r.w / 2.0, r.h / 2.0 + 18.0, 470.0) },
+        .Menu => if a.retro() { (r.w / 2.0 + (if a.opened { COOKIE.0 * a.grow } else { 0.0 }), r.h / 2.0, COOKIE.1 * a.grow) } else if a.opened { (r.w / 2.0 - 188.0, r.h / 2.0 + 18.0, 262.0) } else { (r.w / 2.0, r.h / 2.0 + 18.0, 470.0) },
         .Select => if a.retro() { (r.w - 67.0 * a.grow, r.h - 46.0 * a.grow, 200.0 * a.grow) } else { (r.w - 78.0, r.h - 66.0, 178.0) },
         .Load => (r.w / 2.0, r.h / 2.0 - 235.0, 150.0),
         _ => (r.w / 2.0, r.h + 160.0, 120.0),
@@ -93,7 +93,7 @@ fn App.carry_mark(mut a: App, r: Room) {
     if a.pulse.d == 0.0 { a.springs[WARM_MARK].at = -6.0 }
     a.pulse.at = P { x: glide(a.pulse.at.x, x, a.passed, slow), y: glide(a.pulse.at.y, y, a.passed, slow) }
     a.pulse.d = glide(a.pulse.d, d, a.passed, slow)
-    a.pulse.seen = glide(a.pulse.seen, if a.screen is .Menu | .Select | .Load { 1.0 } else { 0.0 }, a.passed, 0.09)
+    a.pulse.seen = glide(a.pulse.seen, if a.screen is .Menu | .Select || (a.screen is .Load && !a.retro()) { 1.0 } else { 0.0 }, a.passed, 0.09)
 }
 
 fn App.mark_radius(a: App) -> f32 {
@@ -120,7 +120,7 @@ fn App.draw_waves(a: App, mut c: Paint) {
 pub fn Paint.mark(mut c: Paint, at: P, r: f32, alpha: f32, flat: bool) {
     if !flat { c.glow(P { x: at.x, y: at.y + r * 0.03 }, r * 1.05, r * 0.16, faded(0xFF000000, 0.42 * alpha)) }
     c.disc(at, r, faded(WHITE, alpha))
-    let inner = r * 0.84
+    let inner = r * (if flat { 0.89 } else { 0.84 })
     if flat { c.disc(at, inner, faded(FLAT_RED, alpha)) } else { c.ramp(Area { x: at.x - inner, y: at.y - inner, w: inner * 2.0, h: inner * 2.0 }, inner, faded(RED, alpha), faded(DARK_RED, alpha), false, 0.0) }
     c.drop(P { x: at.x, y: at.y - r * 0.018 }, r * 0.419, r * 0.62, faded(WHITE, alpha), faded(WHITE, alpha))
 }

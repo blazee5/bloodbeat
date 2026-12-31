@@ -150,13 +150,14 @@ fn App.settle_name(mut a: App) needs { Mac, std.sys.Fs } {
 }
 
 fn App.piles_area(a: App, r: Room) -> Area {
+    if a.retro() { return a.old_piles_area(r) }
     let h = (96.0 + (a.piles.len() + 1).to_f32() * PILE_LINE + 14.0).min(r.h - 120.0)
     Area { x: r.w / 2.0 - 290.0, y: (r.h - h) / 2.0, w: 580.0, h }
 }
 
 fn App.pile_line(a: App, r: Room, i: u64) -> Area {
     let box = a.piles_area(r)
-    Area { x: box.x + 24.0, y: box.y + 96.0 + i.to_f32() * PILE_LINE - a.slid.at, w: box.w - 48.0, h: PILE_LINE - 8.0 }
+    if a.retro() { Area { x: box.x, y: box.y + i.to_f32() * a.pile_step() - a.slid.at, w: box.w, h: a.pile_step() - 6.0 * a.grow } } else { Area { x: box.x + 24.0, y: box.y + 96.0 + i.to_f32() * PILE_LINE - a.slid.at, w: box.w - 48.0, h: PILE_LINE - 8.0 } }
 }
 
 fn doom_area(line: Area, sure: bool) -> Area { if sure { Area { x: line.x + line.w - 92.0, y: line.y, w: 92.0, h: line.h } } else { Area { x: line.x + line.w - 38.0, y: line.y, w: 38.0, h: line.h } } }
@@ -169,7 +170,7 @@ fn App.start_name(mut a: App, i: u64) {
 fn App.click_piles(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
     let doomed = a.doomed.take()
     let inside = a.piles_area(r).holds(a.pointer)
-    let below = a.pointer.y >= a.piles_area(r).y + 90.0
+    let below = a.pointer.y >= a.piles_area(r).y + (a.pile_head() - 6.0).max(0.0)
     let n = a.piles.len()
     a.settle_name()
     if !inside {
@@ -180,6 +181,10 @@ fn App.click_piles(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
     for i in 0..=n {
         let line = a.pile_line(r, i)
         if !line.holds(a.pointer) { continue }
+        if i < n && a.retro() && tick_area(line).holds(a.pointer) {
+            a.flip_pile(i, false)
+            return
+        }
         if i < n && doom_area(line, doomed == .Some(i)).holds(a.pointer) {
             if doomed == .Some(i) { a.drop_pile(i) } else { a.doomed = .Some(i) }
             return
@@ -191,7 +196,7 @@ fn App.click_piles(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
 
 fn App.touch_piles(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if t.kind == SCROLLED {
-        let tall = (a.piles.len() + 1).to_f32() * PILE_LINE + 110.0
+        let tall = (a.piles.len() + 1).to_f32() * a.pile_step() + (if a.retro() { 0.0 } else { 110.0 })
         a.slid.aim((a.slid.to - t.y).clamp(0.0, (tall - a.piles_area(r).h).max(0.0)), t.pace())
     }
     if t.kind == TYPED && a.naming is .Some(_) && a.draft.len() < NAME_ROOM && t.code >= 32 { std.text.push_scalar(mut a.draft, t.code) }
@@ -215,6 +220,10 @@ fn App.touch_piles(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn App.pile_text(a: App, i: u64) -> str { if a.naming == .Some(i) { a.draft.clone() } else if i == a.piles.len() { "New collection" } else { a.piles[i].name.clone() } }
 
 fn App.draw_piles(a: App, mut c: Paint) needs { Mac } {
+    if a.retro() {
+        a.draw_old_piles(mut c)
+        return
+    }
     let k = a.flow.piles
     if k <= 0.01 { return }
     let r = c.room

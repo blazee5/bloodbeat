@@ -59,8 +59,8 @@ fn App.touching(a: App, r: Room) -> u64 {
     if a.spot_at(r) is .Some(id) { return id }
     if a.panel is .Options {
         if a.list_row() is .Some(n) { return 5000 + n }
-        for l in a.lines() { if a.line_area(l).holds(a.pointer) && a.pointer.y > ROWS - 10.0 { return 1000 + l.at } }
-        for k in 0..PARTS.len() { if rail_area(k).holds(a.pointer) { return 1200 + k } }
+        for l in a.lines() { if a.line_area(l).holds(a.pointer) && a.pointer.y > a.rows_from() { return 1000 + l.at } }
+        for k in 0..a.part_count() { if a.rail_spot(k).holds(a.pointer) { return 1200 + k } }
         return NOWHERE
     }
     if a.panel is .Market { return a.market_at(r) }

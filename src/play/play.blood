@@ -833,6 +833,10 @@ fn Play.draw_field(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f6
     }
 }
 
+fn Play.arrived(p: Play) -> f32 { if p.shade_by is .Some(_) { p.entry } else { 1.0 } }
+
+fn Play.dash_seen(p: Play, s: Settings, at: f64) -> f32 { (if s.hud == 0 { 1.0 } else if s.hud == 1 { p.calm(at) } else { 0.0 }) * p.arrived() * (1.0 - 0.6 * p.fall) }
+
 pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { Mac } {
     let f = p.field(c.room, at)
     let g = p.game
@@ -852,9 +856,9 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
     if s.danger { p.draw_danger(mut c) }
     if g.map.bands { p.draw_bands(mut c, at) }
     if s.style == 0 { p.draw_rest(mut c, at) }
-    let come = if p.shade_by is .Some(_) { p.entry } else { 1.0 }
-    c.veil = (if s.hud == 0 { 1.0 } else if s.hud == 1 { p.calm(at) } else { 0.0 }) * come * (1.0 - 0.6 * p.fall)
-    if c.veil > 0.0 {
+    let come = p.arrived()
+    c.veil = p.dash_seen(s, at)
+    if c.veil > 0.0 && s.style == 0 {
         c.slide = P { y: (1.0 - come) * 40.0 }
         if s.errors { if g.map.lanes > 0 { p.draw_slips(mut c, s, at) } else { p.draw_errors(mut c, at, s.error_size.to_f32()) } }
         c.slide = P { y: (come - 1.0) * 40.0 }

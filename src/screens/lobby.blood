@@ -12,7 +12,8 @@ fn App.draw_backdrop(a: App, mut c: Paint) needs { Mac } {
     let far = a.settings.lean.to_f32()
     let lean = P { x: (a.pointer.x / r.w - 0.5).clamp(-0.5, 0.5), y: (a.pointer.y / r.h - 0.5).clamp(-0.5, 0.5) }.times(if a.settings.lean_to == 0 { -far } else { far })
     if !a.library.songs.is_empty() { c.cover(Area { x: (lean.x - far / 2.0) * LEAN.0, y: (lean.y - far / 2.0) * LEAN.1, w: r.w + far * LEAN.0, h: r.h + far * LEAN.1 }, 0.0, a.soft, a.light) }
-    let left = 1.0 - (if old { a.flow.select.max(a.flow.load) } else { deep })
+    if old { a.draw_scene(mut c, lean) }
+    let left = if old { 0.0 } else { 1.0 - deep }
     c.ramp(Area { x: 0.0, y: 0.0, w: r.w, h: r.h * 0.45 }, 0.0, faded(0x4D0A0205, left), faded(0x2E0A0205, left), false, 0.0)
     c.ramp(Area { x: 0.0, y: r.h * 0.45, w: r.w, h: r.h * 0.55 }, 0.0, faded(0x2E0A0205, left), faded(0x800A0205, left), false, 0.0)
     c.ramp(Area { x: 0.0, y: 0.0, w: r.w * 0.6, h: r.h }, 0.0, faded(0x6B000000, k), 0, true, 0.0)
@@ -22,6 +23,10 @@ fn App.draw_backdrop(a: App, mut c: Paint) needs { Mac } {
 fn App.draw_load(a: App, mut c: Paint) needs { Mac } {
     let k = a.flow.load
     if k <= 0.01 || a.library.songs.is_empty() { return }
+    if a.retro() {
+        a.draw_old_load(mut c)
+        return
+    }
     let r = c.room
     let song = a.library.songs[a.song]
     let chart = song.charts[a.chart]
@@ -64,9 +69,11 @@ fn App.draw_lobby(a: App, mut c: Paint) needs { Mac } {
     a.draw_waves(mut c)
     if a.flow.menu > 0.01 { a.draw_menu(mut c) }
     a.draw_mark(mut c)
+    if a.retro() && a.screen is .Select { a.draw_charms(mut c) }
     a.draw_piles(mut c)
     a.draw_market(mut c)
     a.draw_gate(mut c)
     a.draw_options(mut c)
     a.draw_quit(mut c)
+    a.draw_asks(mut c)
 }

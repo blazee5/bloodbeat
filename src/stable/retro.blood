@@ -4,11 +4,11 @@ namespace bloosu
 
 @derive(Copy, Eq) enum Tile { Fresh, Played, Mate, Chosen, Shut, Open }
 
-struct Dye { top: u32, line: u32, cards: [u32; 6], ink: u32, tab: u32, tab_on: u32, group: u32, sort: u32, hunt: u32, feet: [u32; 3], panel: u32, bar: u32, bar_ink: u32, life: u32, ranks: [u32; 5], hits: [u32; 4] }
+struct Dye { top: u32, line: u32, cards: [u32; 6], ink: u32, tab: u32, tab_on: u32, group: u32, sort: u32, hunt: u32, feet: [u32; 3], panel: u32, bar: u32, bar_ink: u32, life: u32, ranks: [u32; 5], hits: [u32; 4], plank: u32 }
 
 const DYES: [Dye; 2] = [
-    Dye { top: 0xFF0B0D12, line: 0xFF3D63FF, cards: [0xFFE8388C, 0xFFF0791E, 0xFF1D8FF0, 0xFFFFFFFF, 0xFF22304F, 0xFF3D63FF], ink: 0xFF10131A, tab: 0xFFC3122F, tab_on: 0xFFFFFFFF, group: 0xFF7FB2E8, sort: 0xFF9ED36A, hunt: 0xFFB6EE4A, feet: [0xFFE8388C, 0xFF8FD11E, 0xFF1D8FF0], panel: 0xFF1F57B0, bar: 0xFFD9C49A, bar_ink: 0xFF2A2417, life: 0xFF8FE35A, ranks: [0xFFFFD35A, 0xFF7BD88F, 0xFF5AA9FF, 0xFFC98CFF, 0xFFFF5A5F], hits: [0xFF7FD0FF, 0xFF8FE35A, 0xFFFFD35A, 0xFFFF5468] },
-    Dye { top: 0xFF0D0B0B, line: 0xFFC4122E, cards: [0xFF7D0F22, 0xFF2B2626, 0xFFC4122E, 0xFFF2ECE4, 0xFF17110F, 0xFF4A3D3A], ink: 0xFF17110F, tab: 0xFF2B2626, tab_on: 0xFFF2ECE4, group: 0xFFF2ECE4, sort: 0xFFF2ECE4, hunt: 0xFFFF5468, feet: [0xFFC4122E, 0xFFC4122E, 0xFFC4122E], panel: 0xFF17110F, bar: 0xFFC4122E, bar_ink: 0xFFFFFFFF, life: 0xFFC4122E, ranks: [0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4], hits: [0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4, 0xFFFF4A60] },
+    Dye { top: 0xFF0B0D12, line: 0xFF3D63FF, cards: [0xFFE8388C, 0xFFF0791E, 0xFF1D8FF0, 0xFFFFFFFF, 0xFF22304F, 0xFF3D63FF], ink: 0xFF10131A, tab: 0xFFC3122F, tab_on: 0xFFFFFFFF, group: 0xFF7FB2E8, sort: 0xFF9ED36A, hunt: 0xFFB6EE4A, feet: [0xFFE8388C, 0xFF8FD11E, 0xFF1D8FF0], panel: 0xFF1F57B0, bar: 0xFFD9C49A, bar_ink: 0xFF2A2417, life: 0xFF8FE35A, ranks: [0xFFFFD35A, 0xFF7BD88F, 0xFF5AA9FF, 0xFFC98CFF, 0xFFFF5A5F], hits: [0xFF7FD0FF, 0xFF8FE35A, 0xFFFFD35A, 0xFFFF5468], plank: 0xFF6A4FCF },
+    Dye { top: 0xFF0D0B0B, line: 0xFFC4122E, cards: [0xFF7D0F22, 0xFF2B2626, 0xFFC4122E, 0xFFF2ECE4, 0xFF17110F, 0xFF4A3D3A], ink: 0xFF17110F, tab: 0xFF2B2626, tab_on: 0xFFF2ECE4, group: 0xFFF2ECE4, sort: 0xFFF2ECE4, hunt: 0xFFFF5468, feet: [0xFFC4122E, 0xFFC4122E, 0xFFC4122E], panel: 0xFF17110F, bar: 0xFFC4122E, bar_ink: 0xFFFFFFFF, life: 0xFFC4122E, ranks: [0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4], hits: [0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4, 0xFFFF4A60], plank: 0xFF7D0F22 },
 ]
 const TINTS: [u32; 6] = [0xFFE9388C, 0xFFF07A21, 0xFF0096EC, 0xFFFFFFFF, 0xFF2C4A7D, 0xFF6E9BEB]
 const TABS: [(str, u64); 5] = [("Collections", GROUP_PILES), ("Recently played", GROUP_LAST), ("By artist", 1), ("By difficulty", GROUP_STARS), ("No grouping", 0)]
@@ -28,7 +28,7 @@ const BEND: (f32, f32) = (366.0, 520.0)
 const CREASE: f32 = 112.0
 const BASE_H: f32 = 88.0
 const THREAD: f32 = 3.0
-const OLD_FEET: [(u64, f32, f32, str, str, str); 4] = [(SPOT_MODE, 224.0, 90.0, "Mode", "F5", "selection-mode"), (SPOT_MODS, 316.0, 75.0, "Mods", "F1", "selection-mods"), (SPOT_MODS + 1, 393.0, 75.0, "Random", "F2", "selection-random"), (SPOT_MODS + 2, 470.0, 75.0, "Options", "F4", "selection-options")]
+const OLD_FEET: [(u64, f32, f32, str, str, str); 4] = [(SPOT_MODE, 224.0, 90.0, "Mode", "F5", "selection-mode"), (SPOT_MODS, 316.0, 75.0, "Mods", "F1", "selection-mods"), (SPOT_MODS + 1, 393.0, 75.0, "Random", "F2", "selection-random"), (SPOT_MODS + 2, 470.0, 75.0, "Options", "F3", "selection-options")]
 const SHOT: (f32, f32) = (115.0, 86.0)
 const CARD_EDGE: f32 = 9.0
 const NUDGE: f32 = 16.0
@@ -546,11 +546,8 @@ fn App.draw_old_feet(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     let middle = P { x: 270.0 * s.k, y: r.h - (if own is .None { 42.0 } else { 57.0 }) * s.k }
     if own is .Some(p) { c.pin(p, middle, P { x: 0.5, y: 0.5 }, s.k, WHITE) } else { c.icon(if a.falls() { ICON_LANES } else { ICON_RING }, middle, s.letter(28.0), WHITE) }
     if a.mods.bits == 0 { return }
-    let label = "${a.mods.names()}  ×${fixed(a.worth(), 2)}"
-    let place = old_foot(r, 1)
-    let area = Area { x: place.x, y: place.y - 32.0 * s.k, w: measure(label, s.letter(15.0), .Bold) + 24.0 * s.k, h: 26.0 * s.k }
-    c.plate(area, 3.0 * s.k, d.feet[0])
-    c.write(label, P { x: area.x + 12.0 * s.k, y: area.y + area.h / 2.0 }, s.letter(15.0), .Bold, WHITE, 0.0)
+    let place = old_foot(r, 0)
+    a.draw_badges(mut c, a.mods, P { x: place.x + CHARM.0 * 0.3 * s.k, y: place.y - 26.0 * s.k }, 0.6 * s.k, 1.0, 420.0 * s.k)
 }
 
 fn App.draw_retro(a: App, mut c: Paint) needs { Mac } {
@@ -571,20 +568,12 @@ fn App.draw_retro(a: App, mut c: Paint) needs { Mac } {
     a.draw_ground(mut c, s, d)
     a.draw_old_feet(mut c, s, d)
     a.draw_way_back(mut c, s, d)
-    a.draw_old_me(mut c, s, d)
+    if a.gate.member is .Some(m) { a.draw_old_me(mut c, s, m, 560.0, s.h - 80.0) }
     c.slide = P { y: away * -170.0 * s.k }
     a.draw_facts_of(mut c, s, d)
     a.draw_hunt(mut c, s, d)
     a.draw_choices(mut c, s, d)
     a.draw_drop(mut c, s, d)
     c.slide = P {}
-    a.draw_mods(mut c)
-    let shown = a.flow.mods
-    if shown > 0.01 {
-        c.veil = k * shown
-        c.slide = P { y: (1.0 - shown) * 110.0 }
-        a.draw_feet(mut c)
-        c.slide = P {}
-    }
     c.veil = 1.0
 }

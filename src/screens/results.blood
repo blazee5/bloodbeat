@@ -34,6 +34,10 @@ fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
         a.play.draw_pointer(mut c, a.play.album.look, a.settings, a.pointer, a.play.game.now, 1.0)
         return
     }
+    if a.retro() {
+        a.draw_old_halt(mut c)
+        return
+    }
     let k = a.flow.halt
     let song = a.library.songs[a.song]
     let failed = a.halt is .Failed

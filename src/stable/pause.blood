@@ -1,0 +1,79 @@
+namespace bloosu
+
+const HALT_BAR: (f32, f32, f32) = (441.0, 102.0, 18.0)
+const HALT_SPARE: (f32, f32, f32) = (240.0, 34.0, 42.0)
+const HALT_BLUE: u32 = 0xFF3C8FE8
+
+fn Order.old(o: Order) -> Option<(str, str, f32, u32)> {
+    match o {
+        .Continue => .Some(("pause-continue", "Continue", 224.0, 0xFF8DB80A)),
+        .Again => .Some(("pause-retry", "Retry", 400.0, 0xFFE68A00)),
+        .Quit => .Some(("pause-back", "Back to Menu", 576.0, 0xFFDB1435)),
+        _ => .None,
+    }
+}
+
+fn App.halt_place(a: App, r: Room, i: u64) -> Area {
+    let orders = a.orders()
+    if !a.retro() { return halt_area(r, i, orders.len()) }
+    let s = r.sheet()
+    let .Some((file, _, y, _)) = orders[i].old() else {
+        let n: u64 = 0
+        for k in 0..i { if orders[k].old() is .None { n += 1 } }
+        return s.area(s.w - HALT_SPARE.0 - 16.0, 96.0 + n.to_f32() * HALT_SPARE.2, HALT_SPARE.0, HALT_SPARE.1)
+    }
+    let (w, h) = if a.worn(file) is .Some(p) { (p.w, p.h) } else { (HALT_BAR.0, HALT_BAR.1) }
+    s.area((s.w - w) / 2.0, y + (s.h - PAGE.1) / 2.0 - h / 2.0, w, h)
+}
+
+fn App.over_halt(a: App, r: Room, i: u64, at: P) -> bool { if a.retro() { a.halt_place(r, i).holds(at) } else { a.halt_place(r, i).catches(at) } }
+
+fn App.quits_at(a: App) -> u64 {
+    let orders = a.orders()
+    for i in 0..orders.len() { if orders[i] is .Quit { return i } }
+    0
+}
+
+fn Paint.clipped(mut c: Paint, area: Area, cut: f32, tone: u32) {
+    c.plate(Area { x: area.x + cut, y: area.y, w: area.w - cut, h: area.h - cut }, 0.0, tone)
+    c.plate(Area { x: area.x, y: area.y + cut, w: area.w - cut, h: area.h - cut }, 0.0, tone)
+    let side = cut * 2.0f32.sqrt()
+    for at in [P { x: area.x + cut, y: area.y + cut }, P { x: area.x + area.w - cut, y: area.y + area.h - cut }] { c.bar(at, std.f32.PI / 4.0, -side / 2.0, side, side, tone) }
+}
+
+fn App.draw_old_halt(a: App, mut c: Paint) needs { Mac } {
+    let (r, s, k) = (c.room, c.room.sheet(), a.flow.halt)
+    let failed = a.halt is .Failed
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0xA0000000, k))
+    c.veil = k
+    if a.worn(if failed { "fail-background" } else { "pause-overlay" }) is .Some(p) { if failed { c.sprite(p.id, P { x: r.w / 2.0, y: r.h / 2.0 }, P { x: r.w, y: r.h }, 0.0, WHITE, false, 0.0, 0.0) } else { c.pin(p, P { x: r.w / 2.0, y: r.h / 2.0 }, P { x: 0.5, y: 0.5 }, s.k, WHITE) } }
+    let orders = a.orders()
+    for i in 0..orders.len() {
+        let area = a.halt_place(r, i)
+        let at = P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }
+        let warm = a.warm[SPOT_HALT + i]
+        let word = a.told_order(orders[i]).0
+        let .Some((file, name, _, tone)) = orders[i].old() else {
+            c.plate(area, 2.0 * s.k, lit(0xFF3A3A3A, warm * 1.5))
+            c.print(word, at, s.letter(21.0), .Plain, WHITE, 0.5)
+            continue
+        }
+        let grown = 1.0 + 0.08 * warm
+        c.warp = .Some(Stance { at, x: grown, y: grown })
+        if a.pic(file) is .Some(p) { c.pin(p, at, P { x: 0.5, y: 0.5 }, s.k, mixed(0xFFDDDDDD, WHITE, warm)) } else {
+            c.clipped(area, HALT_BAR.2 * s.k, lit(if a.settings.style > 1 { a.dye().plank } else { tone }, warm * 0.5))
+            let shown = if a.drill is .None || orders[i] is .Quit { name } else { word }
+            c.print(shown, at, s.letter(if shown == name { 46.0 } else { 36.0 }), .Plain, WHITE, 0.5)
+        }
+        c.warp = .None
+        if i != a.row || area.holds(a.pointer) { continue }
+        let off = area.w * grown / 2.0 + (52.0 + 6.0 * (a.now * 6.0).sin().to_f32()) * s.k
+        for side in [-1.0f32, 1.0] {
+            let place = P { x: at.x + side * off, y: at.y }
+            let turn = if side > 0.0 { std.f32.PI } else { 0.0 }
+            if a.worn("arrow-pause") is .Some(p) { c.picture(p, place, s.k, turn, WHITE, false) } else if a.worn("play-warningarrow") is .Some(p) { c.picture(p, place, s.k, turn, HALT_BLUE, false) } else { c.arrow(place, 52.0 * s.k, 15.0 * s.k, 0.0, side < 0.0, HALT_BLUE) }
+        }
+    }
+    if !failed { a.draw_drill(mut c) }
+    c.veil = 1.0
+}

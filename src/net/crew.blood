@@ -6,7 +6,7 @@ const CROWDED: u64 = 900
 
 pub struct Errand { id: u64, title: str, file: str }
 
-pub enum Ask {
+pub enum Chore {
     Hunt(u64, str)
     Covers(Vec<u64>)
     Voice(u64)
@@ -55,7 +55,7 @@ pub fn face_file(larder: str, player: u64) -> str { "$larder/player-$player" }
 
 pub fn parcel_file(larder: str, id: u64) -> str { "$larder/$id.osz" }
 
-fn stands(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) catch { std.sys.IoError { .. } => false } }
+fn on_disk(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) catch { std.sys.IoError { .. } => false } }
 
 fn drop_file(path: str) needs { std.sys.Fs } { let _ = try std.sys.Fs.remove_tree(path) }
 
@@ -63,7 +63,7 @@ fn Wire.gather(w: Wire, pairs: Vec<(str, str)>) needs { std.sys.Fs, std.sys.Proc
     std.sys.Fs.make_dir_all(w.larder) catch { std.sys.IoError { .. } => fail .Disk }
     let letters = [Letter { url: url.clone(), to: "$to.part" } for (url, to) in pairs]
     let end = try send(envelope(letters, PATIENCE), w.stop)
-    for (_, to) in pairs { if stands("$to.part") { std.sys.Fs.rename("$to.part", to) catch { std.sys.IoError { .. } => fail .Disk } } }
+    for (_, to) in pairs { if on_disk("$to.part") { std.sys.Fs.rename("$to.part", to) catch { std.sys.IoError { .. } => fail .Disk } } }
     if pairs.len() == 1 { let _ = end? }
 }
 
@@ -141,7 +141,7 @@ fn Wire.greet(w: Wire, turn: u64, m: Member) -> Member needs { std.sys.Clock, st
     mine
 }
 
-fn Wire.do(w: Wire, ask: Ask, news: std.sync.Channel<News>) -> News needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } {
+fn Wire.do(w: Wire, ask: Chore, news: std.sync.Channel<News>) -> News needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } {
     match ask {
         .Hunt(turn, url) => {
             let text = send(envelope([Letter { url: url.clone() }], PATIENCE), w.stop) catch { e => return .Lost(turn, e) }
@@ -149,14 +149,14 @@ fn Wire.do(w: Wire, ask: Ask, news: std.sync.Channel<News>) -> News needs { std.
             .Found(turn, offers, seen)
         }
         .Covers(ids) => {
-            let missing = [("$COVERS/$id/covers/card@2x.jpg", cover_file(w.larder, id)) for id in ids if !stands(cover_file(w.larder, id))]
+            let missing = [("$COVERS/$id/covers/card@2x.jpg", cover_file(w.larder, id)) for id in ids if !on_disk(cover_file(w.larder, id))]
             if !missing.is_empty() { let _ = try w.gather(missing) }
-            .Drawn([(id, stands(cover_file(w.larder, id))) for id in ids])
+            .Drawn([(id, on_disk(cover_file(w.larder, id))) for id in ids])
         }
         .Voice(id) => {
             let file = voice_file(w.larder, id)
-            if !stands(file) { let _ = try w.gather([("$VOICES/$id.mp3", file.clone())]) }
-            .Voiced(id, stands(file))
+            if !on_disk(file) { let _ = try w.gather([("$VOICES/$id.mp3", file.clone())]) }
+            .Voiced(id, on_disk(file))
         }
         .Face(id, url) => {
             if url.starts_with("https://") { let _ = try w.gather([(url.clone(), face_file(w.larder, id))]) }
@@ -181,7 +181,7 @@ fn Wire.do(w: Wire, ask: Ask, news: std.sync.Channel<News>) -> News needs { std.
     }
 }
 
-pub fn Wire.serve(w: Wire, asks: std.sync.Channel<Ask>, news: std.sync.Channel<News>) needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } {
+pub fn Wire.serve(w: Wire, asks: std.sync.Channel<Chore>, news: std.sync.Channel<News>) needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } {
     loop {
         let ask = asks.recv() catch { std.sync.ChannelClosed => return }
         let _ = news.try_send(w.do(ask, news))

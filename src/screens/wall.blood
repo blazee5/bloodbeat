@@ -61,6 +61,7 @@ fn tune_area(r: Room) -> Area {
 }
 
 fn App.mod_spots(a: App, r: Room) -> Vec<Button> {
+    if a.retro() { return a.charm_spots(r) }
     let out = [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_CLEAR, area: clear_area(r) }, Button { id: SPOT_TUNE, area: tune_area(r) }]
     for i in 0..3u64 { out.push(Button { id: SPOT_MODS + i, area: foot_area(r, i) }) }
     if a.tuning && a.tuner_area(r).holds(a.pointer) { return out }
@@ -97,8 +98,11 @@ pub fn keyed_mods(style: u64, code: u32) -> Vec<u64> {
 }
 
 fn App.press_mod(mut a: App, code: u32) needs { Mac, std.sys.Fs } {
-    let all = [i for i in keyed_mods(a.settings.mod_keys, code) if a.offers(i)]
-    if all.is_empty() { return }
+    let all = [i for i in keyed_mods(if a.retro() { 1 } else { a.settings.mod_keys }, code) if a.offers(i)]
+    if !all.is_empty() { a.cycle_mods(all) }
+}
+
+fn App.cycle_mods(mut a: App, all: Vec<u64>) needs { Mac, std.sys.Fs } {
     let row = a.row
     let next: u64 = 0
     for k in 0..all.len() {
@@ -110,15 +114,17 @@ fn App.press_mod(mut a: App, code: u32) needs { Mac, std.sys.Fs } {
     a.row = row
 }
 
+fn App.mod_place(a: App, r: Room, i: u64) -> Area { if a.retro() { a.charm_of(r, i) ?? Area { x: -9999.0, y: -9999.0, w: 1.0, h: 1.0 } } else { mod_area(r, i) } }
+
 fn App.walk_mods(mut a: App, r: Room, right: f32, down: f32) {
     if a.row >= MODS.len() {
         a.row = 0
         return
     }
-    let from = mod_area(r, a.row)
+    let from = a.mod_place(r, a.row)
     let (best, least) = (a.row, std.f32.INFINITY)
     for i in 0..MODS.len() {
-        let to = mod_area(r, i)
+        let to = a.mod_place(r, i)
         let (x, y) = ((to.x + SLANT * to.y - from.x - SLANT * from.y) / (from.w + WALL_GAP), (to.y - from.y) / from.h)
         let along = x * right + y * down
         if along < 0.5 || !a.offers(i) { continue }
@@ -133,6 +139,10 @@ fn App.walk_mods(mut a: App, r: Room, right: f32, down: f32) {
 
 fn App.touch_mods(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
     if a.touch_tuner(t, r) || t.kind != PRESSED { return true }
+    if a.retro() && asked(t.code) is .Some(i) && i < a.charm_asks().len() {
+        a.do_select(a.charm_asks()[i].0)
+        return true
+    }
     match t.code {
         MOUSE => a.click(r),
         ESCAPE | TAB | F1 => { a.panel = .None }

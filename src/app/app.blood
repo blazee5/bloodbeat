@@ -4,7 +4,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still }
 
-@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Market, Gate }
+@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Deeds, Market, Gate }
 
 @derive(Copy, Eq) pub struct Speed { pitch: f64 = 1.0, rate: f64 = 1.0 }
 
@@ -87,6 +87,9 @@ pub struct App {
     dark: f64 = 0.0
     quit: bool = false
     opened: bool = false
+    lining: bool = false
+    more: bool = false
+    rivals: Vec<u64> = []
     held: bool = false
     fold: Fold = .None
     folded: Fold = .Sort
@@ -133,7 +136,7 @@ pub struct App {
     awake: f64 = 0.0
     drawn: f64 = 0.0
     larder: str = ""
-    asks: Vec<Ask> = []
+    asks: Vec<Chore> = []
     market: Market = Market {}
     parcels: Vec<Parcel> = []
     gate: Gate = Gate {}
@@ -217,6 +220,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     a.rest = a.pointer
     a.halt = .None
     a.awake = a.since + 5.0
+    if screen is .Menu { a.lining = false }
     if screen is .Menu && !a.settings.menu_music && !a.held { a.hold_music() }
     if screen is .Select | .Menu {
         a.play.album.close()
@@ -381,6 +385,7 @@ fn App.launch(mut a: App) needs { Mac, std.sys.Fs } {
         from = from.min(a.play.board.start)
         if !a.watches() { a.count_play() }
     }
+    a.gather_rivals()
     a.play_song(from, a.play.game.map.mods, a.rate())
     a.go(.Play)
 }
@@ -418,6 +423,7 @@ fn App.stop(mut a: App, halt: Halt) needs { Mac } {
     a.row = 0
     a.rest = a.pointer
     a.since = Mac.now() - 1.0
+    if a.retro() && !(halt is .Falling) { a.suit.halt(a.skin_files(), if a.settings.map_skin { a.library.songs[a.song].files.clone() } else { Map.new() }, halt is .Failed) }
 }
 
 fn App.lose(mut a: App) needs { Mac, std.sys.Fs } {
@@ -529,16 +535,16 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         if a.touch_aside(t, r) { return }
         if a.touch_drill(t, r) { return }
         let n = a.orders().len()
-        if (t.kind == MOVED && at.far(a.rest) > 2.0) || (t.kind == PRESSED && t.code == MOUSE) { for i in 0..n { if halt_area(r, i, n).catches(at) { a.row = i } } }
+        if (t.kind == MOVED && at.far(a.rest) > 2.0) || (t.kind == PRESSED && t.code == MOUSE) { for i in 0..n { if a.over_halt(r, i, at) { a.row = i } } }
         if t.kind != PRESSED { return }
         if t.code == UP { a.row = (a.row + n - 1) % n }
         if t.code == DOWN { a.row = (a.row + 1) % n }
         if t.code == ESCAPE {
-            a.row = n - 1
+            a.row = a.quits_at()
             a.choose_halt()
             return
         }
-        if t.code == ENTER || t.code == KEYPAD_ENTER || (t.code == MOUSE && halt_area(r, a.row, n).catches(at)) { a.choose_halt() }
+        if t.code == ENTER || t.code == KEYPAD_ENTER || (t.code == MOUSE && a.over_halt(r, a.row, at)) { a.choose_halt() }
         return
     }
     if a.watches() && (a.touch_aside(t, r) || (a.retro() && a.touch_moves(t, r))) { return }
@@ -650,6 +656,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     if a.watches() { a.hurry(now) }
     let at = if a.halt is .Still { a.stood } else if !still { seen.max(a.play.game.now) } else { a.play.game.now + sunk(a.play.fall.to_f64()) * a.rate() }
     a.play.draw(mut c, a.play.album.look, a.settings, at)
+    if a.retro() { a.draw_dash(mut c, at) }
     if a.play.fall > 0.0 && a.settings.danger { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(FAIL_RED, 0.4 * (1.0 - part_of(now, a.fell, 0.9)))) }
     if a.halt is .None | .Still { a.draw_skip(mut c, live, now) }
     if !(a.halt is .Aim) { a.play.draw_cursor(mut c, a.play.album.look, a.settings, at) }
@@ -746,9 +753,15 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     let told = now - a.said_at
     if told < 1.4 {
         let alpha = ((1.4 - told) / 0.3).min(1.0).to_f32()
+        if a.retro() {
+            let k = c.room.sheet().k
+            c.plate(Area { x: 0.0, y: c.room.h / 2.0 - 36.0 * k, w: c.room.w, h: 72.0 * k }, 0.0, faded(0xD8000000, alpha))
+            c.write(a.said, P { x: c.room.w / 2.0, y: c.room.h / 2.0 }, 30.0 * k, .Plain, faded(WHITE, alpha), 0.5)
+        } else {
         let wide = measure(a.said, 15.0, .Bold) + 40.0
         c.plate(Area { x: (c.room.w - wide) / 2.0, y: 64.0, w: wide, h: 40.0 }, 20.0, faded(0xE8202026, alpha))
         c.write(a.said, P { x: c.room.w / 2.0, y: 84.0 }, 15.0, .Bold, faded(WHITE, alpha), 0.5)
+        }
     }
     if a.settings.fps { a.draw_meter(mut c, now, gone) }
     Mac.draw(c.items, INK)
@@ -972,7 +985,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
         }
     }
     a.remember_me(me)
-    let (swift, heavy, news) = (std.sync.Channel.new<Ask>(0), std.sync.Channel.new<Ask>(0), std.sync.Channel.new<News>(0))
+    let (swift, heavy, news) = (std.sync.Channel.new<Chore>(0), std.sync.Channel.new<Chore>(0), std.sync.Channel.new<News>(0))
     scope {
         let hands = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
         for _ in 0..SWIFT { hands.push_linear(fork { w.serve(swift, news) }) }
