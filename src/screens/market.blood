@@ -39,6 +39,8 @@ pub struct Market {
     picked: Option<u64> = .None
     roll: Drift = Drift {}
     glanced: f64 = 0.0
+    fold: Option<u64> = .None
+    tapped: f64 = 0.0
 }
 
 fn count_of(n: u64) -> str {
@@ -68,9 +70,10 @@ fn App.market_area(a: App, r: Room) -> Area {
 
 fn App.lots_across(a: App, r: Room) -> u64 { ((a.market_area(r).w - 48.0 + LOT_GAP) / (LOT_LEAST + LOT_GAP)).max(1.0).to_u64() }
 
-fn App.lots_top(a: App, r: Room) -> f32 { a.market_area(r).y + MARKET_HEAD }
+fn App.lots_top(a: App, r: Room) -> f32 { if a.retro() { DIRECT_HEAD * r.sheet().k } else { a.market_area(r).y + MARKET_HEAD } }
 
 fn App.lot_area(a: App, r: Room, i: u64) -> Area {
+    if a.retro() { return direct_lot(r, i, a.market.roll.at) }
     let box = a.market_area(r)
     let n = a.lots_across(r)
     let w = (box.w - 48.0 - LOT_GAP * (n - 1).to_f32()) / n.to_f32()
@@ -83,6 +86,7 @@ fn App.lots_tall(a: App, r: Room) -> f32 {
 }
 
 fn App.market_reach(a: App, r: Room) -> Reach {
+    if a.retro() { return direct_reach(r, a.market.offers.len(), a.market.roll.at) }
     let (box, top) = (a.market_area(r), a.lots_top(r))
     Reach { rail: Area { x: box.x + box.w - 12.0, y: top, w: 5.0, h: r.h - top - 12.0 }, most: (a.lots_tall(r) - (r.h - top)).max(0.0), at: a.market.roll.at }
 }
@@ -103,6 +107,7 @@ fn market_rows() -> [(u64, f32, str, Vec<str>); 3] { [(MARKET_MODE, 112.0, "Mode
 fn file_area(box: Area) -> Area { Area { x: box.x + box.w - 154.0, y: box.y + 16.0, w: 130.0, h: 32.0 } }
 
 fn App.market_spots(a: App, r: Room) -> Vec<Button> {
+    if a.retro() { return a.direct_spots(r) }
     let out: Vec<Button> = []
     let top = a.lots_top(r)
     if a.pointer.y >= top {
@@ -134,7 +139,7 @@ fn App.market_at(a: App, r: Room) -> u64 {
 fn App.open_market(mut a: App) needs { Mac } {
     a.toggle_panel(.Market)
     if !(a.panel is .Market) { return }
-    a.market.wish.mode = a.settings.mode
+    if a.market.offers.is_empty() { a.market.wish.mode = a.settings.mode }
     if a.market.offers.is_empty() || a.market.snag is .Some(_) { a.hunt_maps(false) }
 }
 
@@ -214,17 +219,26 @@ fn App.do_market(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
         match (id - MARKET_LOT) % LOT_PARTS {
             LOT_VOICE => a.hear_offer(i),
             LOT_FETCH => a.fetch_offer(i),
-            _ => { a.market.picked = if a.market.picked == .Some(i) { .None } else { .Some(i) } }
+            _ => if a.retro() { a.pick_direct(i) } else { a.market.picked = if a.market.picked == .Some(i) { .None } else { .Some(i) } }
         }
         return
     }
     let w = a.market.wish
+    let fold = a.market.fold.take()
     if id == MARKET_FILE {
         Mac.pick(0)
         return
     }
+    if id == DIRECT_BACK {
+        a.toggle_panel(.None)
+        return
+    }
+    if id >= DIRECT_FOLD {
+        if fold != .Some(id - DIRECT_FOLD) { a.market.fold = .Some(id - DIRECT_FOLD) }
+        return
+    }
     if id >= MARKET_TASTE {
-        w.up = w.taste == id - MARKET_TASTE && !w.up
+        w.up = !a.retro() && w.taste == id - MARKET_TASTE && !w.up
         w.taste = id - MARKET_TASTE
     } else if id >= MARKET_STATE { w.rank = id - MARKET_STATE } else { w.mode = id - MARKET_MODE }
     a.market.wish = w
@@ -261,19 +275,26 @@ fn App.touch_market(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         UP | DOWN => a.wheel(r, .Offers, Touch { y: if t.code == UP { LOT_TALL + LOT_GAP } else { -LOT_TALL - LOT_GAP } }),
         MOUSE => {
             let box = a.market_area(r)
-            if !box.holds(a.pointer) {
+            if !a.retro() && !box.holds(a.pointer) {
                 a.toggle_panel(.None)
                 return
             }
-            if a.pointer.y >= a.lots_top(r) {
+            if a.rolls_lots(r) {
                 a.grab(r, .Offers, t)
                 return
             }
             let id = a.market_at(r)
-            if id != NOWHERE { a.do_market(id) }
+            if id != NOWHERE { a.do_market(id) } else { a.market.fold = .None }
         }
         _ => {}
     }
+}
+
+fn App.rolls_lots(a: App, r: Room) -> bool {
+    if !a.retro() { return a.pointer.y >= a.lots_top(r) }
+    let s = r.sheet()
+    let at = a.market_at(r)
+    a.pointer.x < (s.w - DIRECT_SIDE) * s.k && a.pointer.y > DIRECT_HEAD * s.k && a.pointer.y < (s.h - DIRECT_FOOT) * s.k && (at == NOWHERE || at >= MARKET_LOT)
 }
 
 fn App.note_owned(mut a: App) { for i in 0..a.market.offers.len() { a.market.offers[i].owned = a.market.offers[i].lies(a.library) is .Some(_) } }

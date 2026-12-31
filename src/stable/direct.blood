@@ -1,3 +1,225 @@
 namespace bloosu
 
-fn App.draw_direct(a: App, mut c: Paint) needs { Mac } {}
+const DIRECT_BACK: u64 = 7040
+const DIRECT_FOLD: u64 = 7050
+const DIRECT_HEAD: f32 = 104.0
+const DIRECT_STEP: f32 = 66.0
+const DIRECT_SIDE: f32 = 330.0
+const DIRECT_FOOT: f32 = 60.0
+const DIRECT_TWICE: f64 = 0.4
+const QUICK_SORTS: [(str, u64); 3] = [("Newest", 4), ("Most Favourited", 6), ("Most Played", 5)]
+const SHOWN: [str; 6] = ["All", "Ranked", "Qualified", "Loved", "Pending", "Graveyard"]
+
+fn direct_combo(s: Sheet, i: u64) -> Area { s.area(s.w - 208.0 - i.to_f32() * 285.0, 16.0, 190.0, 24.0) }
+
+fn direct_line(s: Sheet, i: u64, n: u64) -> Area {
+    let top = direct_combo(s, i)
+    Area { x: top.x, y: top.y + top.h + (3.0 + n.to_f32() * 25.0) * s.k, w: top.w, h: 24.0 * s.k }
+}
+
+fn direct_names(i: u64) -> Vec<str> { if i == 0 { BROWSED.to_vec() } else { SHOWN.to_vec() } }
+
+fn quick_area(s: Sheet, i: u64) -> Area { s.area(16.0 + i.to_f32() * 156.0, 70.0, 150.0, 24.0) }
+
+fn direct_button(s: Sheet, i: u64) -> Area { s.area(s.w - DIRECT_SIDE + 14.0, s.h - 60.0 - i.to_f32() * 46.0, DIRECT_SIDE - 28.0, 40.0) }
+
+fn direct_lot(r: Room, i: u64, at: f32) -> Area {
+    let s = r.sheet()
+    Area { x: 8.0 * s.k, y: r.snap((DIRECT_HEAD + 6.0 + i.to_f32() * DIRECT_STEP) * s.k - at), w: (s.w - DIRECT_SIDE - 24.0) * s.k, h: (DIRECT_STEP - 4.0) * s.k }
+}
+
+fn direct_reach(r: Room, count: u64, at: f32) -> Reach {
+    let s = r.sheet()
+    let tall = s.h - DIRECT_HEAD - DIRECT_FOOT
+    Reach { rail: s.area(s.w - DIRECT_SIDE - 11.0, DIRECT_HEAD + 6.0, 5.0 / s.k, tall - 12.0), most: ((count.to_f32() * DIRECT_STEP + 8.0 - tall) * s.k).max(0.0), at }
+}
+
+fn App.direct_spots(a: App, r: Room) -> Vec<Button> {
+    let s = r.sheet()
+    let out: Vec<Button> = []
+    if a.market.fold is .Some(i) {
+        let count = direct_names(i).len()
+        for n in 0..count { out.push(Button { id: (if i == 0 { MARKET_MODE } else { MARKET_STATE }) + n, area: direct_line(s, i, n), lean: false }) }
+    }
+    let covered = false
+    for b in out { covered = covered || b.area.holds(a.pointer) }
+    if covered { return out }
+    for i in 0..2u64 { out.push(Button { id: DIRECT_FOLD + i, area: direct_combo(s, i), lean: false }) }
+    for i in 0..QUICK_SORTS.len() { out.push(Button { id: MARKET_TASTE + QUICK_SORTS[i].1, area: quick_area(s, i), lean: false }) }
+    out.push(Button { id: MARKET_FILE, area: direct_button(s, 0), lean: false })
+    if a.market.picked is .Some(i) {
+        out.push(Button { id: MARKET_LOT + i * LOT_PARTS + LOT_VOICE, area: direct_button(s, 1), lean: false })
+        out.push(Button { id: MARKET_LOT + i * LOT_PARTS + LOT_FETCH, area: direct_button(s, 2), lean: false })
+    }
+    if a.pointer.y > DIRECT_HEAD * s.k && a.pointer.y < (s.h - DIRECT_FOOT) * s.k {
+        for i in 0..a.market.offers.len() {
+            let area = direct_lot(r, i, a.market.roll.at)
+            if !area.holds(a.pointer) { continue }
+            out.push(Button { id: MARKET_LOT + i * LOT_PARTS + LOT_BODY, area, lean: false })
+            out.push(Button { id: MARKET_LOT + i * LOT_PARTS + LOT_VOICE, area: Area { x: area.x, y: area.y, w: 80.0 * s.k, h: area.h }, lean: false })
+        }
+    }
+    out.push(Button { id: DIRECT_BACK, area: a.old_back(r), lean: false })
+    out
+}
+
+fn App.pick_direct(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
+    let again = a.market.picked == .Some(i) && a.now - a.market.tapped < DIRECT_TWICE
+    a.market.picked = .Some(i)
+    a.market.tapped = if again { 0.0 } else { a.now }
+    if again { a.fetch_offer(i) }
+}
+
+fn App.draw_direct_lot(a: App, mut c: Paint, s: Sheet, d: Dye, i: u64) needs { Mac } {
+    let o = a.market.offers[i]
+    let area = direct_lot(c.room, i, a.market.roll.at)
+    let id = MARKET_LOT + i * LOT_PARTS
+    let (body, voice) = (a.heat(id + LOT_BODY), a.heat(id + LOT_VOICE))
+    let on = a.market.picked == .Some(i)
+    c.plate(area, 0.0, if on { faded(d.line, 0.75) } else { faded(mixed(d.top, d.line, 0.12 + 0.3 * body.warm.max(voice.warm)), 0.9) })
+    let shot = Area { x: area.x, y: area.y, w: 80.0 * s.k, h: area.h }
+    c.plate(shot, 0.0, 0xFF000000)
+    c.thumb(shot, 0.0, a.cover_of(o), 1.0, 0.0)
+    let sings = a.market.voice == .Some(o.id)
+    if sings || voice.warm > 0.01 {
+        c.plate(shot, 0.0, faded(0x90000000, if sings { 1.0 } else { voice.warm }))
+        let hub = P { x: shot.x + shot.w / 2.0, y: shot.y + shot.h / 2.0 }
+        if sings && !a.market.sings { c.wait_sign(hub, 12.0 * s.k, a.now, WHITE) } else { c.icon(if sings { ICON_PAUSE } else { ICON_PLAY }, hub, s.letter(24.0), faded(WHITE, if sings { 1.0 } else { voice.warm })) }
+    }
+    let (x, y, end) = (area.x / s.k + 90.0, area.y / s.k, (area.x + area.w) / s.k - 10.0)
+    let told = "${count_of(o.plays)} plays"
+    let wide = measure(told, s.letter(13.0), .Plain) / s.k
+    c.cut(s, "${o.artist} - ${o.title}", x, y + 16.0, 19.0, .Plain, WHITE, end - x - 90.0)
+    c.cut(s, "mapped by ${o.mapper}", x, y + 38.0, 14.0, .Plain, faded(WHITE, 0.8), end - x - wide - 20.0)
+    c.words(s, o.status, end, y + 16.0, 14.0, .Bold, status_tone(o.status), 1.0)
+    c.words(s, told, end, y + 38.0, 13.0, .Plain, faded(WHITE, 0.75), 1.0)
+    for n in 0..o.rungs.len() {
+        let at = x + n.to_f32() * 9.0
+        if at + 7.0 > end { break }
+        c.plate(s.area(at, y + 50.0, 7.0, 7.0), 3.5 * s.k, star_tone(o.rungs[n].stars))
+    }
+    if o.owned { c.plate(s.area(area.x / s.k + area.w / s.k - 3.0, y, 3.0, DIRECT_STEP - 4.0), 0.0, OWNED_TONE) }
+    if a.load_of(o.id) is .Some(n) { c.plate(Area { x: shot.x + shot.w, y: area.y + area.h - 3.0 * s.k, w: (area.w - shot.w) * a.market.loads[n].part(), h: 3.0 * s.k }, 0.0, d.hunt) }
+}
+
+fn Paint.direct_key(mut c: Paint, s: Sheet, area: Area, text: str, tone: u32, h: Heat) needs { Mac } {
+    c.plate(area, 4.0 * s.k, mixed(lit(tone, h.warm), WHITE, 0.4 * h.flash))
+    c.write(text, P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }, s.letter(17.0), .Bold, WHITE, 0.5)
+}
+
+fn App.draw_direct_side(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    let left = s.w - DIRECT_SIDE
+    c.plate(s.area(left, DIRECT_HEAD, DIRECT_SIDE, s.h - DIRECT_HEAD), 0.0, mixed(d.top, d.line, 0.1))
+    c.direct_key(s, direct_button(s, 0), "Open a file", mixed(d.top, WHITE, 0.2), a.heat(MARKET_FILE))
+    let (x, wide) = (left + 14.0, DIRECT_SIDE - 28.0)
+    let top = DIRECT_HEAD + 14.0
+    let below = top
+    if a.market.picked is .Some(i) {
+        if i < a.market.offers.len() {
+            let o = a.market.offers[i]
+            let id = MARKET_LOT + i * LOT_PARTS
+            c.plate(s.area(x, top, wide, 106.0), 0.0, 0xFF000000)
+            c.thumb(s.area(x, top, wide, 106.0), 0.0, a.cover_of(o), 1.0, 0.0)
+            c.cut(s, o.title, x, top + 124.0, 20.0, .Plain, WHITE, wide)
+            c.cut(s, o.artist, x, top + 145.0, 16.0, .Plain, WHITE, wide)
+            c.cut(s, "mapped by ${o.mapper}, ${brief(o.bpm)} BPM", x, top + 165.0, 14.0, .Plain, faded(WHITE, 0.8), wide)
+            below = top + 188.0
+            let left_over = o.rungs.len()
+            for g in o.rungs {
+                if below > s.h - 215.0 - std.num.min(a.market.loads.len(), 3).to_f32() * 40.0 { break }
+                c.plate(s.area(x, below - 5.0, 10.0, 10.0), 5.0 * s.k, star_tone(g.stars))
+                c.cut(s, g.name, x + 18.0, below, 14.5, .Plain, WHITE, wide - 116.0)
+                c.words(s, "${fixed(g.stars, 2)}★  ${clock(g.length)}", x + wide, below, 13.0, .Plain, faded(WHITE, 0.8), 1.0)
+                below += 20.0
+                left_over -= 1
+            }
+            if left_over > 0 {
+                c.words(s, "and $left_over more", x, below, 13.0, .Plain, faded(WHITE, 0.7), 0.0)
+                below += 20.0
+            }
+            let sings = a.market.voice == .Some(o.id)
+            c.direct_key(s, direct_button(s, 1), if sings { "Stop" } else { "Listen" }, d.feet[2], a.heat(id + LOT_VOICE))
+            c.direct_key(s, direct_button(s, 2), if o.owned { "Go to map" } else if a.load_of(o.id) is .Some(_) { "Downloading..." } else { "Download" }, if o.owned { OWNED_TONE } else { d.feet[0] }, a.heat(id + LOT_FETCH))
+        }
+    } else {
+        c.words(s, "Select a map to see its difficulties,", x, top + 10.0, 15.0, .Plain, faded(WHITE, 0.75), 0.0)
+        c.words(s, "double click to download it.", x, top + 30.0, 15.0, .Plain, faded(WHITE, 0.75), 0.0)
+        below = top + 54.0
+    }
+    below += 8.0
+    for l in a.market.loads {
+        if below > s.h - 190.0 { break }
+        c.cut(s, l.title, x, below, 13.0, .Plain, WHITE, wide - 50.0)
+        c.words(s, "${fixed(l.part().to_f64() * 100.0, 0)}%", x + wide, below, 13.0, .Plain, WHITE, 1.0)
+        c.plate(s.area(x, below + 11.0, wide, 5.0), 0.0, faded(WHITE, 0.2))
+        c.plate(s.area(x, below + 11.0, wide * l.part(), 5.0), 0.0, d.hunt)
+        below += 38.0
+    }
+}
+
+fn App.draw_direct_head(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    c.plate(s.area(0.0, 0.0, s.w, DIRECT_HEAD), 0.0, d.top)
+    c.plate(s.area(0.0, DIRECT_HEAD - THREAD, s.w, THREAD), 0.0, d.line)
+    c.words(s, "osu!direct", 16.0, 26.0, 30.0, .Plain, WHITE, 0.0)
+    let names = [BROWSED[a.market.wish.mode % 2], SHOWN[a.market.wish.rank % SHOWN.len()]]
+    for (i, title) in [(0u64, "Mode"), (1, "Display")] {
+        let area = direct_combo(s, i)
+        c.words(s, title, area.x / s.k - 8.0, 29.0, 19.0, .Plain, if i == 0 { d.sort } else { d.group }, 1.0)
+        c.combo_box(s, area, names[i], a.heat(DIRECT_FOLD + i).warm)
+    }
+    for i in 0..QUICK_SORTS.len() {
+        let area = quick_area(s, i)
+        let id = MARKET_TASTE + QUICK_SORTS[i].1
+        let on = a.market.wish.taste == QUICK_SORTS[i].1
+        c.plate(area, 4.0 * s.k, if on { d.tab_on } else { lit(d.tab, a.heat(id).warm) })
+        c.write(QUICK_SORTS[i].0, P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }, s.letter(14.0), .Bold, if on { 0xFF10131A } else { WHITE }, 0.5)
+    }
+    let field = s.area(496.0, 68.0, s.w - 496.0 - 18.0, 28.0)
+    c.frame(field, 3.0 * s.k, 0xFF000000, faded(WHITE, 0.75), 1.5 * s.k)
+    let (x, y) = (field.x / s.k + 10.0, 82.0f32)
+    let from = x + measure("Search: ", s.letter(16.0), .Bold) / s.k + 2.0
+    let room = field.w / s.k - (from - x) - 50.0
+    c.words(s, "Search:", x, y, 16.0, .Bold, d.hunt, 0.0)
+    if a.market.text.is_empty() { c.words(s, "type to search!", from, y, 16.0, .Bold, faded(WHITE, 0.7), 0.0) } else { c.cut(s, a.market.text, from, y, 16.0, .Bold, WHITE, room) }
+    if a.market.waits { c.wait_sign(P { x: field.x + field.w - 18.0 * s.k, y: y * s.k }, 8.0 * s.k, a.now, WHITE) }
+    let .Some(i) = a.market.fold else { return }
+    let all = direct_names(i)
+    let id = if i == 0 { MARKET_MODE } else { MARKET_STATE }
+    let chosen = if i == 0 { a.market.wish.mode } else { a.market.wish.rank }
+    for n in 0..all.len() {
+        let area = direct_line(s, i, n)
+        c.plate(Area { x: area.x, y: area.y - s.k, w: area.w, h: area.h + 2.0 * s.k }, 0.0, d.top)
+        c.plate(area, 3.0 * s.k, if n == chosen { d.line } else { mixed(d.top, d.line, 0.12 + 0.5 * a.heat(id + n).warm) })
+        c.write(all[n], P { x: area.x + 8.0 * s.k, y: area.y + area.h / 2.0 }, s.letter(15.0), .Plain, WHITE, 0.0)
+    }
+}
+
+fn App.draw_direct(a: App, mut c: Paint) needs { Mac } {
+    let (r, d) = (c.room, a.dye())
+    let s = r.sheet()
+    c.veil = a.flow.market
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, mixed(d.top, 0xFF000000, 0.4))
+    let stale = a.market.waits && a.market.seen == 0
+    for i in 0..a.market.offers.len() {
+        let area = direct_lot(r, i, a.market.roll.at)
+        if area.y > r.h || area.y + area.h < DIRECT_HEAD * s.k { continue }
+        c.veil = a.flow.market * (if stale { 0.4 } else { 1.0 })
+        a.draw_direct_lot(mut c, s, d, i)
+    }
+    c.veil = a.flow.market
+    c.plate(s.area(0.0, s.h - DIRECT_FOOT, s.w - DIRECT_SIDE, DIRECT_FOOT), 0.0, d.top)
+    c.plate(s.area(0.0, s.h - DIRECT_FOOT, s.w - DIRECT_SIDE, THREAD), 0.0, d.line)
+    let middle = (s.w - DIRECT_SIDE) / 2.0
+    if a.market.snag is .Some(_) || a.market.offers.is_empty() { c.words(s, a.market_words(), middle, if a.market.offers.is_empty() { DIRECT_HEAD + 60.0 } else { s.h - DIRECT_FOOT / 2.0 }, 18.0, .Plain, WHITE, 0.5) }
+    a.draw_rail(mut c, .Offers)
+    a.draw_direct_side(mut c, s, d)
+    let back = a.heat(DIRECT_BACK)
+    if a.pic(EXIT) is .Some(p) { c.pin(p, P { x: 0.0, y: r.h }, P { y: 1.0 }, s.k, mixed(0xFFDDDDDD, WHITE, back.warm)) } else {
+        let area = a.old_back(r)
+        c.slab(Area { x: area.x, y: area.y, w: area.w + 14.0 * back.warm * s.k, h: area.h }, 0.0, mixed(lit(d.feet[0], back.warm), WHITE, 0.4 * back.flash))
+        c.icon(ICON_LEFT, P { x: 17.0 * s.k, y: area.y + area.h / 2.0 }, s.letter(15.0), WHITE)
+        c.write("back", P { x: 32.0 * s.k, y: area.y + area.h / 2.0 }, s.letter(19.0), .Plain, WHITE, 0.0)
+    }
+    a.draw_direct_head(mut c, s, d)
+    c.veil = 1.0
+}
