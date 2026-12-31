@@ -232,12 +232,13 @@ fn App.draw_form(a: App, mut c: Paint, box: Area) needs { Mac } {
     if a.gate.snag is .Some(s) { c.write(fitted("Cannot sign in: ${s.told()}", 12.5, .Bold, box.w - 40.0), P { x, y: box.y + 322.0 }, 12.5, .Bold, BAD, 0.0) }
 }
 
-fn App.draw_blank(a: App, mut c: Paint, area: Area, tone: u32, edge: u32, on: bool, hint: str, secret: bool) needs { Mac } {
+fn App.draw_blank(a: App, mut c: Paint, area: Area, tone: u32, edge: u32, secret: bool) needs { Mac } {
     let text = if secret { a.gate.secret } else { a.gate.id }
+    let on = a.gate.second == secret
     let (x, y) = (area.x + 12.0, area.y + area.h / 2.0)
     c.frame(area, 6.0, tone, if on { edge } else { faded(WHITE, 0.2) }, 1.5)
     let end = x
-    if text.is_empty() { c.write(hint, P { x: x + 3.0, y }, 14.0, .Plain, faded(WHITE, 0.45), 0.0) } else if secret {
+    if text.is_empty() { c.write(if secret { "Client Secret" } else { "Client ID" }, P { x: x + 3.0, y }, 14.0, .Plain, faded(WHITE, 0.45), 0.0) } else if secret {
         let shown = std.num.min(text.len(), ((area.w - 30.0) / 10.0).to_u64())
         for i in 0..shown { c.disc(P { x: x + 5.0 + i.to_f32() * 10.0, y }, 3.5, WHITE) }
         end = x + shown.to_f32() * 10.0 + 1.0
@@ -269,8 +270,7 @@ fn App.draw_gate(a: App, mut c: Paint) needs { Mac } {
         let h = a.heat(s.id)
         let (x, y) = (s.area.x + s.area.w / 2.0, s.area.y + s.area.h / 2.0)
         if s.id == GATE_ID || s.id == GATE_SECRET {
-            let secret = s.id == GATE_SECRET
-            a.draw_blank(mut c, s.area, field, hot, a.gate.second == secret, if secret { "Client Secret" } else { "Client ID" }, secret)
+            a.draw_blank(mut c, s.area, field, hot, s.id == GATE_SECRET)
             continue
         }
         let ready = s.id == GATE_ENTER && !a.gate.id.is_empty() && !a.gate.secret.is_empty()

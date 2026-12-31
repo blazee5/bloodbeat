@@ -965,7 +965,13 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     let w = Wire.new(home, larder_of())
     a.larder = w.larder.clone()
     w.tidy()
-    a.remember_me(read_member(home) catch { _ => Member {} })
+    let me = read_member(home) catch {
+        std.sys.IoError { .. } | std.Malformed { .. } | std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("cannot read ${member_file(home)}, sign in again")
+            Member {}
+        }
+    }
+    a.remember_me(me)
     let (swift, heavy, news) = (std.sync.Channel.new<Ask>(0), std.sync.Channel.new<Ask>(0), std.sync.Channel.new<News>(0))
     scope {
         let hands = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()

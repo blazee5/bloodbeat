@@ -53,7 +53,7 @@ fn App.draw_offer(a: App, mut c: Paint, area: Area, i: u64) needs { Mac } {
     c.print(fitted("by ${o.artist}", 12.5, .Bold, room), P { x, y: area.y + 38.0 }, 12.5, .Bold, faded(WHITE, 0.9), 0.0)
     c.print(fitted("mapped by ${o.mapper}", 11.5, .Plain, room), P { x, y: area.y + 56.0 }, 11.5, .Plain, faded(WHITE, 0.75), 0.0)
     let y = area.y + 85.0
-    let at = x + c.status_tag(P { x, y }, o.status.clone(), 10.5, status_tone(o.status), LOVED_INK) + 8.0
+    let at = x + c.status_tag(P { x, y }, o.status, 10.5, status_tone(o.status), LOVED_INK) + 8.0
     let told = "${count_of(o.plays)} plays"
     let end = whole.x + whole.w - 12.0 - measure(told, 11.0, .Plain)
     for k in 0..o.rungs.len() {

@@ -17,7 +17,7 @@ test "an answer of the mirror keeps the levels Bloosu can play, the easiest firs
     assert o.date == 1340472089
     assert [s.name.clone() for s in o.rungs] == ["Another", "FOUR DIMENSIONS"]
     assert o.rungs[1].notes == 1983 && o.rungs[1].length == 258000.0
-    assert o.stars() == (5.1, 7.5)
+    assert [s.stars for s in o.rungs] == [5.1, 7.5]
 }
 
 test "an answer that is not a list is refused" {

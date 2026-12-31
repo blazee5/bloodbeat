@@ -53,7 +53,7 @@ fn Knock.reply(k: Knock) -> str {
     }
 }
 
-fn nap() needs { std.tasks.Tasks } { std.tasks.sleep(std.time.Duration { ns: NAPS }) catch { std.tasks.Cancelled => {} } }
+fn nap() needs { std.tasks.Tasks } { let _ = try std.tasks.sleep(std.time.Duration { ns: NAPS }) }
 
 fn hear(guest: std.os.Fd) -> str needs { std.sys.Net, std.tasks.Tasks } {
     let head = std.bytes.Bytes.new()
@@ -85,10 +85,11 @@ fn open_door(port: u16) -> std.os.Fd needs { std.sys.Net } fails { Snag } {
 
 fn wait_door(port: u16) -> std.os.Fd needs { std.sys.Net, std.tasks.Tasks } fails { Snag } {
     for _ in 0..DOOR_TRIES {
-        return open_door(port) catch { _ => {
+        return open_door(port) catch { Snag.Taken => {
             nap()
             continue
-        } }
+        }
+        e => fail e }
     }
     open_door(port)?
 }
@@ -103,9 +104,9 @@ fn answer_door(door: std.os.Fd, state: str, waits: || -> bool) -> str needs { st
             }
         }
         let knock = read_knock(hear(guest), state)
-        std.sys.Net.set_nonblocking(guest, false) catch { std.sys.IoError { .. } => {} }
-        std.sys.Net.send(guest, std.bytes.of_str(knock.reply())) catch { std.sys.IoError { .. } => {} }
-        std.sys.Net.shutdown_write(guest) catch { std.sys.IoError { .. } => {} }
+        let _ = try std.sys.Net.set_nonblocking(guest, false)
+        let _ = try std.sys.Net.send(guest, std.bytes.of_str(knock.reply()))
+        let _ = try std.sys.Net.shutdown_write(guest)
         std.sys.Net.close_quiet(move guest)
         match knock {
             .Code(code) => return code,

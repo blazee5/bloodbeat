@@ -7,7 +7,7 @@ fn local(port: u16) -> std.sys.SocketAddr { .V4 { ip: std.sys.Ipv4Addr { addr: 0
 
 fn is_whole(head: str) -> bool {
     let end = head.find("\r\n\r\n") catch { NotFound => return false }
-    for line in head[..end].lines() { if std.text.ascii_lower_str(line).starts_with("content-length: ") { return head.len() - end - 4 >= (std.num.parse_u64(line[16..].trim()) catch { _ => 0 }) } }
+    for line in head[..end].lines() { if std.text.ascii_lower_str(line).starts_with("content-length: ") { return head.len() - end - 4 >= (std.num.parse_u64(line[16..].trim()) catch { std.Malformed { .. } | std.Overflow => 0 }) } }
     true
 }
 
@@ -22,12 +22,12 @@ fn map_file() -> Vec<u8> fails { zip.Error } {
     z.to_bytes()
 }
 
-fn faked(ask: str) -> (str, Vec<u8>) fails { zip.Error } {
+fn faked(ask: str, map: Vec<u8>) -> (str, Vec<u8>) {
     let path = ask.split(" ")[1].clone()
     let bearer = ask.contains("Authorization: Bearer fresh")
     let secret = ask.contains("client_id=77&client_secret=s%26%22e") || ask.contains("client_id=77&client_secret=s%26%22E")
     if path.starts_with("/api/v2/search?") { return ("200 OK", std.bytes.of_str(ANSWER)) }
-    if path == "/api/d/5" { return ("200 OK", map_file()?) }
+    if path == "/api/d/5" { return ("200 OK", map.clone()) }
     if path == "/api/d/6" { return ("200 OK", std.bytes.of_str("not a map")) }
     if path == "/api/d/7" { return ("429 Too Many Requests", []) }
     if path == "/oauth/token" && ask.starts_with("POST ") && secret && ask.contains("grant_type=authorization_code") && ask.contains("code=the+code") { return ("200 OK", std.bytes.of_str("{\"access_token\":\"fresh\",\"refresh_token\":\"r1\",\"expires_in\":86400}")) }
@@ -37,7 +37,7 @@ fn faked(ask: str) -> (str, Vec<u8>) fails { zip.Error } {
     ("401 Unauthorized", [])
 }
 
-fn play_server(stop: std.sync.Atomic<bool>) needs { std.sys.Net, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, zip.Error } {
+fn play_server(stop: std.sync.Atomic<bool>, map: Vec<u8>) needs { std.sys.Net, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed } {
     let door = std.sys.Net.listen(local(FAKE_PORT), std.sys.ListenOptions { reuse_addr: true, reuse_port: false, backlog: 16, v6_only: .None })?
     defer { std.sys.Net.close_quiet(move door) }
     std.sys.Net.set_nonblocking(door, true)?
@@ -50,7 +50,7 @@ fn play_server(stop: std.sync.Atomic<bool>) needs { std.sys.Net, std.tasks.Tasks
         }
         defer { std.sys.Net.close_quiet(move guest) }
         std.sys.Net.set_nonblocking(guest, false)?
-        let (status, body) = faked(read_all(guest)?)?
+        let (status, body) = faked(read_all(guest)?, map)
         std.sys.Net.send(guest, std.bytes.of_str("HTTP/1.1 $status\r\nContent-Length: ${body.len()}\r\nConnection: close\r\n\r\n"))?
         std.sys.Net.send(guest, body)?
     }
@@ -104,6 +104,7 @@ fn stroll(w: Wire, swift: std.sync.Channel<Ask>, heavy: std.sync.Channel<Ask>, n
 }
 
 test "search, download, sign in, renew and sign out work against a server" {
+    let map = map_file()?
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let dir = std.r#test.TempDir.with_prefix("bloosu")?
         let w = Wire.new("${dir.path()}/home", "${dir.path()}/larder")
@@ -113,10 +114,10 @@ test "search, download, sign in, renew and sign out work against a server" {
         let stop = std.sync.Atomic.new(false)
         let failed = "not run"
         scope {
-            let server = fork { play_server(stop) catch { _ => {} } }
+            let server = fork { play_server(stop, map) catch { std.sys.IoError { .. } | std.Malformed { .. } => std.sys.Stdio.eprintln("the server of the test stopped") } }
             let first = fork { w.serve(swift, news) }
             let second = fork { w.serve(heavy, news) }
-            failed = stroll(w, swift, heavy, news) catch { _ => "failed" }
+            failed = stroll(w, swift, heavy, news) catch { std.sys.IoError { .. } | std.Malformed { .. } | std.json.Bad { .. } | std.sync.ChannelClosed => "failed" }
             w.stop.store(true, .Release)
             stop.store(true, .Release)
             swift.close()

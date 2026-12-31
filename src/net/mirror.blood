@@ -89,5 +89,3 @@ pub fn Offer.file(o: Offer) -> str {
     let name = stem_of("${o.id} ${o.artist} - ${o.title}".replace("/", "_").replace("\\", "_"))
     stem_of(name[..name.floor_char_boundary(std.num.min(name.len(), LONGEST_NAME))])
 }
-
-pub fn Offer.stars(o: Offer) -> (f64, f64) { (o.rungs[0].stars, o.rungs[o.rungs.len() - 1].stars) }

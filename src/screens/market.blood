@@ -341,7 +341,7 @@ fn App.want_covers(mut a: App, r: Room) {
 
 pub fn whole_of(head: str) -> u64 {
     let size: u64 = 0
-    for line in std.text.ascii_lower_str(head).lines() { if line.starts_with("content-length:") { size = std.num.parse_u64(line[15..].trim()) catch { _ => 0 } } }
+    for line in std.text.ascii_lower_str(head).lines() { if line.starts_with("content-length:") { size = std.num.parse_u64(line[15..].trim()) catch { std.Malformed { .. } | std.Overflow => 0 } } }
     size
 }
 
@@ -354,7 +354,9 @@ fn App.glance_loads(mut a: App) needs { std.sys.Fs } {
     for i in 0..a.market.loads.len() {
         let file = parcel_file(a.larder, a.market.loads[i].id)
         a.market.loads[i].got = size_of(file) ?? a.market.loads[i].got
-        if a.market.loads[i].whole == 0 && a.market.loads[i].got > 0 { a.market.loads[i].whole = whole_of(std.sys.Fs.read_text("$file.head") catch { _ => "" }) }
+        if a.market.loads[i].whole > 0 || a.market.loads[i].got == 0 { continue }
+        let head = std.sys.Fs.read_text("$file.head") catch { std.sys.IoError { .. } | std.Malformed { .. } => continue }
+        a.market.loads[i].whole = whole_of(head)
     }
 }
 

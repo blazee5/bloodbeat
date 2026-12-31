@@ -57,7 +57,7 @@ pub fn parcel_file(larder: str, id: u64) -> str { "$larder/$id.osz" }
 
 fn stands(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) catch { std.sys.IoError { .. } => false } }
 
-fn drop_file(path: str) needs { std.sys.Fs } { std.sys.Fs.remove_tree(path) catch { std.sys.IoError { .. } => {} } }
+fn drop_file(path: str) needs { std.sys.Fs } { let _ = try std.sys.Fs.remove_tree(path) }
 
 fn Wire.gather(w: Wire, pairs: Vec<(str, str)>) needs { std.sys.Fs, std.sys.Process } fails { Snag } {
     std.sys.Fs.make_dir_all(w.larder) catch { std.sys.IoError { .. } => fail .Disk }
@@ -150,16 +150,16 @@ fn Wire.do(w: Wire, ask: Ask, news: std.sync.Channel<News>) -> News needs { std.
         }
         .Covers(ids) => {
             let missing = [("$COVERS/$id/covers/card@2x.jpg", cover_file(w.larder, id)) for id in ids if !stands(cover_file(w.larder, id))]
-            if !missing.is_empty() { w.gather(missing) catch { _ => {} } }
+            if !missing.is_empty() { let _ = try w.gather(missing) }
             .Drawn([(id, stands(cover_file(w.larder, id))) for id in ids])
         }
         .Voice(id) => {
             let file = voice_file(w.larder, id)
-            if !stands(file) { w.gather([("$VOICES/$id.mp3", file.clone())]) catch { _ => {} } }
+            if !stands(file) { let _ = try w.gather([("$VOICES/$id.mp3", file.clone())]) }
             .Voiced(id, stands(file))
         }
         .Face(id, url) => {
-            if url.starts_with("https://") { w.gather([(url.clone(), face_file(w.larder, id))]) catch { _ => {} } }
+            if url.starts_with("https://") { let _ = try w.gather([(url.clone(), face_file(w.larder, id))]) }
             .Faced
         }
         .Fetch(e) => {

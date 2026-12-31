@@ -86,7 +86,7 @@ pub fn send(text: str, stop: std.sync.Atomic<bool>) -> str needs { std.sys.Proce
     let order = std.sys.command("curl")
     order.args = ["-q", "--config", "-"]
     let c = std.sys.spawn_stdin(order) catch { std.sys.IoError { .. } => fail .NoCurl }
-    c.write_all(std.bytes.of_str(text)) catch { std.sys.IoError { .. } => {} }
+    let _ = try c.write_all(std.bytes.of_str(text))
     c.close_stdin()
     let out = std.bytes.Bytes.new()
     loop {
