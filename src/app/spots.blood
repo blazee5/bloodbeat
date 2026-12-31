@@ -54,10 +54,11 @@ pub struct Flow {
     deal: f32 = 1.0
     aside: f32 = 0.0
     drop: f32 = 0.0
+    market: f32 = 0.0
 }
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
-    if a.panel is .Options | .Piles { return [] }
+    if a.panel is .Options | .Piles | .Market { return [] }
     if a.panel is .Quit { return [Button { id: SPOT_HALT + i, area: halt_area(r, i, 3) } for i in 0..2u64] }
     match a.screen {
         .Menu => a.menu_spots(r),
@@ -81,7 +82,7 @@ fn App.group_spots(a: App, r: Room) -> Vec<Button> {
 }
 
 fn App.spot_at(a: App, r: Room) -> Option<u64> {
-    if a.screen is .Menu | .Select && !(a.panel is .Options | .Piles | .Quit) && a.over_mark() { return .Some(WARM_MARK) }
+    if a.screen is .Menu | .Select && !(a.panel is .Options | .Piles | .Quit | .Market) && a.over_mark() { return .Some(WARM_MARK) }
     let found: Option<u64> = .None
     for s in a.spots(r) { if (s.lean && s.area.catches(a.pointer)) || (!s.lean && s.area.holds(a.pointer)) { found = .Some(s.id) } }
     found
@@ -115,6 +116,7 @@ fn App.move_on(mut a: App) {
     a.flow.spread = glide(a.flow.spread, 1.0, t, 0.08)
     a.flow.piles = glide(a.flow.piles, on(a.panel is .Piles), t, 0.07)
     a.flow.quit = glide(a.flow.quit, on(a.panel is .Quit), t, 0.07)
+    a.flow.market = glide(a.flow.market, on(a.panel is .Market), t, 0.09)
     a.flow.tab = glide(a.flow.tab, on(a.detailed), t, 0.07)
     a.flow.deal = glide(a.flow.deal, 1.0, t, 0.11)
     a.flow.halt = glide(a.flow.halt, on(a.halt is .Menu | .Failed), t, 0.07)

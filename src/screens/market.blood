@@ -1,0 +1,374 @@
+namespace bloosu
+
+const LOT_TALL: f32 = 104.0
+const LOT_GAP: f32 = 12.0
+const LOT_LEAST: f32 = 330.0
+const LOT_SIDE: f32 = 36.0
+const MARKET_HEAD: f32 = 216.0
+const TYPING: f64 = 0.45
+const GLANCES: f64 = 0.15
+const MARKET_FILE: u64 = 7000
+const MARKET_MODE: u64 = 7010
+const MARKET_STATE: u64 = 7020
+const MARKET_TASTE: u64 = 7030
+const MARKET_LOT: u64 = 8000000
+const LOT_BODY: u64 = 0
+const LOT_VOICE: u64 = 1
+const LOT_FETCH: u64 = 2
+const LOT_PARTS: u64 = 4
+const BROWSED: [str; 2] = ["osu!", "osu!mania"]
+
+pub struct Load { id: u64, title: str, got: u64 = 0, whole: u64 = 0 }
+
+pub struct Parcel { id: u64, songs: Vec<Song>, dir: str }
+
+pub struct Market {
+    wish: Wish = Wish {}
+    text: str = ""
+    turn: u64 = 0
+    due: f64 = 0.0
+    waits: bool = false
+    over: bool = false
+    seen: u64 = 0
+    snag: Option<Snag> = .None
+    offers: Vec<Offer> = []
+    loads: Vec<Load> = []
+    covers: Map<u64, bool> = Map.new()
+    voice: Option<u64> = .None
+    sings: bool = false
+    picked: Option<u64> = .None
+    roll: Drift = Drift {}
+    glanced: f64 = 0.0
+}
+
+fn count_of(n: u64) -> str {
+    let v = n.to_f64()
+    if n >= 1000000 { "${brief(v / 1000000.0)}M" } else if n >= 1000 { "${brief(v / 1000.0)}K" } else { "$n" }
+}
+
+pub fn status_tone(status: str) -> u32 {
+    match status {
+        "ranked" | "approved" => 0xFFB3FF66,
+        "qualified" => 0xFF66CCFF,
+        "loved" => 0xFFFF66AB,
+        "pending" | "wip" => 0xFFFFD966,
+        _ => 0xFF8C8486,
+    }
+}
+
+fn Offer.lies(o: Offer, l: Library) -> Option<(u64, u64)> {
+    for s in o.rungs { if !s.md5.is_empty() { if l.chart_of(s.md5) is .Some(k) { return .Some(k) } } }
+    .None
+}
+
+fn App.market_area(a: App, r: Room) -> Area {
+    let w = (r.w - 60.0).min(1130.0)
+    Area { x: (r.w - w) / 2.0, y: 52.0, w, h: r.h - 52.0 }
+}
+
+fn App.lots_across(a: App, r: Room) -> u64 { ((a.market_area(r).w - 48.0 + LOT_GAP) / (LOT_LEAST + LOT_GAP)).max(1.0).to_u64() }
+
+fn App.lots_top(a: App, r: Room) -> f32 { a.market_area(r).y + MARKET_HEAD }
+
+fn App.lot_area(a: App, r: Room, i: u64) -> Area {
+    let box = a.market_area(r)
+    let n = a.lots_across(r)
+    let w = (box.w - 48.0 - LOT_GAP * (n - 1).to_f32()) / n.to_f32()
+    Area { x: box.x + 24.0 + (i % n).to_f32() * (w + LOT_GAP), y: a.lots_top(r) + (i / n).to_f32() * (LOT_TALL + LOT_GAP) - a.market.roll.at, w, h: LOT_TALL }
+}
+
+fn App.lots_tall(a: App, r: Room) -> f32 {
+    let n = a.lots_across(r)
+    ((a.market.offers.len() + n - 1) / n).to_f32() * (LOT_TALL + LOT_GAP) + 60.0
+}
+
+fn App.market_reach(a: App, r: Room) -> Reach {
+    let (box, top) = (a.market_area(r), a.lots_top(r))
+    Reach { rail: Area { x: box.x + box.w - 12.0, y: top, w: 5.0, h: r.h - top - 12.0 }, most: (a.lots_tall(r) - (r.h - top)).max(0.0), at: a.market.roll.at }
+}
+
+fn choice_row(box: Area, y: f32, names: [str]) -> Vec<Area> {
+    let x = box.x + 130.0
+    let out: Vec<Area> = []
+    for name in names {
+        let w = name.len().to_f32() * 8.3 + 22.0
+        out.push(Area { x, y: box.y + y, w, h: 26.0 })
+        x += w + 2.0
+    }
+    out
+}
+
+fn market_rows() -> [(u64, f32, str, Vec<str>); 3] { [(MARKET_MODE, 112.0, "Mode", [n.clone() for n in BROWSED]), (MARKET_STATE, 140.0, "Categories", [s.0.clone() for s in STATES]), (MARKET_TASTE, 174.0, "Sort by", [t.0.clone() for t in TASTES])] }
+
+fn file_area(box: Area) -> Area { Area { x: box.x + box.w - 154.0, y: box.y + 16.0, w: 130.0, h: 32.0 } }
+
+fn App.market_spots(a: App, r: Room) -> Vec<Button> {
+    let out: Vec<Button> = []
+    let top = a.lots_top(r)
+    if a.pointer.y >= top {
+        for i in 0..a.market.offers.len() {
+            let area = a.lot_area(r, i)
+            if !area.holds(a.pointer) { continue }
+            let id = MARKET_LOT + i * LOT_PARTS
+            out.push(Button { id: id + LOT_BODY, area, lean: false })
+            out.push(Button { id: id + LOT_VOICE, area: Area { x: area.x, y: area.y, w: LOT_TALL, h: LOT_TALL }, lean: false })
+            out.push(Button { id: id + LOT_FETCH, area: Area { x: area.x + area.w - LOT_SIDE, y: area.y, w: LOT_SIDE, h: LOT_TALL }, lean: false })
+        }
+        return out
+    }
+    let box = a.market_area(r)
+    out.push(Button { id: MARKET_FILE, area: file_area(box), lean: false })
+    for (id, y, _, names) in market_rows() {
+        let areas = choice_row(box, y, names)
+        for i in 0..areas.len() { out.push(Button { id: id + i, area: areas[i], lean: false }) }
+    }
+    out
+}
+
+fn App.market_at(a: App, r: Room) -> u64 {
+    let found = NOWHERE
+    for s in a.market_spots(r) { if s.area.holds(a.pointer) { found = s.id } }
+    found
+}
+
+fn App.open_market(mut a: App) needs { Mac } {
+    a.toggle_panel(.Market)
+    if !(a.panel is .Market) { return }
+    a.market.wish.mode = a.settings.mode
+    if a.market.offers.is_empty() || a.market.snag is .Some(_) { a.hunt_maps(false) }
+}
+
+fn App.hunt_maps(mut a: App, more: bool) {
+    a.market.due = 0.0
+    a.market.waits = true
+    a.market.snag = .None
+    if !more {
+        a.market.turn += 1
+        a.market.seen = 0
+        a.market.over = false
+        a.market.picked = .None
+    }
+    a.asks.push(.Hunt(a.market.turn, a.market.wish.url(MIRROR, a.market.text, a.market.seen)))
+}
+
+fn App.retype(mut a: App, text: str) {
+    if text.is_empty() != a.market.text.is_empty() {
+        a.market.wish.taste = if text.is_empty() { TASTE_RANKED } else { 0 }
+        a.market.wish.up = false
+    }
+    a.market.text = text.clone()
+    a.market.due = a.now + TYPING
+}
+
+fn App.load_of(a: App, id: u64) -> Option<u64> {
+    for i in 0..a.market.loads.len() { if a.market.loads[i].id == id { return .Some(i) } }
+    .None
+}
+
+fn App.drop_load(mut a: App, id: u64) { a.market.loads = [Load { id: l.id, title: l.title.clone(), got: l.got, whole: l.whole } for l in a.market.loads if l.id != id] }
+
+fn App.fetch_offer(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
+    let o = a.market.offers[i]
+    if a.load_of(o.id) is .Some(_) { return }
+    if o.owned {
+        if o.lies(a.library) is .Some(k) {
+            a.quiet()
+            a.choose(k.0, k.1)
+            a.to_select()
+        }
+        return
+    }
+    a.market.loads.push(Load { id: o.id, title: o.title.clone() })
+    a.asks.push(.Fetch(Errand { id: o.id, title: o.title.clone(), file: o.file() }))
+}
+
+fn App.hear_offer(mut a: App, i: u64) needs { Mac } {
+    let id = a.market.offers[i].id
+    let again = a.market.voice == .Some(id)
+    a.quiet()
+    if again { return }
+    a.market.voice = .Some(id)
+    a.asks.push(.Voice(id))
+}
+
+fn App.quiet(mut a: App) needs { Mac } {
+    if a.market.sings {
+        Mac.song_roll(0)
+        a.heard = .None
+    }
+    a.market.sings = false
+    a.market.voice = .None
+}
+
+fn App.hums(mut a: App) -> bool needs { Mac } {
+    if !a.market.sings { return false }
+    if Mac.song_over() == 0 && a.panel is .Market { return true }
+    a.quiet()
+    false
+}
+
+fn App.do_market(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
+    if id >= MARKET_LOT {
+        let i = (id - MARKET_LOT) / LOT_PARTS
+        if i >= a.market.offers.len() { return }
+        match (id - MARKET_LOT) % LOT_PARTS {
+            LOT_VOICE => a.hear_offer(i),
+            LOT_FETCH => a.fetch_offer(i),
+            _ => { a.market.picked = if a.market.picked == .Some(i) { .None } else { .Some(i) } }
+        }
+        return
+    }
+    let w = a.market.wish
+    if id == MARKET_FILE {
+        Mac.pick(0)
+        return
+    }
+    if id >= MARKET_TASTE {
+        w.up = w.taste == id - MARKET_TASTE && !w.up
+        w.taste = id - MARKET_TASTE
+    } else if id >= MARKET_STATE { w.rank = id - MARKET_STATE } else { w.mode = id - MARKET_MODE }
+    a.market.wish = w
+    a.hunt_maps(false)
+}
+
+fn App.touch_market(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if a.grip is .Some(g) {
+        if t.kind == MOVED { a.haul(r, t.at) }
+        if g.freed(t) && a.let_go(r, t.at) {
+            let id = a.market_at(r)
+            if id != NOWHERE { a.do_market(id) }
+        }
+        if t.kind == MOVED || t.kind == RELEASED { return }
+    }
+    if t.kind == SCROLLED { a.wheel(r, .Offers, t) }
+    if t.kind == RELEASED { a.mute = false }
+    if t.kind == TYPED && !a.mute && !(t.code == 32 && a.market.text.is_empty()) {
+        let next = a.market.text.clone()
+        std.text.push_scalar(mut next, t.code)
+        a.retype(next)
+    }
+    if t.kind != PRESSED { return }
+    a.mute = false
+    match t.code {
+        ESCAPE => if a.market.text.is_empty() { a.toggle_panel(.None) } else { a.retype("") },
+        BACKSPACE => {
+            let end: u64 = 0
+            for (at, _) in a.market.text.char_indices() { end = at }
+            let left = a.market.text[..end].clone()
+            if !a.market.text.is_empty() { a.retype(left) }
+        }
+        ENTER | KEYPAD_ENTER => a.hunt_maps(false),
+        UP | DOWN => a.wheel(r, .Offers, Touch { y: if t.code == UP { LOT_TALL + LOT_GAP } else { -LOT_TALL - LOT_GAP } }),
+        MOUSE => {
+            let box = a.market_area(r)
+            if !box.holds(a.pointer) {
+                a.toggle_panel(.None)
+                return
+            }
+            if a.pointer.y >= a.lots_top(r) {
+                a.grab(r, .Offers, t)
+                return
+            }
+            let id = a.market_at(r)
+            if id != NOWHERE { a.do_market(id) }
+        }
+        _ => {}
+    }
+}
+
+fn App.note_owned(mut a: App) { for i in 0..a.market.offers.len() { a.market.offers[i].owned = a.market.offers[i].lies(a.library) is .Some(_) } }
+
+fn App.take_offers(mut a: App, turn: u64, offers: Vec<Offer>, seen: u64) {
+    if turn != a.market.turn { return }
+    if a.market.seen == 0 {
+        a.market.offers = []
+        a.market.roll.jump(0.0)
+    }
+    a.market.waits = false
+    a.market.seen += seen
+    a.market.over = seen < PAGE_OF
+    for o in offers {
+        let known = false
+        for old in a.market.offers { known = known || old.id == o.id }
+        if !known { a.market.offers.push(o.clone()) }
+    }
+    a.note_owned()
+}
+
+fn App.want_covers(mut a: App, r: Room) {
+    let wanted: Vec<u64> = []
+    for i in 0..a.market.offers.len() {
+        let area = a.lot_area(r, i)
+        if area.y > r.h || area.y + area.h < a.lots_top(r) || a.market.covers.contains(a.market.offers[i].id) { continue }
+        wanted.push(a.market.offers[i].id)
+    }
+    if wanted.is_empty() { return }
+    for id in wanted { a.market.covers.insert(id, false) }
+    a.asks.push(.Covers(wanted))
+}
+
+pub fn whole_of(head: str) -> u64 {
+    let size: u64 = 0
+    for line in std.text.ascii_lower_str(head).lines() { if line.starts_with("content-length:") { size = std.num.parse_u64(line[15..].trim()) catch { _ => 0 } } }
+    size
+}
+
+fn size_of(path: str) -> Option<u64> needs { std.sys.Fs } {
+    let s = std.sys.Fs.stat(path) catch { std.sys.IoError { .. } => return .None }
+    .Some(s.len)
+}
+
+fn App.glance_loads(mut a: App) needs { std.sys.Fs } {
+    for i in 0..a.market.loads.len() {
+        let file = parcel_file(a.larder, a.market.loads[i].id)
+        a.market.loads[i].got = size_of(file) ?? a.market.loads[i].got
+        if a.market.loads[i].whole == 0 && a.market.loads[i].got > 0 { a.market.loads[i].whole = whole_of(std.sys.Fs.read_text("$file.head") catch { _ => "" }) }
+    }
+}
+
+fn App.mind_market(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    a.market.roll.flow(a.passed)
+    if !(a.panel is .Market) && a.market.loads.is_empty() { return }
+    if a.now - a.market.glanced >= GLANCES {
+        a.market.glanced = a.now
+        a.glance_loads()
+        if a.panel is .Market { a.want_covers(r) }
+    }
+    if !(a.panel is .Market) { return }
+    if a.market.due > 0.0 && a.now >= a.market.due { a.hunt_maps(false) }
+    let s = a.market_reach(r)
+    if !a.market.waits && !a.market.over && a.market.snag is .None && !a.market.offers.is_empty() && s.at > s.most - r.h { a.hunt_maps(true) }
+}
+
+fn App.open_parcels(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.parcels.is_empty() { return }
+    for p in std.mem.replace(mut a.parcels, []) {
+        let songs = p.songs
+        if a.library.chart_of(songs[0].charts[0].hash) is .Some(k) {
+            if a.library.songs[k.0].folder != p.dir { a.discard(p.dir) }
+        } else { a.admit(songs) }
+        a.say("added ${songs[0].title}")
+    }
+    a.note_owned()
+}
+
+fn App.admit(mut a: App, songs: Vec<Song>) needs { Mac, std.sys.Fs } {
+    if a.library.songs.is_empty() {
+        let at = a.library.add(songs)
+        a.list_bare()
+        a.sift()
+        a.choose(at, 0)
+        return
+    }
+    let mine = a.library.songs[a.song].charts[a.chart].hash.clone()
+    let sung = if a.heard is .Some(i) { a.library.songs[i].charts[0].hash.clone() } else { "" }
+    let _ = a.library.add(songs)
+    a.trail = []
+    a.list_bare()
+    if a.library.chart_of(mine) is .Some(k) {
+        a.song = k.0
+        a.chart = k.1
+    }
+    a.heard = if a.library.chart_of(sung) is .Some(k) { .Some(k.0) } else { .None }
+    a.resift()
+}

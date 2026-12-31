@@ -1,12 +1,13 @@
 namespace bloosu
 
 const VERSION: str = "0.8.0"
-const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 136.0, AMBER, ICON_RANDOM, "random"), (424.0, 136.0, LIME, ICON_FOLDER, "add map"), (560.0, 136.0, PINK, ICON_CLOSE, "exit")]
+const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 136.0, AMBER, ICON_RANDOM, "random"), (424.0, 136.0, LIME, ICON_SEARCH, "browse"), (560.0, 136.0, PINK, ICON_CLOSE, "exit")]
 const HIGH: f32 = 100.0
 const WIDEN: f32 = 0.3
 const ROCK: f32 = 0.14
 const SHELF: f32 = 40.0
 const KEY_P: u32 = 35
+const KEY_B: u32 = 11
 const KEY_O: u32 = 31
 const KEY_Q: u32 = 12
 const KEY_W: u32 = 13
@@ -91,7 +92,7 @@ fn App.do_menu(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
                 }
                 a.to_select()
             }
-            3 => Mac.pick(0),
+            3 => a.open_market(),
             _ => { a.quit = true }
         },
     }
@@ -103,6 +104,7 @@ fn App.touch_menu(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         ESCAPE => if a.opened { a.opened = false } else { a.toggle_panel(.Quit) },
         ENTER | KEYPAD_ENTER | SPACE | KEY_P => a.do_menu(WARM_MARK),
         KEY_O => a.toggle_panel(.Options),
+        KEY_B => a.open_market(),
         KEY_Q => { a.quit = a.opened }
         LEFT_ARROW => a.last_song(),
         RIGHT_ARROW => a.next_song(),
@@ -193,7 +195,7 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
     if a.library.songs.is_empty() {
         let y = menu_middle(r) + (if a.opened { 170.0 } else { 270.0 })
         c.print("No maps yet", P { x: r.w / 2.0, y }, 26.0, .Bold, WHITE, 0.5)
-        c.print("Drop an .osz file here or press add map. Maps are at osu.ppy.sh/beatmapsets", P { x: r.w / 2.0, y: y + 32.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.5)
+        c.print("Press browse to find some, or drop an .osz file here", P { x: r.w / 2.0, y: y + 32.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.5)
         c.print("If you have osu!, drop its folder here or choose it in the settings", P { x: r.w / 2.0, y: y + 54.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.5)
     } else {
         let song = a.library.songs[a.song]
