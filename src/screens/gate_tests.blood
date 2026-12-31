@@ -1,0 +1,86 @@
+namespace bloosu
+
+fn at_gate() -> App {
+    let a = three_songs()
+    a.screen = .Menu
+    a.panel = .Gate
+    a.gate.state = "s"
+    a
+}
+
+fn someone() -> Member { Member { pass: Pass { id: "12", secret: "abc", token: "t", renew: "r", until: 9 }, player: Player { id: 3, name: "Someone", books: [Standing { pp: 100.0, rank: 5 }, Standing { pp: 7.0 }] } } }
+
+fn App.typed(mut a: App, text: str) { for c in text.chars() { a.type_gate(c) } }
+
+test "the two fields take only what osu! gives" {
+    let a = at_gate()
+    a.typed(" 12x3\n4ё")
+    assert a.gate.id == "1234" && a.gate.secret.is_empty()
+    a.gate.second = true
+    a.typed("aB 3\t$")
+    assert a.gate.secret == "aB3$" && a.gate.id == "1234"
+    assert shorter("aё") == "a" && shorter("") == ""
+}
+
+test "signing in starts only with both fields and a random state" {
+    let a = at_gate()
+    a.knock()
+    a.gate.id = "12"
+    a.knock()
+    assert a.asks.is_empty() && !a.gate.waits && a.gate.second
+    a.gate.secret = "abc"
+    a.gate.state = ""
+    a.knock()
+    assert a.asks.is_empty() && !a.gate.waits
+    a.gate.state = "s"
+    a.knock()
+    assert a.gate.waits && a.asks.len() == 1
+    let .Enter(turn, pass, state) = a.asks[0] else { return assert false }
+    assert turn == a.gate.turn && pass.id == "12" && pass.secret == "abc" && pass.token.is_empty() && state == "s"
+}
+
+test "a cancelled sign-in lets nobody in later" {
+    provide { std.sys.MemFs, Mac } {
+        let a = at_gate()
+        a.gate.id = "12"
+        a.gate.secret = "abc"
+        a.knock()
+        let old = a.gate.turn
+        a.do_gate(GATE_STOP)
+        assert !a.gate.waits && a.gate.state.is_empty()
+        a.hear_gate(.Welcome(old, someone()))
+        assert a.gate.member is .None
+        a.hear_gate(.Shut(old, .Stopped))
+        assert a.gate.snag is .None
+    }
+}
+
+test "signing out forgets the player here and at osu!" {
+    provide { std.sys.MemFs, Mac } {
+        let a = at_gate()
+        a.home = "/home"
+        keep_member(a.home, someone())?
+        a.remember_me(read_member(a.home)?)
+        assert a.my_name() == "Someone" && a.book().rank == 5
+        a.settings.mode = 1
+        assert a.book().pp == 7.0
+        let turn = a.gate.turn
+        a.sign_out()
+        assert a.gate.member is .None && a.gate.turn > turn && a.my_name() == "Guest"
+        assert read_member(a.home)?.pass.token.is_empty()
+        assert a.asks[a.asks.len() - 1] is .Leave(_)
+        a.hear_gate(.Welcome(turn, someone()))
+        assert a.gate.member is .None
+    }
+}
+
+test "without a connection the saved player stays, with a refused token it does not" {
+    provide { std.sys.MemFs, Mac } {
+        let a = at_gate()
+        a.remember_me(someone())
+        a.hear_gate(.Shut(a.gate.turn, .Offline))
+        assert a.my_name() == "Someone" && a.gate.snag == .Some(.Offline)
+        a.hear_gate(.Shut(a.gate.turn, .Refused))
+        assert a.my_name() == "Guest" && a.gate.id == "12" && a.gate.secret == "abc"
+    }
+}
