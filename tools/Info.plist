@@ -24,6 +24,30 @@
             <key>LSHandlerRank</key>
             <string>Alternate</string>
         </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>osu! skin</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>osk</string>
+            </array>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>osu! replay</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>osr</string>
+            </array>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+        </dict>
     </array>
     <key>CFBundlePackageType</key>
     <string>APPL</string>

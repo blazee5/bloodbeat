@@ -62,3 +62,21 @@ test "after a fail the map slows down to a stop as the music does" {
     }
     assert last == SINKING * 500.0
 }
+
+test "the background follows the mouse in play a tenth as far as in the menus, and stands still in the stable look" {
+    let r = Room { w: 1280.0, h: 800.0 }
+    let a = App { home: "", play: Play.new(long_map(Mods {})?), passed: 60.0 }
+    let reach: Vec<f32> = []
+    for (screen, style) in [(Screen.Select, 0u64), (.Play, 0), (.Results, 0), (.Play, 1)] {
+        a.screen = screen
+        a.settings.style = style
+        a.tint(r)
+        a.pointer = P { x: 0.0, y: 400.0 }
+        let left = a.leaned(r)
+        a.pointer.x = 1280.0
+        let right = a.leaned(r)
+        reach.push(left.x - right.x)
+        for b in [left, right] { assert b.x <= 0.001 && b.x + b.w >= 1279.999 && b.y <= 0.0 && b.y + b.h >= 800.0 }
+    }
+    assert reach[0] == 16.0 && (reach[1] - 1.6).abs() < 0.001 && reach[2] == 16.0 && reach[3] == 0.0
+}

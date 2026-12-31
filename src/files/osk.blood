@@ -1,0 +1,76 @@
+namespace bloosu
+
+fn rooted(files: Map<str, str>) -> Map<str, str> {
+    let kept: Map<str, str> = Map.new()
+    for n in files.keys_view() { if !n.starts_with("__macosx/") && !n.ends_with(".ds_store") { kept.insert(n.clone(), files.lookup(n) ?? "") } }
+    if kept.len() == 0 { return kept }
+    let first = kept.keys_view()[0].clone()
+    let top = first[..(first.find("/") catch { NotFound => return kept }) + 1].clone()
+    let out: Map<str, str> = Map.new()
+    for n in kept.keys_view() {
+        if !n.starts_with(top) { return kept }
+        out.insert(n[top.len()..].clone(), kept.lookup(n) ?? "")
+    }
+    rooted(out)
+}
+
+pub fn read_skin(dir: str) -> Option<Skin> needs { std.sys.Fs } {
+    let files = rooted(listed(dir))
+    let drawn = false
+    for n in files.keys_view() { drawn = drawn || n.ends_with(".png") }
+    if !drawn { return .None }
+    let (name, maker) = ("", "")
+    if files.lookup("skin.ini") is .Some(path) {
+        for line in loose_text(path).lines() {
+            let (key, value) = pair(line)
+            match std.text.ascii_lower_str(key) {
+                "name" => { name = value }
+                "author" => { maker = value }
+                _ => {}
+            }
+        }
+    }
+    let parts = dir.split("/")
+    let own = parts[parts.len() - 1].clone()
+    let whole = if name.is_empty() { own } else if name == own || file_name("$name ($maker)") == own { name } else { "$name [$own]" }
+    .Some(Skin { name: whole, maker, files })
+}
+
+pub fn Library.add_skin(mut l: Library, move s: Skin, dir: str) {
+    let kept: Vec<Skin> = []
+    for old in l.skins {
+        let gone = old.name == s.name
+        for n in old.files.keys_view() {
+            if (old.files.lookup(n) ?? "").starts_with("$dir/") { gone = true }
+            break
+        }
+        if !gone { kept.push(old.clone()) }
+    }
+    kept.push(move s)
+    l.skins = move kept
+}
+
+pub fn Library.add_own_skins(mut l: Library, home: str) needs { std.sys.Fs } { for dir in folders_in("${folder(home)}/Skins") { if !dir.ends_with(".part") && read_skin(dir) is .Some(s) { l.add_skin(s.clone(), dir) } } }
+
+fn App.bring_skin(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    let dir = unpack(path, "${folder(a.home)}/Skins") catch {
+        std.sys.IoError { path: at, .. } => {
+            a.say("cannot unpack the skin: $at")
+            return
+        }
+        e => {
+            a.say("this .osk file cannot be read: $e")
+            return
+        }
+    }
+    let .Some(skin) = read_skin(dir) else {
+        a.say("there is no skin in this file")
+        a.discard(dir)
+        return
+    }
+    a.settings.skin = skin.name.clone()
+    a.library.add_skin(skin.clone(), dir)
+    a.wear()
+    a.keep()
+    a.say("added the skin ${a.settings.skin}")
+}

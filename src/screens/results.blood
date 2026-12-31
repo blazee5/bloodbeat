@@ -207,7 +207,7 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     let chart = song.charts[a.chart]
     let gone = now - a.since
     c.ramp(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xFF3A1620, 0xFF12070B, false, 0.0)
-    c.cover(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, a.soft, a.light)
+    c.cover(a.leaned(r), 0.0, a.soft, a.light)
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0x40000000, arrives(gone, 0.0, 0.5)))
     let p = a.play
     let s = p.game.score
@@ -257,6 +257,7 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     c.back_button(a.warm[SPOT_BACK], a.springs[SPOT_BACK].at, a.heat(SPOT_BACK).flash)
     c.foot_button(0, if a.watches() { ICON_PLAY } else { ICON_RETRY }, if a.watches() { "watch" } else { "retry" }, 0xFFFFCC22, a.warm[SPOT_RETRY], a.heat(SPOT_RETRY).flash, false)
     if !a.watches() { c.foot_button(1, ICON_EYE, "watch", 0xFF66CCFF, a.warm[SPOT_WATCH], a.heat(SPOT_WATCH).flash, false) }
+    if !mods.watched() { c.foot_button(a.save_place(), ICON_DOWN, "export", 0xFFB2FF66, a.warm[SPOT_SAVE], a.heat(SPOT_SAVE).flash, false) }
     c.slide = P {}
 }
 
@@ -269,6 +270,10 @@ fn App.touch_results(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     }
     if !a.watches() && (t.code == KEY_W || over == SPOT_WATCH) {
         a.watch_last()
+        return
+    }
+    if t.code == F2 || over == SPOT_SAVE {
+        a.save_replay()
         return
     }
     if t.code == ESCAPE || t.code == ENTER || over == SPOT_BACK { a.leave() }

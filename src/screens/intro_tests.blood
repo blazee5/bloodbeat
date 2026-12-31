@@ -1,0 +1,42 @@
+namespace bloosu
+
+test "the greeting comes word by word and waits a moment first" {
+    assert hello(0.1) == "" && hello(0.2) == "wel" && hello(0.5) == "welcome" && hello(0.8) == "welcome to"
+    assert hello(0.9) == "welcome to bloosu!" && hello(1.4) == "welcome to bloosu!"
+}
+
+test "triangles flicker only while the greeting glitches and stay in their field" {
+    assert glitches(1.0, 7.0).is_empty() && glitches(1.45, 7.0).is_empty()
+    let hollow: u64 = 0
+    for i in 0..38u64 {
+        let all = glitches(1.06 + i.to_f64() / 100.0, 7.0)
+        assert !all.is_empty() && all.len() <= 6
+        for g in all {
+            assert g.at.x >= 0.0 && g.at.x < 1.0 && g.at.y >= 0.0 && g.at.y < 1.0 && g.size >= 16.0 && g.size < 96.0 && g.alpha > 0.0 && g.alpha <= 1.0
+            if g.hollow { hollow += 1 }
+        }
+    }
+    assert hollow > 0
+}
+
+test "the song rises from silence and then stays at its level" {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Intro, now: 10.0 }
+    let full = a.settings.loud()
+    assert a.loudness() == full
+    a.intro.swell = 10.0
+    assert a.loudness() == 0.0
+    a.now = 11.3
+    assert a.loudness() > 0.0 && a.loudness() < full * 0.2
+    a.now = 12.6
+    assert a.loudness() == full
+}
+
+test "the traced logo is large first and shrinks at the end" {
+    assert traced(0.0) == 0.9 && traced(0.7) > 0.8 && (traced(1.0) - 0.25).abs() < 0.001
+}
+
+test "the settings search finds the voice by the word intro" {
+    let a = App { home: "", play: Play.new(Beatmap {}), hunt: "intro" }
+    let found = [KNOBS[l.at].id for l in a.lines()]
+    assert found == [Tweak.MenuMusic, .Voices]
+}

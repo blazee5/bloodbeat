@@ -61,6 +61,7 @@ pub fn App.fit(mut a: App, r: Room) {
     if a.retro() && k != a.grow { a.scroll.jump(a.scroll.at * k / a.grow) }
     a.grow = k
     a.height = r.h
+    a.room = r
 }
 
 fn App.crest(a: App, r: Room) -> f32 { if a.retro() { CREASE * r.sheet().k } else { CREST } }
@@ -95,17 +96,17 @@ fn Area.tight(a: Area, step: f32) -> Area { Area { x: a.x, y: a.y + (a.h - step)
 fn old_curve(r: Room, y: f32) -> f32 { 838.0 + (((y - old_middle(r)).abs() / r.sheet().k - LEVEL_STEP) / SET_STEP * 12.0).max(0.0) }
 
 fn App.old_head(a: App, r: Room, k: Rack, i: u64) -> Area {
-    let y = k.head(i, a.flow.unfold) - a.scroll.at + old_middle(r)
+    let y = k.head(i, a.flow.unfold) - a.scroll.at + old_middle(r) + a.herd.far(a.head_who(i), a.now)
     old_card(r, y, k.head_step, old_curve(r, y + k.head_step / 2.0) - 24.0 * (if i == k.shelf { a.flow.spread } else { 0.0 }))
 }
 
 fn App.old_song(a: App, r: Room, k: Rack, i: u64) -> Area {
-    let y = k.song(i, a.flow.unfold) - a.scroll.at + old_middle(r)
+    let y = k.song(i, a.flow.unfold) - a.scroll.at + old_middle(r) + a.herd.far(a.shelves[k.shelf].entries[i].who(), a.now)
     old_card(r, y, k.pitch, if i == k.row { lerp(769.0, 754.0, a.flow.step) } else { old_curve(r, y + k.pitch / 2.0) })
 }
 
 fn App.old_chart(a: App, r: Room, k: Rack, i: u64) -> Area {
-    let y = k.chart(i, a.flow.unfold) - a.scroll.at + old_middle(r)
+    let y = k.chart(i, a.flow.unfold) - a.scroll.at + old_middle(r) + a.herd.far(a.level_who(i), a.now)
     old_card(r, y, k.step, if a.shown[i] == a.chart { lerp(769.0, 754.0, a.flow.step) } else { 769.0 })
 }
 
@@ -153,7 +154,6 @@ fn App.pick_tab(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
     a.settings.group = TABS[i].1
     a.keep()
     a.resift()
-    a.flow.deal = 0.0
 }
 
 fn App.old_names(a: App, fold: Fold) -> Vec<str> {
@@ -424,14 +424,12 @@ fn App.draw_level(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, song: u64,
     }
 }
 
-fn App.draw_set(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, i: u64) needs { Mac } {
-    let h = a.heat(2000000 + i)
-    let e = a.shelves[a.shelf].entries[i]
+fn App.draw_set(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, e: Seat, open: bool, h: Heat) needs { Mac } {
     let played = false
     for k in e.charts { if a.top_of(a.library.songs[e.song].charts[k]) is .Some(_) { played = true } }
     let card: Tile = if played { .Played } else { .Fresh }
     if e.solo {
-        a.draw_level(mut c, s, d, area, e.song, e.charts[0], if i == a.entry { .Chosen } else { card }, h)
+        a.draw_level(mut c, s, d, area, e.song, e.charts[0], if open { .Chosen } else { card }, h)
         return
     }
     let one = a.library.songs[e.song]
@@ -443,14 +441,11 @@ fn App.draw_set(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, i: u64) need
     c.cut(s, "${one.artist} // ${one.mapper}", x, y - 5.0, 15.0, .Plain, ink, s.w - x - 14.0)
 }
 
-fn App.draw_shelf_card(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, i: u64) needs { Mac } {
-    let one = a.shelves[i]
-    let card: Tile = if i == a.shelf { .Open } else { .Shut }
-    let at = a.draw_card(mut c, s, d, area, (SET_STEP - 5.0) * s.k, card, "", a.heat(1000000 + i))
-    let count = "${one.entries.len()}"
+fn App.draw_shelf_card(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, l: Label, count: u64, open: bool, h: Heat) needs { Mac } {
+    let at = a.draw_card(mut c, s, d, area, (SET_STEP - 5.0) * s.k, if open { .Open } else { .Shut }, "", h)
     let right = s.w - 24.0
-    c.cut(s, one.label.name, at.x / s.k, at.y / s.k, 21.0, .Plain, WHITE, right - at.x / s.k - 60.0)
-    c.words(s, count, right, at.y / s.k, 17.0, .Plain, faded(WHITE, 0.75), 1.0)
+    c.cut(s, l.name, at.x / s.k, at.y / s.k, 21.0, .Plain, WHITE, right - at.x / s.k - 60.0)
+    c.words(s, "$count", right, at.y / s.k, 17.0, .Plain, faded(WHITE, 0.75), 1.0)
 }
 
 fn App.draw_cards(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
@@ -459,12 +454,20 @@ fn App.draw_cards(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     let veil = c.veil
     let (top, end) = (a.crest(r) - SHOT.1 * 1.4 * s.k, a.sole(r) + 20.0 * s.k)
     let middle = old_middle(r)
+    for l in a.leavers {
+        a.card_out(mut c, l, veil)
+        match l.plank.body {
+            .Head(label, count) => a.draw_shelf_card(mut c, s, d, l.plank.area, label, count, false, Heat { id: NOWHERE }),
+            .Set(e) => a.draw_set(mut c, s, d, l.plank.area, e, false, Heat { id: NOWHERE }),
+            .Level(song, chart) => a.draw_level(mut c, s, d, l.plank.area, song, chart, .Mate, Heat { id: NOWHERE }),
+        }
+    }
     for i in 0..k.heads {
         let area = a.old_head(r, k, i)
         if area.y <= top || area.y >= end { continue }
         c.veil = veil
-        a.card_in(mut c, area.y, 620.0)
-        a.draw_shelf_card(mut c, s, d, area, i)
+        a.card_in(mut c, area.y, a.head_who(i))
+        a.draw_shelf_card(mut c, s, d, area, a.shelves[i].label, a.shelves[i].entries.len(), i == a.shelf, a.heat(1000000 + i))
     }
     let below: Vec<u64> = []
     for i in 0..k.count {
@@ -475,15 +478,15 @@ fn App.draw_cards(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
             continue
         }
         c.veil = veil * k.spread
-        a.card_in(mut c, area.y, 620.0)
-        a.draw_set(mut c, s, d, area, i)
+        a.card_in(mut c, area.y, a.shelves[k.shelf].entries[i].who())
+        a.draw_set(mut c, s, d, area, a.shelves[k.shelf].entries[i], i == a.entry, a.heat(2000000 + i))
     }
     while !below.is_empty() {
         let i = below.pop() ?? 0
         let area = a.old_song(r, k, i)
         c.veil = veil * k.spread
-        a.card_in(mut c, area.y, 620.0)
-        a.draw_set(mut c, s, d, area, i)
+        a.card_in(mut c, area.y, a.shelves[k.shelf].entries[i].who())
+        a.draw_set(mut c, s, d, area, a.shelves[k.shelf].entries[i], i == a.entry, a.heat(2000000 + i))
     }
     for pass in 0..2u64 {
         for n in 0..a.shown.len() {
@@ -493,12 +496,12 @@ fn App.draw_cards(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
             let area = a.old_chart(r, k, i)
             if area.y < top || area.y > end { continue }
             c.veil = veil * k.spread
-            a.card_in(mut c, area.y, 620.0)
+            a.card_in(mut c, area.y, a.level_who(i))
             a.draw_level(mut c, s, d, area, a.song, a.shown[i], if chosen { .Chosen } else { .Mate }, a.heat(3000000 + i))
         }
     }
     c.veil = veil
-    if a.shelves.is_empty() { c.words(s, "No maps found", s.right(870.0), old_middle(r) / s.k, 24.0, .Plain, WHITE, 0.0) }
+    if a.flow.empty > 0.0 { c.words(s, "No maps found", s.right(870.0), old_middle(r) / s.k, 24.0, .Plain, faded(WHITE, a.flow.empty), 0.0) }
 }
 
 fn App.draw_ground(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {

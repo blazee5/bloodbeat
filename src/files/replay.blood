@@ -11,6 +11,9 @@ pub struct Replay {
     legacy: Tally
     total: u64
     best: u64
+    by: str = ""
+    date: i64 = 0
+    bits: u64 = 0
     mods: Option<Mods> = .None
     tally: Tally = Tally {}
     detailed: bool = false
@@ -19,6 +22,8 @@ pub struct Replay {
 }
 
 const LAZER_REPLAY: u32 = 30_000_001
+const LONGEST_PLAY: f64 = 36_000_000.0
+const OUTERMOST: f64 = 1_048_576.0
 const IDLE: P = P { x: 256.0, y: -500.0 }
 
 @derive(Copy) struct Tape { bytes: [u8], at: u64 = 0 }
@@ -63,21 +68,23 @@ pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
     let mode = t.take(1)?[0]
     let version = t.int()?
     let map = t.text()?
-    let _ = t.text()?
+    let by = t.text()?
     let _ = t.text()?
     let great = t.short()?
     let ok = t.short()?
     let meh = t.short()?
-    let _ = t.take(4)?
+    let perfect = t.short()?
+    let good = t.short()?
     let miss = t.short()?
     let total = t.int()?.to_u64()
     let best = t.short()?
-    let _ = t.take(5)?
+    let _ = t.take(1)?
+    let bits = t.int()?.to_u64()
     let _ = t.text()?
-    let _ = t.take(8)?
+    let date = (t.take(8)?.load_u64_le(0) / 10_000_000).to_i64() - YEAR_ONE
     let packed = t.blob()?
     let _ = t.take(8)?
-    let r = Replay { mode, version, map, legacy: Tally { great, ok, meh, miss }, total, best }
+    let r = Replay { mode, version, map, legacy: if mode == 3 { Tally { great, ok, meh, miss, perfect, good } } else { Tally { great, ok, meh, miss } }, total, best, by, date, bits }
     if version >= LAZER_REPLAY {
         let info = lzma.unpack(t.blob()?) catch { _ => fail .Malformed }
         r.read_info(info) catch { _ => fail .Malformed }
@@ -105,6 +112,8 @@ fn Replay.read_info(mut r: Replay, json: [u8]) fails { std.json.Bad } {
         tails: s.u64_or("slider_tail_hit", 0)?,
         small: s.u64_or("small_bonus", 0)?,
         large: s.u64_or("large_bonus", 0)?,
+        perfect: s.u64_or("perfect", 0)?,
+        good: s.u64_or("good", 0)?,
     }
     r.detailed = true
 }
@@ -118,6 +127,8 @@ fn read_frames(text: str) -> Vec<Frame> fails { BadReplay } {
         let numbers: Vec<f64> = []
         for p in part { numbers.push(std.num.parse_f64(p) catch { _ => fail .Malformed }) }
         at += numbers[0].round_ties_even()
+        for v in [at / LONGEST_PLAY, numbers[1] / OUTERMOST, numbers[2] / OUTERMOST, numbers[3] / OUTERMOST] { if !(v.abs() <= 1.0) { fail .Malformed } }
+        if numbers[3] < 0.0 { fail .Malformed }
         let bits = numbers[3].to_u64()
         let left: u8 = if bits & 5 != 0 { LEFT } else { 0 }
         let right: u8 = if bits & 10 != 0 { RIGHT } else { 0 }

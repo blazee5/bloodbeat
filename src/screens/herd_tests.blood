@@ -1,0 +1,122 @@
+namespace bloosu
+
+fn row(n: u64) -> Who { Who { breed: .Row, one: n } }
+
+fn App.y_of(a: App, id: Tweak) -> Option<f32> {
+    for l in a.lines() { if KNOBS[l.at].id == id { return .Some(a.line_area(l).y) } }
+    .None
+}
+
+fn App.top_of_song(a: App, song: u64) -> f32 {
+    for p in a.planks() { if p.who.breed is .Set && p.who.one == song { return p.area.y } }
+    -1.0
+}
+
+test "a row that stays starts where it was and comes to its new place without going past it" {
+    let h = Herd {}
+    assert h.mix([(row(1), 100.0), (row(2), 160.0), (row(3), 220.0)], [(row(3), 100.0)], 5.0) == [0u64, 1]
+    assert h.far(row(3), 5.0) == 120.0 && h.seen(row(3), 5.0) == 1.0
+    let last: f32 = 120.0
+    for i in 1..=60u64 {
+        let far = h.far(row(3), 5.0 + i.to_f64() / 100.0)
+        assert far >= 0.0 && far < last
+        last = far
+    }
+    assert last < 0.1
+}
+
+test "a new row comes out from under the one above it, the last one stands still" {
+    let h = Herd {}
+    assert h.mix([(row(2), 300.0)], [(row(1), 40.0), (row(2), 100.0), (row(3), 160.0), (row(4), 220.0), (row(5), 280.0)], 1.0).is_empty()
+    let from = [h.far(row(1), 1.0) + 40.0, h.far(row(2), 1.0) + 100.0, h.far(row(3), 1.0) + 160.0, h.far(row(4), 1.0) + 220.0, h.far(row(5), 1.0) + 280.0]
+    assert from == [40.0f32, 300.0, 300.0, 300.0, 280.0]
+    assert h.seen(row(3), 1.0) == 0.0 && h.seen(row(2), 1.0) == 1.0 && h.seen(row(3), 1.5) == 1.0
+}
+
+test "one more letter does not start the fading in again" {
+    let h = Herd {}
+    let _ = h.mix([], [(row(1), 0.0), (row(2), 50.0)], 1.0)
+    let half = h.seen(row(1), 1.1)
+    let _ = h.mix([(row(1), 0.0), (row(2), 50.0)], [(row(1), 0.0)], 1.1)
+    assert h.seen(row(1), 1.1) == half && half > 0.0 && half < 1.0
+}
+
+test "settings are found by the words players know, in both looks" {
+    for style in 0..2u64 {
+        let a = App { home: "", play: Play.new(Beatmap {}), panel: .Options }
+        a.settings.style = style
+        for (text, id) in [("fps", Tweak.Fps), ("FPS", .Fps), ("latency", .Fps), ("counter fps", .Fps), ("ur", .Unstable), ("size cursor", .Cursor), ("parallax", .Lean), ("fullscreen", .Full), ("snaking", .SnakeIn), ("hp", .HealthBar), ("universal offset", .Offset), ("raw input", .Raw)] {
+            a.hunt = text.clone()
+            assert a.y_of(id) is .Some(_)
+        }
+        a.hunt = "fps"
+        assert a.lines().len() == 1
+        a.hunt = "fps skin"
+        assert a.lines().is_empty()
+        for k in KNOBS {
+            a.hunt = k.name.clone()
+            assert a.y_of(k.id) is .Some(_) || k.id is .Frames || old_name(k.id).is_empty()
+        }
+    }
+}
+
+test "while a setting is looked for, the rows glide from where they are" {
+    for style in 0..2u64 {
+        let a = App { home: "", play: Play.new(Beatmap {}), panel: .Options, now: 10.0 }
+        a.settings.style = style
+        a.height = 900.0
+        a.slid.jump(120.0)
+        let was = a.y_of(.Dim) ?? 0.0
+        a.hunt_for("dim")
+        assert a.slid.at == 0.0 && (a.y_of(.Dim) ?? 0.0) == was || was > a.height + a.lead()
+        assert !a.faded.is_empty()
+        for f in a.faded { assert !(f.piece.who.breed is .Row) || !(KNOBS[f.piece.line.at].id is .Dim) }
+        a.now = 10.05
+        let on = a.y_of(.Dim) ?? 0.0
+        a.hunt_for("dim ")
+        assert ((a.y_of(.Dim) ?? 0.0) - on).abs() < 0.01
+        a.now = 12.0
+        a.calm()
+        assert a.faded.is_empty() && a.drove.strays.is_empty()
+        for l in a.lines() { assert a.line_area(l).y == l.y }
+    }
+}
+
+test "songs that fit the search glide to their places, the others leave where they were" {
+    for style in 0..2u64 {
+        let r = Room { w: 1366.0, h: 768.0, scale: 1.0 }
+        let a = three_songs()
+        a.settings.style = style
+        a.fit(r)
+        a.sift()
+        a.now = 10.0
+        a.scroll.jump(a.centred())
+        let (was, left) = (a.top_of_song(1), a.top_of_song(2))
+        assert was > 0.0 && left > was
+        a.query = "beta"
+        let old = a.planks()
+        a.sift()
+        a.scroll.jump(0.0)
+        a.rehome(old)
+        assert (a.top_of_song(1) - was).abs() <= 1.0
+        let gone = [l.plank.who.one for l in a.leavers if l.plank.who.breed is .Set]
+        assert gone.contains(2) && !gone.contains(1)
+        for l in a.leavers { if l.plank.who.breed is .Set && l.plank.who.one == 2 { assert l.plank.area.y == left && l.veil == 1.0 } }
+        a.now = 12.0
+        a.calm()
+        assert a.leavers.is_empty() && a.herd.strays.is_empty() && a.top_of_song(1) != was
+    }
+}
+
+test "the list waits for the end of typing, as in osu!" {
+    let a = three_songs()
+    a.sift()
+    a.now = 10.0
+    for c in std.bytes.of_str("bet") { a.type_in(c.to_u32()) }
+    assert a.query == "bet" && a.found == 3 && a.sifts_at == 10.0 + TYPING
+    a.now = 10.2
+    a.erase()
+    assert a.query == "be" && a.sifts_at == 10.2 + TYPING
+    a.sift()
+    assert a.found == 1 && a.sifts_at == std.f64.INFINITY
+}

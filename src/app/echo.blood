@@ -23,6 +23,7 @@ fn App.sense(a: App, t: Touch) -> Sense {
 }
 
 fn App.click_of(a: App, was: Sense, t: Touch, r: Room) -> u32 {
+    if was.screen is .Intro { return SILENT }
     if a.screen != was.screen { return if a.screen is .Load | .Play | .Results { BEGIN } else if a.screen is .Menu || was.screen is .Results | .Play | .Load { BACK } else { PRESS } }
     if a.halt != was.halt { return if a.halt is .None | .Aim { PRESS } else { OPEN } }
     if a.panel != was.panel { return if a.panel is .None { SHUT } else { OPEN } }

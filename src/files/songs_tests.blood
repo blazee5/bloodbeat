@@ -120,7 +120,7 @@ test "a map folder is a song: easy first, mania on its own, other modes left out
 test "names in an .osz file cannot lead out of the map folder" {
     for bad in ["../a", "a/../../b", "/etc/x", "a//b", "C:/x", "", "a/.", "a\u{0}b"] { assert !is_safe(bad) }
     for good in ["a.osu", "sb/star.png", "..a", "Песня.mp3"] { assert is_safe(good) }
-    assert stem_of("C:\\Downloads\\12 A - B.osz") == "12 A - B" && stem_of("/x/what?.OSZ") == "what_"
+    assert stem_of("C:\\Downloads\\12 A - B.osz") == "12 A - B" && stem_of("/x/what?.OSZ") == "what_" && stem_of("/x/a.osk") == "a"
     assert stem_of("/x/...osz") == "map" && stem_of("/x/dots. .osz") == "dots"
 }
 

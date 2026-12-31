@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy, Eq) pub enum Screen { Menu, Select, Load, Play, Results }
+@derive(Copy, Eq) pub enum Screen { Intro, Menu, Select, Load, Play, Results }
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still }
 
@@ -67,6 +67,7 @@ pub struct App {
     dragged: Option<u64> = .None
     grip: Option<Grip> = .None
     player: str = ""
+    source: str = ""
     seed: u64 = 1
     today: i64 = 0
     pointer: P = P {}
@@ -81,6 +82,12 @@ pub struct App {
     asked: Speed = Speed {}
     asked_at: f64 = 0.0
     wears_at: f64 = std.f64.INFINITY
+    sifts_at: f64 = std.f64.INFINITY
+    herd: Herd = Herd {}
+    leavers: Vec<Leaver> = []
+    drove: Herd = Herd {}
+    faded: Vec<Faded> = []
+    room: Room = Room {}
     now: f64 = 0.0
     passed: f64 = 0.0
     born: f64 = 0.0
@@ -120,8 +127,10 @@ pub struct App {
     fell: f64 = 0.0
     soft: f32 = 0.0
     light: f32 = 0.86
+    leans: f32 = 1.0
     flow: Flow = Flow {}
     pulse: Pulse = Pulse {}
+    intro: Intro = Intro {}
     said: str = ""
     said_at: f64 = -100.0
     rates: Map<str, Rate> = Map.new()
@@ -238,7 +247,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     if screen is .Play && !a.watches() { a.catch_mouse() } else { Mac.aim(0, 0.0) }
     if !(screen is .Play) {
         hush()
-        Mac.song_volume(a.settings.loud())
+        Mac.song_volume(a.loudness())
         Mac.film_open("")
     }
 }
@@ -305,7 +314,7 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
     play.stage.open = 0.0
     play.stage.pool.heave(0.012)
     play.album = std.mem.replace(mut a.play.album, Album {})
-    play.reel = if reel is .Some(r) { .Some(r.clone()) } else if mods.watched() { .Some(play.game.map.perform()) } else { .None }
+    play.reel = if reel is .Some(r) { .Some(r.timed(play.game.map.version)) } else if mods.watched() { .Some(play.game.map.perform()) } else { .None }
     if play.reel is .None && play.game.map.lanes == 0 {
         play.game.cursor = a.play.game.cursor
         if mods.has(.Autopilot) { play.path = play.game.map.perform().frames }
@@ -614,6 +623,7 @@ fn App.take_touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if a.screen is .Select && was > r.w / 2.0 && a.pointer.x <= r.w / 2.0 { a.come_back() }
     if a.screen is .Menu && !(a.panel is .None) && a.touch_panel(t, r) { return }
     match a.screen {
+        .Intro => if t.kind == PRESSED { a.meet(r) },
         .Menu => a.touch_menu(t, r),
         .Select => a.touch_select(t, r),
         .Play => a.touch_play(t, r),
@@ -639,6 +649,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     if a.halt is .Falling && now - a.fell > FALLING { a.stop(.Failed) }
     a.play.fall = if a.halt is .Falling | .Failed { ((now - a.fell) / SINKING).clamp(0.0, 1.0).to_f32() } else { 0.0 }
     a.play.shade_by = .Some((a.soft, a.light))
+    a.play.back_at = .Some(a.leaned(c.room))
     if !still {
         let was = a.play.game.now
         if !a.watches() && a.play.game.map.mods.has(.BarrelRoll) { a.play.aim(live, a.play.field(c.room, live).under(a.pointer)) } else { a.play.reach(live) }
@@ -716,13 +727,17 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.drawn = now
     a.now = now
     a.passed = gone.clamp(0.0, 0.05)
-    if a.screen is .Menu | .Select {
+    if a.screen is .Intro { a.tick_intro(c.room) }
+    if a.screen is .Intro | .Menu | .Select {
         a.take_dropped()
         a.open_parcels()
         a.keep_music()
     }
+    a.swell()
     a.appraise()
     if now >= a.wears_at { a.wear() }
+    if a.screen is .Select && now >= a.sifts_at { a.resift() }
+    a.calm()
     if a.suit.look() { a.stir(now) }
     if a.screen is .Load | .Play { a.play.album.read(now + (gone / 2.0).clamp(READING, 0.2)) }
     if a.screen is .Load && a.lingers(c.room, now) { a.since = a.since.max(now - LOADING + PARTING) }
@@ -744,15 +759,18 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.mind_market(c.room)
     if a.screen is .Select { a.dress(c.room) }
     match a.screen {
+        .Intro => a.draw_intro(mut c),
         .Menu | .Select | .Load => a.draw_lobby(mut c),
         .Play => a.tick_play(mut c, now, due, gone),
         .Results => if now > a.awake { return } else { a.draw_results(mut c, now) },
     }
     let shade = 1.0 - ((now - a.dark) / 0.25).clamp(0.0, 1.0)
     if shade > 0.0 { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(0xFF000000, shade.to_f32())) }
+    a.draw_flare(mut c)
     let told = now - a.said_at
-    if told < 1.4 {
-        let alpha = ((1.4 - told) / 0.3).min(1.0).to_f32()
+    let stays = (a.said.len().to_f64() * 0.04).max(1.4)
+    if told < stays && !(a.screen is .Intro) {
+        let alpha = ((stays - told) / 0.3).min(1.0).to_f32()
         if a.retro() {
             let k = c.room.sheet().k
             c.plate(Area { x: 0.0, y: c.room.h / 2.0 - 36.0 * k, w: c.room.w, h: 72.0 * k }, 0.0, faded(0xD8000000, alpha))
@@ -822,7 +840,7 @@ fn App.move_library(mut a: App, roots: Vec<str>, path: str) needs { Mac, std.sys
 }
 
 fn App.keep_music(mut a: App) needs { Mac, std.sys.Fs } {
-    if a.hums() || a.library.songs.is_empty() || a.held { return }
+    if a.hums() || a.library.songs.is_empty() || a.held || a.greets() { return }
     let stale = if a.heard is .Some(i) { i != a.song } else { true }
     let mods = if a.screen is .Select && a.settings.mod_music { a.mods } else { Mods {} }
     let speed = Speed { pitch: mods.pitch(mods.rate()), rate: mods.rate() }
@@ -840,7 +858,13 @@ fn App.keep_music(mut a: App) needs { Mac, std.sys.Fs } {
         return
     }
     let song = a.library.songs[a.song]
-    a.play_song(if song.preview >= 0.0 { song.preview } else { song.charts[a.chart].length * 0.4 }, mods, speed.rate)
+    let from = if song.preview >= 0.0 { song.preview } else { song.charts[a.chart].length * 0.4 }
+    if a.screen is .Intro {
+        a.intro.swell = a.now
+        Mac.song_volume(0.0)
+        from = (from - SWELLING * 1000.0).max(0.0)
+    }
+    a.play_song(from, mods, speed.rate)
 }
 
 fn App.take_dropped(mut a: App) needs { Mac, std.sys.Fs } {
@@ -853,8 +877,16 @@ fn App.take_dropped(mut a: App) needs { Mac, std.sys.Fs } {
 }
 
 fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    if plain(path).ends_with(".osr") {
+        a.bring_replay(path)
+        return
+    }
+    if plain(path).ends_with(".osk") {
+        a.bring_skin(path)
+        return
+    }
     if !plain(path).ends_with(".osz") {
-        if is_osu(path) { a.adopt(path) } else { a.say("this is not an .osz file or an osu! folder") }
+        if is_osu(path) { a.adopt(path) } else { a.say("this is not an .osz, .osk or .osr file or an osu! folder") }
         return
     }
     let dir = unpack(path, "${folder(a.home)}/Songs") catch {
@@ -884,7 +916,7 @@ fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
     a.clear_filter()
     a.sift()
     a.choose(at, 0)
-    if a.screen is .Menu { a.to_select() }
+    if a.screen is .Intro | .Menu { a.to_select() }
     a.say(if known is .Some(_) { "you already have $title" } else { "added $title" })
 }
 
@@ -927,7 +959,8 @@ pub fn App.open_past(mut a: App, i: u64, results: bool) -> bool needs { Mac, std
     a.choose(found.0, found.1)
     a.watched = mods
     a.watching = .Some(move reel)
-    a.player = if past.own { "" } else { past.player() }
+    a.player = if past.own && !past.is_brought() { "" } else { past.player() }
+    a.source = if past.own && !past.is_brought() { "" } else { a.replay_file(past) }
     a.old = past.old
     a.dated = past.date
     if !results {
@@ -943,8 +976,8 @@ pub fn App.open_past(mut a: App, i: u64, results: bool) -> bool needs { Mac, std
 
 fn App.fetch(a: App, past: Past) -> (Reel, Mods) needs { std.sys.Fs } fails { std.sys.IoError, BadReplay, Broken } {
     let .Some(mods) = past.played() else { fail Broken.NoReplay }
-    if past.own { return (read_play(a.home, past.replay)?, mods) }
-    let replay = Replay.parse(std.sys.Fs.read(a.library.replay(past.replay))?)?
+    if past.own && !past.is_brought() { return (read_play(a.home, past.replay)?, mods) }
+    let replay = Replay.parse(std.sys.Fs.read(a.replay_file(past))?)?
     (replay.reel(), mods)
 }
 
@@ -972,7 +1005,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     if a.settings.full { let _ = Mac.full(1) }
     for path in brought { a.bring(path) }
     Mac.song_volume(a.settings.loud())
-    if !watched.is_empty() { a.watch(watched)? }
+    if !watched.is_empty() { a.watch(watched)? } else if brought.is_empty() { a.go(.Intro) }
     let c = Paint {}
     let t = Touch {}
     let w = Wire.new(home, larder_of())

@@ -1,0 +1,129 @@
+namespace bloosu
+
+fn noise(n: u64, kinds: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let seed: u64 = 88172645463325252
+    for _ in 0..n {
+        seed = seed ^ (seed << 13)
+        seed = seed ^ (seed >> 7)
+        seed = seed ^ (seed << 17)
+        out.push(((seed >> 20) % kinds).to_u8())
+    }
+    out
+}
+
+test "packed bytes come back the same" {
+    let waves = ""
+    for i in 0..4000u64 { waves.push("${i % 7}|${fixed((i.to_f64() / 40.0).sin() * 200.0 + 256.0, 3)}|${i * i % 384}|${i / 30 % 3},") }
+    let all: Vec<Vec<u8>> = [[], [7], [0, 0], Vec.filled(5000, 255u8), noise(3, 256), noise(20000, 256), noise(20000, 3), std.bytes.of_str(waves)]
+    for data in all {
+        let packed = lzma.pack(data)
+        assert lzma.unpack(packed)? == data
+    }
+    assert lzma.pack(std.bytes.of_str(waves)).len() * 2 < waves.len()
+    assert lzma.pack(Vec.filled(5000, 255u8)).len() < 80
+}
+
+test "a play saved as an osr file opens with the same score" {
+    let text = "$HEAD$SLIDER\n300,300,4000,1,0\n256,192,5000,12,0,8000\n"
+    let mods = Mods {}.toggled(.DoubleTime).toggled(.Hidden).with(DT_SPEED, 1.3)
+    let p = Play.new(Beatmap.modded(text, mods)?)
+    let now: f64 = -700.4
+    let n: u64 = 0
+    while now < 8400.0 {
+        now += 3.71
+        n += 1
+        let angle = now / 97.3
+        p.aim(now, if now > 4500.0 { at(256.0 + (60.0 * angle.sin()).to_f32(), 192.0 + (60.0 * angle.cos()).to_f32()) } else if now > 3500.0 { at(301.7, 299.3) } else { at(100.0 + ((now - 1990.0) / 5.0).clamp(0.0, 200.0).to_f32(), 103.1) })
+        if n % 40 == 0 { p.press(now, 1, true) }
+        if n % 40 == 37 { p.press(now, 1, false) }
+        if n == 600 { p.resume(2) }
+        if n % 5 == 0 { p.reach(now + 1.9) }
+    }
+    assert p.game.score.tally.great + p.game.score.tally.small > 0
+    let bytes = p.game.osr(p.tape, "0123456789abcdef0123456789abcdef", "Guest", 1798755703)
+    let r = Replay.parse(bytes)?
+    assert r.map == "0123456789abcdef0123456789abcdef" && r.by == "Guest" && r.date == 1798755703 && r.bits == 72
+    assert r.total == p.game.total() && r.best == p.game.score.best && r.asked() == .Some(mods)
+    assert r.pauses.len() == 1 && r.frames.len() < p.tape.len()
+    let g = Game.new(Beatmap.modded(text, mods)?)
+    let reel = r.reel()
+    g.follow(mut reel, std.f64.INFINITY)
+    assert g.score.tally == p.game.score.tally && g.total() == p.game.total()
+}
+
+test "mods of osu!stable replays are understood" {
+    let old = Replay { mode: 0, version: 20260101, map: "", legacy: Tally {}, total: 0, best: 0, bits: 576 + 16 + 16416 }
+    assert (old.asked() ?? Mods {}).names() == "HRPFNCCL"
+    assert Mods.from_old(0) == .Some(Mods {}) && Mods.from_old(4 + (1 << 18)) == .Some(Mods {})
+    for unknown in [1u64 << 20, 1 << 21, 1 << 29] { assert Mods.from_old(unknown) is .None }
+    for (one, _) in OLD_MODS { assert Mods.from_old(Mods {}.toggled(one).old_bits()) == .Some(Mods {}.toggled(one)) }
+}
+
+test "a score brought from a file keeps its player and leaves your best alone" {
+    let theirs = Past { by: "Someone", chart: "one", total: 900, replay: "abc.osr", own: true }
+    assert theirs.is_brought() && theirs.player() == "Someone" && !Past { replay: "1-one-5", own: true }.is_brought()
+    provide { std.sys.MemFs } {
+        let a = App { home: "/me", play: Play.new(Beatmap {}) }
+        a.library.pasts = [Past { chart: "one", total: 5, replay: "1-one-5", own: true }, theirs]
+        a.rank()
+        assert a.tops.lookup("0 one") == .Some(0)
+    }
+}
+
+test "a file name keeps no signs that a disk refuses" {
+    assert file_name("Guest playing A/B - C: \"D\"? (e) [f]") == "Guest playing AB - C D (e) [f]"
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/out")?
+        assert free_path("/out", "x")? == "/out/x.osr"
+        std.sys.Fs.write_atomic("/out/x.osr", [1u8])?
+        assert free_path("/out", "x")? == "/out/x (1).osr"
+    }
+}
+
+test "replays of the oldest maps are moved as the maps are" {
+    let r = Reel { frames: [Frame { at: 10.0, spot: CENTRE, keys: 0 }], pauses: [10.0] }
+    assert r.timed(4).frames[0].at == 34.0 && r.timed(4).pauses[0] == 34.0 && r.timed(14).frames[0].at == 10.0
+}
+
+fn retold(text: str) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(0)
+    out.push_u32_le(20260101)
+    for s in ["0123456789abcdef0123456789abcdef", "Old", ""] { put_text(mut out, s) }
+    out.push_bytes(Vec.filled(23, 0u8))
+    put_text(mut out, "")
+    out.push_bytes(Vec.filled(8, 255u8))
+    put_packed(mut out, text)
+    out.push_u64_le(0)
+    out.into_vec()
+}
+
+test "a replay with absurd numbers is refused" {
+    assert Replay.parse(retold("5|1|2|1,-12345|0|0|0"))?.frames.len() == 1
+    for bad in ["1e300|1|2|1", "-90000000|1|2|1,2|1|2|1", "nan|1|2|1", "5|1e9|2|1", "5|1|2|-1", "5|1|2|nan", "5|1|x|1"] { assert (try Replay.parse(retold(bad))) is .Err(_) }
+}
+
+test "mod settings from a file stay inside their limits" {
+    let given = std.json.Cursor.new(std.bytes.of_str("[{\"acronym\":\"DT\",\"settings\":{\"speed_change\":0}},{\"acronym\":\"MR\",\"settings\":{\"reflection\":-7}},{\"acronym\":\"DA\",\"settings\":{\"approach_rate\":1e99}}]"))
+    let m = Mods.told(given)? ?? Mods {}
+    assert m.dials[DT_SPEED] == 1.01 && m.dials[MR_AXES] == 0.0 && m.dials[DA_APPROACH] == 11.0
+}
+
+test "a mania play saved as an osr file opens with the same score" {
+    let text = "osu file format v14\n\n[General]\nMode: 3\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:5\nApproachRate:5\nSliderMultiplier:1\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n64,192,1000,1,0\n192,192,1500,1,0\n320,192,2000,128,0,2600:0:0:0:0:\n448,192,3000,1,0\n"
+    let p = Play.new(Beatmap.modded(text, Mods {}.toggled(.Mirror))?)
+    for (at, k, down) in [(1003.4f64, 3u64, true), (1040.2, 3u64, false), (1532.7, 2u64, true), (1533.1, 2u64, false), (2071.0, 1u64, true), (2590.6, 1u64, false), (3000.4, 0u64, true)] { p.press_lane(at, k, down) }
+    p.reach(6000.0)
+    let bytes = p.game.osr(p.tape, "0123456789abcdef0123456789abcdef", "Guest", 1)
+    let r = Replay.parse(bytes)?
+    let t = p.game.score.tally
+    assert t.perfect > 0 && t.perfect + t.great + t.good + t.ok + t.meh == 5
+    assert r.mode == 3 && r.tally.perfect == t.perfect && r.legacy.perfect == t.perfect && r.legacy.good == t.good && r.asked() == .Some(Mods {}.toggled(.Mirror))
+    let g = Game.new(Beatmap.modded(text, Mods {}.toggled(.Mirror))?)
+    let reel = r.reel()
+    g.follow(mut reel, std.f64.INFINITY)
+    assert g.score.tally == t && g.total() == p.game.total()
+    let s = r.score(g.full)
+    assert s.accuracy() == g.score.accuracy() && s.grade() == g.score.grade()
+}

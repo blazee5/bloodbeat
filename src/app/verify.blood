@@ -50,7 +50,7 @@ fn verify(library: Library) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.
             continue
         } }
         let g = Game.new(move map)
-        let reel = replay.reel()
+        let reel = replay.reel().timed(g.map.version)
         g.follow(mut reel, std.f64.INFINITY)
         let total = g.score.total(g.full, (if replay.version < REBALANCED { mods.once_worth() } else { g.map.worth() }))
         let hits = g.score.tally.hits_match(replay.tally)

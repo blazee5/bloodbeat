@@ -103,16 +103,16 @@ fn App.mark_radius(a: App) -> f32 {
 
 fn App.over_mark(a: App) -> bool { a.pointer.far(a.pulse.at) < a.pulse.d / 2.0 }
 
-fn App.draw_waves(a: App, mut c: Paint) {
-    let r = a.mark_radius()
+fn App.draw_waves(a: App, mut c: Paint) { a.draw_bars(mut c, a.pulse.at, a.mark_radius(), faded(0xFFFFC4CE, 0.3 * a.pulse.seen)) }
+
+fn App.draw_bars(a: App, mut c: Paint, at: P, r: f32, tone: u32) {
     let wide = std.f32.TAU * r / BINS.to_f32() * 0.72
     let step = std.f32.TAU / BINS.to_f32()
-    let tone = faded(0xFFFFC4CE, 0.3 * a.pulse.seen)
     for k in 0..ROUNDS {
         for i in 0..BINS {
-            let length = a.pulse.bars[i] * a.pulse.d * 1.1
+            let length = a.pulse.bars[i] * r * 2.2
             if length < 1.5 { continue }
-            c.bar(a.pulse.at, i.to_f32() * step + k.to_f32() * std.f32.TAU / ROUNDS.to_f32(), r - 3.0, length + 3.0, wide, tone)
+            c.bar(at, i.to_f32() * step + k.to_f32() * std.f32.TAU / ROUNDS.to_f32(), r - 3.0, length + 3.0, wide, tone)
         }
     }
 }

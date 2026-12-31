@@ -1,7 +1,7 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 70] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 71] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Interface", .Style, "Look"),
     (1, "Renderer", .Frames, "Frame limiter"),
@@ -18,6 +18,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 70] = [
     (1, "Detail settings", .Border, "Playfield border"),
     (1, "Main menu", .Lean, "Parallax"),
     (1, "Main menu", .LeanTo, "Parallax direction"),
+    (1, "Main menu", .Voices, "Interface voices"),
     (2, "General", .Dim, "Background dim"),
     (2, "General", .Blur, "Background blur"),
     (2, "General", .Breaks, "Don't change dim level during breaks"),
@@ -104,17 +105,27 @@ fn App.slider_spot(a: App, row: Area) -> Area { if a.retro() { Area { x: row.x +
 
 fn App.on_slider(a: App, row: Area) -> bool { if a.retro() { a.pointer.x >= a.slider_spot(row).x - 12.0 * a.grow } else { a.pointer.y >= row.y + 22.0 } }
 
+fn old_name(id: Tweak) -> str {
+    for (_, _, of, name) in OLD_ROWS { if of == id { return name.clone() } }
+    ""
+}
+
+fn caption_of(row: u64) -> u64 {
+    for i in 0..row { if OLD_ROWS[i].0 == OLD_ROWS[row].0 && OLD_ROWS[i].1 == OLD_ROWS[row].1 { return i } }
+    row
+}
+
 fn App.old_lines(a: App) -> Vec<Line> {
     let out: Vec<Line> = []
     let k = a.grow
     let (y, part) = (198.0 * k, OLD_PARTS.len())
     let box = ""
-    let hunt = std.text.ascii_lower_str(a.hunt.trim())
+    let words = a.hunted()
     for i in 0..OLD_ROWS.len() {
         let (one, caption, id, name) = OLD_ROWS[i]
         let at = knob_of(id)
         if id is .Frames && std.os.target() is .MacOs { continue }
-        if !hunt.is_empty() && !std.text.ascii_lower_str("${OLD_PARTS[one].0} $caption $name ${KNOBS[at].name}").contains(hunt) { continue }
+        if !words.is_empty() && !told_by("${OLD_PARTS[one].0} $caption $name ${KNOBS[at].name} ${nickname(id)}", words) { continue }
         let opens = one != part
         let heads = opens || caption != box
         if heads { y += (if out.is_empty() { 118.0 } else if opens { 158.0 } else { 76.0 }) * k }
@@ -167,12 +178,9 @@ fn App.draw_old_list(a: App, mut c: Paint, l: Line) needs { Mac } {
 
 fn App.draw_old_line(a: App, mut c: Paint, s: Sheet, l: Line) needs { Mac } {
     let (one, k, area) = (KNOBS[l.at], s.k, a.line_area(l))
-    let (part, caption, id, name) = OLD_ROWS[l.row]
+    let (_, _, id, name) = OLD_ROWS[l.row]
     let (y, size) = (area.y + area.h / 2.0, s.letter(16.5))
-    if l.opens { c.write(std.text.ascii_upper_str(OLD_PARTS[part].0), P { x: area.x + area.w - 2.0 * k, y: area.y - 73.0 * k }, s.letter(32.0), .Plain, HEADLINE, 1.0) }
-    if l.heads { c.write(std.text.ascii_upper_str(caption), P { x: area.x, y: area.y - 19.0 * k }, s.letter(14.5), .Bold, WHITE, 0.0) }
-    let line = Area { x: area.x - 11.0 * k, y: area.y - (if l.heads { 29.0 * k } else { 0.0 }), w: 2.0 * k, h: area.h + a.list_tall(l.at) + (if l.heads { 29.0 * k } else { 0.0 }) }
-    c.plate(line, 0.0, 0xFF565252)
+    c.plate(Area { x: area.x - 11.0 * k, y: area.y, w: 2.0 * k, h: area.h + a.list_tall(l.at) }, 0.0, 0xFF565252)
     if !a.settings.is_plain(id) { c.plate(Area { x: area.x - 12.0 * k, y: area.y + 3.0 * k, w: 4.0 * k, h: area.h - 6.0 * k }, 0.0, if a.revert_spot(area).holds(a.pointer) { WHITE } else { CHANGED }) }
     let warm = a.heat(1000 + l.at).warm.max(on(l.at == a.row))
     if one.dial is .Folder {
@@ -226,12 +234,25 @@ fn App.draw_old_dial(a: App, mut c: Paint, area: Area, f: Face) needs { Mac } {
     c.write(fitted(f.text, size, .Plain, field.w - 12.0 * k), P { x: field.x + field.w / 2.0, y }, size, .Plain, WHITE, 0.5)
 }
 
+fn App.draw_old_piece(a: App, mut c: Paint, s: Sheet, p: Piece) needs { Mac } {
+    let (y, k) = (a.piece_y(p), s.k)
+    match p.who.breed {
+        .Title => c.write(std.text.ascii_upper_str(OLD_PARTS[p.line.part].0), P { x: (OLD_LEFT + OLD_WIDE - 2.0) * k, y: y - 73.0 * k }, s.letter(32.0), .Plain, HEADLINE, 1.0),
+        .Caption => {
+            c.write(std.text.ascii_upper_str(OLD_ROWS[p.line.row].1), P { x: OLD_LEFT * k, y: y - 19.0 * k }, s.letter(14.5), .Bold, WHITE, 0.0)
+            c.plate(Area { x: (OLD_LEFT - 11.0) * k, y: y - 29.0 * k, w: 2.0 * k, h: 29.0 * k }, 0.0, 0xFF565252)
+        }
+        .Nothing => c.words(s, "Nothing found", (OLD_RAIL + OLD_PANEL) / 2.0, 240.0, 17.0, .Plain, faded(WHITE, 0.7), 0.5),
+        _ => if y - 100.0 * k < c.room.h && y + p.line.h + a.list_tall(p.line.at) > 0.0 { a.draw_old_line(mut c, s, p.line) },
+    }
+}
+
 fn App.draw_old_options(a: App, mut c: Paint) needs { Mac } {
     let shown = a.flow.options
     let (r, s) = (c.room, c.room.sheet())
     c.slide = P { x: (shown - 1.0) * OLD_PANEL * s.k }
     c.plate(Area { x: OLD_RAIL * s.k, y: 0.0, w: (OLD_PANEL - OLD_RAIL) * s.k, h: r.h }, 0.0, 0xD2000000)
-    let up = a.slid.at / s.k
+    let up = (a.slid.at - a.drove.far(Who { breed: .Header }, a.now)) / s.k
     let middle = (OLD_RAIL + OLD_PANEL) / 2.0
     c.words(s, "Options", middle, 80.0 - up, 25.0, .Plain, WHITE, 0.5)
     c.words(s, "Change the way bloosu behaves", middle, 107.0 - up, 17.0, .Plain, BLUSH, 0.5)
@@ -240,12 +261,7 @@ fn App.draw_old_options(a: App, mut c: Paint) needs { Mac } {
     c.words(s, sought, middle + 15.0, 175.0 - up, 22.0, .Plain, WHITE, 0.5)
     c.icon(ICON_SEARCH, s.at(middle - wide / 2.0 - 7.0, 176.0 - up), s.letter(26.0), WHITE)
     let lines = a.lines()
-    for l in lines {
-        let area = a.line_area(l)
-        if area.y - 100.0 * s.k > r.h || area.y + area.h + a.list_tall(l.at) < 0.0 { continue }
-        a.draw_old_line(mut c, s, l)
-    }
-    if lines.is_empty() { c.words(s, "Nothing found", middle, 240.0, 17.0, .Plain, faded(WHITE, 0.7), 0.5) }
+    a.draw_pieces(mut c)
     a.draw_rail(mut c, .Options)
     c.plate(Area { x: 0.0, y: 0.0, w: OLD_RAIL * s.k, h: r.h }, 0.0, 0xF0000000)
     c.plate(s.area(OLD_RAIL - 6.0, 96.0 + a.flow.part * OLD_RAIL, 6.0, OLD_RAIL), 0.0, BLUSH)

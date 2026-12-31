@@ -40,7 +40,7 @@ fn shown_choices(n: u64) -> u64 { std.num.clamp(n, 1, MOST_CHOICES) }
 
 fn App.choice_tall(a: App) -> f32 { if a.retro() { 27.0 * a.grow } else { CHOICE } }
 
-fn App.list_tall(a: App, i: u64) -> f32 { if a.unrolled == i { (shown_choices(a.choices(i).len()).to_f32() * a.choice_tall() + 14.0) * a.flow.drop } else { 0.0 } }
+fn App.list_tall(a: App, i: u64) -> f32 { if a.unrolled == i { (a.flow.rows * a.choice_tall() + 14.0) * a.flow.drop } else { 0.0 } }
 
 fn App.list_area(a: App, l: Line) -> Area {
     let line = a.line_area(l)
@@ -88,6 +88,7 @@ fn App.unroll(mut a: App, i: u64) {
     let all = a.choices(i)
     for n in 0..all.len() { if a.chosen_now(all[n]) { a.picked = n } }
     a.show_picked()
+    a.flow.rows = shown_choices(all.len()).to_f32()
     let whole = shown_choices(all.len()).to_f32() * a.choice_tall() + 24.0
     for l in a.lines() { if l.at == i && l.y + l.h + whole - a.slid.to > a.height { a.slide_to(l.y + l.h + whole - a.height) } }
 }

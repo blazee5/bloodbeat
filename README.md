@@ -1,7 +1,7 @@
 # Bloosu
 
 A small osu! client for Windows, Linux and Mac, written in [Blood](https://github.com/anomalyco/blood). It plays the
-standard and mania maps you already have in osu!, with your skins, and `.osz` files you give it. It only reads the osu!
+standard and mania maps you already have in osu!, with your skins, and the `.osz`, `.osk` and `.osr` files you give it. It only reads the osu!
 folder and never writes to it.
 
 ![The main menu of Bloosu](docs/menu.png)
@@ -53,6 +53,9 @@ and its secret cannot be shipped with an open program, so you make one of your o
 Bloosu never sees your password. The secret and the tokens are kept in `account.json` next to your settings, not
 encrypted and readable only by you, so do not share that file. Signing out revokes the token and deletes the file.
 
+Skins (`.osk`) and replays (`.osr`) are opened the same way. A skin is put on at once. A replay of osu!lazer, osu!stable or
+Bloosu opens with its results; you need to have its map.
+
 ### Build
 
 Every system needs [Blood](https://github.com/anomalyco/blood) 0.0.28.
@@ -85,10 +88,12 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
 - the whole interface in the layout of osu!stable, from the main menu and the options to the score and the pause during
   play, with the pictures of your skin or two flat colour sets: Settings → Menus
+- an intro when the game starts, as in osu!: triangles in the lazer look, the welcome screen in the stable look; any key or
+  click goes on to the menu, and Settings → Audio → Interface voices turns the voice off
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 72 settings with a search and a way back to the default for each one
+- 73 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
@@ -102,9 +107,10 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - your osu! profile in the menu, and in song select in the look of osu!stable
 - skins from your osu! library: pictures, fonts, colours and sounds; in mania too, with the `[Mania]` part of `skin.ini`
 - a built-in skin, Blood, with a pool of blood under the mania lanes: hits make waves in it, and its level is your health
+- skins from `.osk` files, and a list of skins with a search in the settings
 - the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map
-- search, sorting, a star range and a random song
+- search with the filters of osu!lazer, sorting, a star range and a random song
 - songs in groups: by artist, mapper, stars, BPM, length, rank, last play, collection and more
 - your collections from osu!, and your own: make, rename and delete them, add and remove maps
 - star rating and pp counted as in osu!lazer, with the mods you chose, in song select, in the game and in the results
@@ -112,6 +118,12 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - sounds for buttons, lists and switches, made for Bloosu, wood or water
 - your osu!lazer scores next to each map, and replays you can watch
 - your own scores with their replays, kept apart from osu!
+- replays from `.osr` files, and any replay saved as one that osu!lazer opens
+- pause, speed and going back in a replay
+- a button to skip an intro or the rest of a storyboard, and the time that is left in a break
+- an audio offset for each map, with advice after a play
+- the visual settings beside a map that is loading or paused
+- unstable rate, and frames per second with the delay from a press to the screen
 - raw mouse input with sensitivity, taken from osu!lazer on the first start
 
 ## Keys
@@ -126,7 +138,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 
 | In song select | |
 |---|---|
-| typing | search; `stars>4` and `stars<6` work too |
+| typing | search; `stars>4`, `ar<9`, `length>2m`, `artist=name` and the other filters of osu!lazer work too |
 | arrows, Enter | choose a map and play |
 | Tab or F1 | mods |
 | F2, F3, F4 | random song, sorting, settings |
@@ -157,14 +169,17 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | Esc | pause |
 | ` | restart |
 | Tab | show the interface always, in breaks or never |
-| − and = | move the notes later or earlier by 5 ms |
+| − and = | the audio offset of this map, by 1 ms; in the look of osu!stable by 5 ms, or by 1 ms with Alt |
 | , and . | music volume |
 | in a replay: ← and →, or drag the bar at the top | go back or forward |
+| in a replay: Space, then , and . | pause, then one frame back or forward; the speed is in the panel on the right |
+| in a replay, in the look of osu!stable: F, 5, 6 to 9 | next speed, pause, speed from 1x to 4x |
+| on the results: F2 | save the replay as an `.osr` file |
 
 The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
 two keys on each side. Mania has its own keys for 4 to 10 lanes, in Settings → Mania. The mod screen can use the keys of osu!stable instead.
 
-Settings, scores, replays and maps from `.osz` files are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
+Settings, scores, replays, skins and maps you added, and the `exports` folder with saved replays are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
 `~/Library/Application Support/Bloosu` on Mac.
 
 ## Check
@@ -224,8 +239,8 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 ## Not here
 
-Playing online, taiko and catch, standard maps turned into mania, the editor, and scores and replays of
-osu!stable.
+Playing online, taiko and catch, standard maps turned into mania, the editor, and the list of scores that osu!stable
+keeps. Its replays open from `.osr` files.
 
 ## Credits
 

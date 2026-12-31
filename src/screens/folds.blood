@@ -96,7 +96,6 @@ fn App.pick_line(mut a: App, fold: Fold, i: u64) needs { Mac, std.sys.Fs } {
     }
     a.keep()
     a.resift()
-    a.flow.deal = 0.0
 }
 
 fn App.fold_value(a: App, fold: Fold) -> str {

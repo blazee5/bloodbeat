@@ -1,0 +1,236 @@
+namespace bloosu
+
+const NOW_WRITES: u32 = 30_000_019
+const FIRST_LAZER: u32 = 30_000_000
+const YEAR_ONE: i64 = 62_135_596_800
+const SPARSE: f64 = 4.0
+const LIFE_GAP: f64 = 2000.0
+const LONG_NAME: u64 = 200
+const IDLE_BITS: u64 = 4 | 31 << 15 | 31 << 24
+const OLD_MODS: [(Mod, u64); 17] = [(.NoFail, 1), (.Easy, 2), (.Hidden, 8), (.HardRock, 16), (.SuddenDeath, 32), (.DoubleTime, 64), (.Relax, 128), (.HalfTime, 256), (.Nightcore, 576), (.Flashlight, 1024), (.Auto, 2048), (.SpunOut, 4096), (.Autopilot, 8192), (.Perfect, 16416), (.Cinema, 4_196_352), (.TargetPractice, 8_388_608), (.Mirror, 1_073_741_824)]
+
+pub fn Mods.old_bits(m: Mods) -> u64 {
+    let out: u64 = 0
+    for (one, bits) in OLD_MODS { if m.has(one) { out |= bits } }
+    out
+}
+
+pub fn Mods.from_old(bits: u64) -> Option<Mods> {
+    let out = Mods {}
+    let known = IDLE_BITS
+    for (one, own) in OLD_MODS {
+        known |= own
+        if bits & own == own { out.bits |= one.bit() }
+    }
+    if bits & (std.u64.MAX - known) != 0 { return .None }
+    for (more, less) in [(Mod.Nightcore, Mod.DoubleTime), (.Perfect, .SuddenDeath), (.Cinema, .Auto)] { if out.has(more) { out.bits = out.bits & (std.u64.MAX - less.bit()) } }
+    .Some(out)
+}
+
+pub fn Replay.asked(r: Replay) -> Option<Mods> {
+    if r.detailed { return r.mods }
+    let .Some(m) = Mods.from_old(r.bits) else { return .None }
+    .Some(if r.version < FIRST_LAZER { m.toggled(.Classic) } else { m })
+}
+
+pub fn thinned(tape: Vec<Frame>, shift: f64, lanes: bool) -> (Vec<Frame>, Vec<f64>) {
+    let (out, pauses): (Vec<Frame>, Vec<f64>) = ([], [])
+    let keys: u8 = 0
+    for i in 0..tape.len() {
+        let f = tape[i]
+        let at = (f.at + shift).round_ties_even()
+        let held = f.keys & HELD != 0
+        let now = if f.keys & IDLE_KEYS != 0 { keys } else { f.keys & (LEFT | RIGHT) }
+        if held { pauses.push(at) }
+        let fresh = out.is_empty() || held || now != keys || (lanes && f.spot != out[out.len() - 1].spot) || at - out[out.len() - 1].at >= SPARSE || i + 1 == tape.len()
+        keys = now
+        if fresh { out.push(Frame { at, spot: f.spot, keys }) }
+    }
+    (out, pauses)
+}
+
+fn told_frames(frames: Vec<Frame>) -> str {
+    let out = ""
+    let was: f64 = 0.0
+    for f in frames {
+        out.push("${(f.at - was).to_i64()}|${f.spot.x}|${f.spot.y}|${f.keys},")
+        was = f.at
+    }
+    out.push("-12345|0|0|0")
+    out
+}
+
+fn told_life(life: Vec<Breath>) -> str {
+    let out = ""
+    let was: f64 = 0.0
+    for i in 0..life.len() {
+        if i > 0 && i + 1 < life.len() && life[i].at - was <= LIFE_GAP { continue }
+        was = life[i].at
+        out.push("${fixed(was, 2)}|${fixed(life[i].level.to_f64(), 2)},")
+    }
+    out
+}
+
+fn Tally.parts(t: Tally) -> [(str, u64, Verdict); 14] { [("perfect", t.perfect, .Perfect), ("great", t.great, .Great), ("good", t.good, .Good), ("ok", t.ok, .Ok), ("meh", t.meh, .Meh), ("miss", t.miss, .Miss), ("large_tick_hit", t.ticks, .TickHit), ("large_tick_miss", t.ticks_lost, .TickMiss), ("slider_tail_hit", t.tails, .TailHit), ("small_tick_hit", t.dots, .SmallHit), ("small_tick_miss", t.dots_lost, .SmallMiss), ("small_bonus", t.small, .SmallBonus), ("large_bonus", t.large, .LargeBonus), ("ignore_miss", t.tails_lost, .TailMiss)] }
+
+fn Tally.json(t: Tally) -> str {
+    let out = ""
+    for (name, n, _) in t.parts() { if n > 0 { out.push("${if out.is_empty() { "" } else { "," }}\"$name\":$n") } }
+    "{$out}"
+}
+
+fn rank_name(grade: str, mods: str) -> str { std.text.ascii_upper_str(grade_file(grade, mods)) }
+
+fn put_text(mut out: std.bytes.Bytes, s: str) {
+    out.push_byte(11)
+    let n = s.len()
+    while n >= 128 {
+        out.push_byte(((n & 127) | 128).to_u8())
+        n = n >> 7
+    }
+    out.push_byte(n.to_u8())
+    out.push_str(s)
+}
+
+fn put_packed(mut out: std.bytes.Bytes, text: str) {
+    let packed = lzma.pack(std.bytes.of_str(text))
+    out.push_u32_le(packed.len().to_u32())
+    out.push_bytes(packed)
+}
+
+pub fn Game.osr(g: Game, tape: Vec<Frame>, map: str, name: str, date: i64) -> Vec<u8> {
+    let s = g.score
+    let mods = g.map.mods
+    let t = s.tally
+    let (frames, pauses) = thinned(tape, if g.map.version < 5 { -EARLY } else { 0.0 }, g.map.lanes > 0)
+    let out = std.bytes.Bytes.new()
+    out.push_byte(g.map.mode.to_u8())
+    out.push_u32_le(NOW_WRITES)
+    put_text(mut out, map)
+    put_text(mut out, name)
+    put_text(mut out, std.enc.hex_str(std.crypto.md5(std.bytes.of_str("lazer-$name-$date"))))
+    for n in [t.great, t.ok, t.meh, t.perfect, t.good, t.miss] { out.push_u16_le(std.num.min(n, 65535).to_u16()) }
+    out.push_u32_le(g.total().to_u32())
+    out.push_u16_le(std.num.min(s.best, 65535).to_u16())
+    out.push_byte(if s.best == g.full.best { 1 } else { 0 })
+    out.push_u32_le(mods.old_bits().to_u32())
+    put_text(mut out, told_life(g.life))
+    out.push_u64_le(((date + YEAR_ONE) * 10_000_000).to_u64())
+    put_packed(mut out, told_frames(frames))
+    out.push_u64_le(std.u64.MAX)
+    put_packed(mut out, "{\"online_id\":-1,\"mods\":${mods.json()},\"statistics\":${t.json()},\"maximum_statistics\":${g.full.tally.json()},\"client_version\":\"bloosu $VERSION\",\"rank\":\"${rank_name(s.grade(), mods.names())}\",\"user_id\":-1,\"total_score_without_mods\":${s.total(g.full, 1.0)},\"pauses\":[${std.text.join(["${p.to_i64()}" for p in pauses], ",")}]}")
+    out.into_vec()
+}
+
+pub fn Reel.timed(r: Reel, version: u64) -> Reel {
+    let out = r.clone()
+    if r.exact || version >= 5 { return out }
+    for f in mut out.frames { f.at += EARLY }
+    for p in mut out.pauses { p += EARLY }
+    out
+}
+
+pub fn Past.is_brought(p: Past) -> bool { p.own && p.replay.ends_with(".osr") }
+
+fn App.replay_file(a: App, p: Past) -> str { if p.is_brought() { play_file(a.home, p.replay) } else { a.library.replay(p.replay) } }
+
+fn App.save_place(a: App) -> u64 { if a.watches() { 1 } else { 2 } }
+
+fn file_name(text: str) -> str {
+    let clean = text.clone()
+    for bad in ["\"", "<", ">", "|", ":", "*", "?", "\\", "/"] { clean = clean.replace(bad, "") }
+    clean[..clean.floor_char_boundary(std.num.min(clean.len(), LONG_NAME))].clone()
+}
+
+fn free_path(dir: str, name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = "$dir/$name.osr"
+    let n: u64 = 0
+    while std.sys.Fs.exists(path)? {
+        n += 1
+        path = "$dir/$name ($n).osr"
+    }
+    path
+}
+
+fn App.save_replay(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.play.game.map.mods.watched() {
+        a.say("autoplay has no replay to export")
+        return
+    }
+    let song = a.library.songs[a.song]
+    let chart = song.charts[a.chart]
+    let theirs = a.watches() && !a.source.is_empty()
+    let name = if theirs { a.player.clone() } else { GUEST.clone() }
+    let date = std.time.format_civil(std.time.at_offset(std.time.Timestamp { ns: a.dated * 1000000000 }, Mac.zone()), "%Y-%m-%d_%H-%M")
+    let dir = "${folder(a.home)}/exports"
+    let tape = if a.play.reel is .Some(r) { r.frames.clone() } else { a.play.tape.clone() }
+    try {
+        let bytes = if theirs { std.sys.Fs.read(a.source)? } else { a.play.game.osr(tape, chart.md5, name, a.dated) }
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.Fs.write_atomic(free_path(dir, file_name("$name playing ${song.artist} - ${song.title} (${song.mapper}) [${chart.name}] ($date)"))?, bytes)?
+        a.say("replay saved in $dir")
+    } catch { std.sys.IoError { path, .. } => a.say("cannot save the replay: $path") }
+}
+
+fn Replay.score(r: Replay, full: Score) -> Score {
+    let t = if r.detailed { r.tally.clone() } else { r.legacy.clone() }
+    let (base, most): (u64, u64) = (0, 0)
+    for (_, n, v) in t.parts() {
+        if v.peak() == 0 { continue }
+        base += n * v.worth()
+        most += n * (if full.lanes { Verdict.Perfect.peak() } else { v.peak() })
+    }
+    Score { tally: t, best: r.best, base, peak: if r.detailed { full.peak } else { most }, lanes: full.lanes }
+}
+
+fn App.bring_replay(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { path: at, .. } => {
+        a.say("cannot read $at")
+        return
+    } }
+    let r = Replay.parse(bytes) catch { BadReplay.Truncated | BadReplay.Malformed => {
+        a.say("this replay cannot be read")
+        return
+    } }
+    if r.mode != 0 && r.mode != 3 {
+        a.say("this replay is not for osu! standard or mania")
+        return
+    }
+    let .Some(mods) = r.asked() else {
+        a.say("this replay uses mods that are not here")
+        return
+    }
+    let .Some(found) = a.library.chart_of(r.map) else {
+        a.say("you do not have the map of this replay")
+        return
+    }
+    if a.library.songs[found.0].charts[found.1].mode() != r.mode.to_u64() {
+        a.say("this replay plays the map in another mode")
+        return
+    }
+    let hash = std.enc.hex_str(std.crypto.sha256(bytes))
+    for i in 0..a.library.pasts.len() {
+        if a.library.pasts[i].replay != hash && a.library.pasts[i].replay != "$hash.osr" { continue }
+        let _ = a.open_past(i, true)
+        return
+    }
+    write_play(a.home, "$hash.osr", bytes) catch { std.sys.IoError { path: at, .. } => {
+        a.say("cannot save the replay: $at")
+        return
+    } }
+    a.library.pasts.push(Past { by: if r.by.is_empty() { GUEST.clone() } else { r.by.clone() }, chart: a.library.songs[found.0].charts[found.1].hash.clone(), best: r.best, date: r.date, mods: mods.label(), rules: mods.json(), replay: "$hash.osr", old: if r.version < FIRST_LAZER { r.total } else { 0 }, own: true, mode: r.mode.to_u64() })
+    let i = a.library.pasts.len() - 1
+    a.clear_filter()
+    a.sift()
+    if !a.open_past(i, true) {
+        let _ = a.library.pasts.pop() ?? Past {}
+        a.discard(play_file(a.home, "$hash.osr"))
+        return
+    }
+    let s = r.score(a.play.game.full)
+    a.library.pasts[i].total = if r.detailed { r.total } else { a.play.game.total() }
+    a.library.pasts[i].accuracy = s.accuracy()
+    a.library.pasts[i].grade = s.grade()
+    write_scores(a.home, [p.clone() for p in a.library.pasts if p.own]) catch { std.sys.IoError { path: at, .. } => a.say("cannot save the score: $at") }
+    a.rank()
+}

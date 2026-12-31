@@ -75,6 +75,12 @@ static const uint8_t WATER_LETTER[] = {
 static const uint8_t WATER_BEGIN[] = {
 #embed "water/begin.wav"
 };
+static const uint8_t WELCOME_LAZER[] = {
+#embed "welcome/lazer.wav"
+};
+static const uint8_t WELCOME_STABLE[] = {
+#embed "welcome/stable.wav"
+};
 static const struct { const uint8_t *wav; size_t size; } CLIPS[] = {
     { WOOD_HOVER, sizeof WOOD_HOVER },
     { WOOD_PRESS, sizeof WOOD_PRESS },
@@ -100,20 +106,25 @@ static const struct { const uint8_t *wav; size_t size; } CLIPS[] = {
     { WATER_LEVEL, sizeof WATER_LEVEL },
     { WATER_LETTER, sizeof WATER_LETTER },
     { WATER_BEGIN, sizeof WATER_BEGIN },
+    { WELCOME_LAZER, sizeof WELCOME_LAZER },
+    { WELCOME_STABLE, sizeof WELCOME_STABLE },
 };
-enum { WAV_HEAD = 44, CLIP_RATE = 48000 };
+enum { WAV_SIDES = 22, WAV_HEAD = 44, CLIP_RATE = 48000 };
 
 static float *clip_at(uint32_t i, double rate, uint32_t *len) {
-    size_t have = (CLIPS[i].size - WAV_HEAD) / 2, want = (size_t)(have * rate / CLIP_RATE);
-    int16_t *in = calloc(have + 3, 2);
-    memcpy(in + 1, CLIPS[i].wav + WAV_HEAD, have * 2);
+    size_t sides = CLIPS[i].wav[WAV_SIDES], have = (CLIPS[i].size - WAV_HEAD) / 2 / sides, want = (size_t)(have * rate / CLIP_RATE);
+    int16_t *in = calloc((have + 3) * sides, 2);
+    memcpy(in + sides, CLIPS[i].wav + WAV_HEAD, have * sides * 2);
     float *out = malloc(want * 8 + 8);
     for (size_t k = 0; k < want; k++) {
         double at = k * CLIP_RATE / rate;
         size_t j = (size_t)at;
-        float t = (float)(at - j), a = in[j], b = in[j + 1], c = in[j + 2], d = in[j + 3];
-        float v = b + 0.5f * t * (c - a + t * (2.0f * a - 5.0f * b + 4.0f * c - d + t * (3.0f * (b - c) + d - a)));
-        out[k * 2] = out[k * 2 + 1] = v / 32768.0f;
+        float t = (float)(at - j);
+        for (size_t side = 0; side < 2; side++) {
+            const int16_t *s = in + j * sides + side % sides;
+            float a = s[0], b = s[sides], c = s[sides * 2], d = s[sides * 3];
+            out[k * 2 + side] = (b + 0.5f * t * (c - a + t * (2.0f * a - 5.0f * b + 4.0f * c - d + t * (3.0f * (b - c) + d - a)))) / 32768.0f;
+        }
     }
     free(in);
     *len = (uint32_t)want;

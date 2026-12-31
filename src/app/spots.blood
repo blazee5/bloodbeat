@@ -34,9 +34,10 @@ const SPOT_RUN: u64 = 146
 const SPOT_STOP: u64 = 147
 const SPOT_REEL: u64 = 148
 const SPOT_MORE: u64 = 149
-const SPOT_FACE: u64 = 150
-const SPOT_DIRECT: u64 = 151
-const WARMS: u64 = 152
+const SPOT_SAVE: u64 = 150
+const SPOT_FACE: u64 = 151
+const SPOT_DIRECT: u64 = 152
+const WARMS: u64 = 153
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
@@ -58,7 +59,8 @@ pub struct Flow {
     sorts: f32 = 0.0
     tab: f32 = 0.0
     halt: f32 = 0.0
-    deal: f32 = 1.0
+    empty: f32 = 0.0
+    rows: f32 = 0.0
     aside: f32 = 0.0
     drop: f32 = 0.0
     part: f32 = 0.0
@@ -74,11 +76,12 @@ fn App.spots(a: App, r: Room) -> Vec<Button> {
     if a.retro() && a.panel is .Quit | .Deeds { return a.ask_spots(r) }
     if a.panel is .Quit { return [Button { id: SPOT_HALT + i, area: halt_area(r, i, 3) } for i in 0..2u64] }
     match a.screen {
+        .Intro => [],
         .Menu => a.menu_spots(r),
         .Select => if a.panel is .Mods { a.mod_spots(r) } else { a.select_spots(r) },
         .Load => a.group_spots(r),
         .Play => if a.halt is .Menu | .Failed { [Button { id: SPOT_HALT + i, area: a.halt_place(r, i), lean: !a.retro() } for i in 0..a.orders().len()] } else if a.group_at(r) is .Some(_) { a.group_spots(r) } else { a.play_spots(r) },
-        .Results => if a.retro() { a.podium_spots(r) } else { [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_RETRY, area: foot_area(r, 0) }, Button { id: SPOT_WATCH, area: foot_area(r, 1) }] },
+        .Results => if a.retro() { a.podium_spots(r) } else { [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_RETRY, area: foot_area(r, 0) }, Button { id: SPOT_WATCH, area: foot_area(r, 1) }, Button { id: SPOT_SAVE, area: foot_area(r, a.save_place()) }] },
     }
 }
 
@@ -135,8 +138,9 @@ fn App.move_on(mut a: App) {
     a.flow.market = glide(a.flow.market, on(a.panel is .Market), t, 0.09)
     a.flow.gate = glide(a.flow.gate, on(a.panel is .Gate), t, 0.06)
     a.flow.tab = glide(a.flow.tab, on(a.detailed), t, 0.07)
-    a.flow.deal = glide(a.flow.deal, 1.0, t, 0.11)
     if a.screen is .Play && !a.rivals.is_empty() { a.flow.rival = glide(a.flow.rival, std.num.min(a.rival_place(), std.num.min(a.rivals.len(), RIVALS - 1)).to_f32(), t, 0.12) }
+    a.flow.empty = glide(a.flow.empty, on(a.shelves.is_empty()), t, if a.shelves.is_empty() { 0.12 } else { 0.04 })
+    if a.unfurled { a.flow.rows = glide(a.flow.rows, shown_choices(a.choices(a.unrolled).len()).to_f32(), t, 0.06) }
     a.flow.halt = glide(a.flow.halt, on(a.halt is .Menu | .Failed), t, 0.07)
 }
 

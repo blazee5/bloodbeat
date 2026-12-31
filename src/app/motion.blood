@@ -66,11 +66,15 @@ fn App.strike(mut a: App, id: u64) {
     a.heats.push(Heat { id, flash: 1.0 })
 }
 
-fn App.card_in(a: App, mut c: Paint, y: f32, far: f32) {
+fn App.card_in(a: App, mut c: Paint, y: f32, who: Who) {
     let n = ((y - c.room.h / 2.0).abs() / 60.0).to_u64()
-    let deal = late(a.flow.deal, n)
-    c.slide = P { x: (1.0 - late(a.flow.select, n)) * far + (1.0 - deal) * 90.0 }
-    c.veil = c.veil * deal
+    c.slide = P { x: (1.0 - late(a.flow.select, n)) * 620.0 }
+    c.veil = c.veil * a.herd.seen(who, a.now)
+}
+
+fn App.card_out(a: App, mut c: Paint, l: Leaver, veil: f32) {
+    c.slide = P { x: fled(l.gone, a.now) }
+    c.veil = veil * l.veil * parting(l.gone, a.now)
 }
 
 fn App.knob_share(a: App, i: u64) -> Option<f32> {
@@ -108,7 +112,7 @@ fn App.tint(mut a: App, r: Room) {
     let old = a.retro()
     let seen = if old { a.flow.aside } else { a.warm[SPOT_GROUP] }
     let (soft, light): (f32, f32) = match a.screen {
-        .Menu => (0.0, if old { 0.6 } else { 0.86 }),
+        .Intro | .Menu => (0.0, if old { 0.6 } else { 0.86 }),
         .Select => (if a.settings.soft && !old { 1.0 } else { 0.0 }, if old { 0.92 } else { 0.72 }),
         .Load => (lerp(1.0, a.settings.blur.to_f32() * SOFTEST / r.w, seen), lerp(0.42, a.settings.light.to_f32(), seen)),
         .Play => (a.play.blur(a.settings, r), a.play.lit_at(a.settings, a.play.game.now) * (if a.halt is .Falling | .Failed { 0.4 } else { 1.0 })),
@@ -116,6 +120,7 @@ fn App.tint(mut a: App, r: Room) {
     }
     a.soft = glide(a.soft, soft, a.passed, 0.11)
     a.light = glide(a.light, light, a.passed, 0.11)
+    a.leans = glide(a.leans, if !(a.screen is .Play) { 1.0 } else if old { 0.0 } else { PLAY_LEAN }, a.passed, 0.11)
 }
 
 fn App.push_mark(mut a: App) {

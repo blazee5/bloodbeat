@@ -247,6 +247,10 @@ static const char *const PAINT =
 "    float f = abs(spot.x) - half_size.x * 1.299 * (1.0 + y) * sqrt((1.0 - y) * 0.5);\n"
 "    return over(mix(fill, edge, uv.y), clamp(0.5 - f / max(fwidth(f), 1e-4), 0.0, 1.0));\n"
 "  }\n"
+"  if (kind == 14u) {\n"
+"    float f = max((abs(spot.x) * 2.0 * half_size.y - half_size.x * (spot.y + half_size.y)) / length(vec2(half_size.x, 2.0 * half_size.y)), spot.y - half_size.y);\n"
+"    return over(fill, clamp(0.5 - f / px, 0.0, 1.0) - (p.x > 0.0 ? clamp(0.5 - (f + p.x) / px, 0.0, 1.0) : 0.0));\n"
+"  }\n"
 "  float d = box(spot, half_size, kind == 11u ? 0.0 : min(p.x, min(half_size.x, half_size.y)));\n"
 "  if (kind == 11u) return over(fill, clamp(0.5 - d / px, 0.0, 1.0));\n"
 "  if (p.z > 0.0) { float a = clamp(0.5 - d / (p.z * 2.0), 0.0, 1.0); return over(fill, a * a * (3.0 - 2.0 * a)); }\n"
@@ -682,7 +686,7 @@ static void SDLCALL chosen(void *ctx, const char *const *files, int filter) {
 }
 
 void bc_pick(uint32_t folder) {
-    static const SDL_DialogFileFilter kinds[] = { { "osu! maps", "osz" } };
+    static const SDL_DialogFileFilter kinds[] = { { "osu! maps, skins and replays", "osz;osk;osr" } };
     if (!g.picked) g.picked = SDL_RegisterEvents(1);
     if (folder) {
         SDL_ShowOpenFolderDialog(chosen, NULL, g.window, NULL, false);

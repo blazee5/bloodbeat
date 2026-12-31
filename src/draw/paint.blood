@@ -106,6 +106,7 @@ const THUMB: u32 = 10
 const BAR: u32 = 11
 const DROP: u32 = 12
 const RIBBON: u32 = 13
+const TRIANGLE: u32 = 14
 const CAPSULE: u32 = 20
 const BODY: u32 = 21
 
@@ -201,6 +202,8 @@ pub fn Paint.bar(mut p: Paint, at: P, angle: f32, from: f32, length: f32, width:
 }
 
 pub fn Paint.drop(mut p: Paint, at: P, wide: f32, high: f32, top: u32, bottom: u32) { p.put(Inst { x: at.x - wide, y: at.y - high, w: wide * 2.0, h: high * 2.0, fill: top, edge: bottom, kind: DROP }) }
+
+pub fn Paint.triangle(mut p: Paint, at: P, size: f32, width: f32, fill: u32) { p.put(Inst { x: at.x - size / 2.0, y: at.y - size / 2.0, w: size, h: size, a: width, fill, kind: TRIANGLE }) }
 
 pub fn Paint.icon(mut p: Paint, code: u32, at: P, size: f32, fill: u32) needs { Mac } {
     let s = p.room.scale

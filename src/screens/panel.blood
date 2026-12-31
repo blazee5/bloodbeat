@@ -5,6 +5,29 @@ const MORE_KEYS: [(u32, str); 44] = [(51, "Backspace"), (76, "Keypad Enter"), (1
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
+const NICKNAMES: [(Tweak, str); 21] = [
+    (.Fps, "fps framerate counter"),
+    (.Frames, "fps framerate"),
+    (.Style, "lazer stable"),
+    (.Unstable, "ur"),
+    (.Pp, "pp"),
+    (.HealthBar, "hp bar"),
+    (.Hud, "hud overlay hide"),
+    (.Full, "window"),
+    (.Small, "scale scaling"),
+    (.Dim, "level"),
+    (.FirstRing, "approach circle"),
+    (.MapColours, "combo color override"),
+    (.MapSounds, "samples override"),
+    (.MapSkin, "override"),
+    (.Stereo, "positional balance"),
+    (.FitCursor, "cs"),
+    (.Raw, "relative cursor sensitivity speed velocity"),
+    (.Sense, "speed velocity"),
+    (.Folder, "files directory"),
+    (.MenuMusic, "intro welcome"),
+    (.Voices, "intro welcome"),
+]
 @derive(Copy) struct Line { at: u64, y: f32, h: f32, opens: bool, heads: bool = false, part: u64 = 0, row: u64 = 0 }
 
 pub fn key_name(code: u32) -> str {
@@ -48,16 +71,29 @@ fn App.value_text(a: App, k: Knob) -> str {
     }
 }
 
+fn nickname(id: Tweak) -> str {
+    for (of, words) in NICKNAMES { if of == id { return words.clone() } }
+    ""
+}
+
+fn App.hunted(a: App) -> Vec<str> { [w.clone() for w in std.text.ascii_lower_str(a.hunt).split(" ") if !w.is_empty()] }
+
+fn told_by(text: str, words: Vec<str>) -> bool {
+    let low = std.text.ascii_lower_str(text)
+    for w in words { if !low.contains(w) { return false } }
+    true
+}
+
 fn App.lines(a: App) -> Vec<Line> {
     if a.retro() { return a.old_lines() }
     let out: Vec<Line> = []
     let y = ROWS
     let part = PARTS.len()
-    let hunt = std.text.ascii_lower_str(a.hunt.trim())
+    let words = a.hunted()
     for i in 0..KNOBS.len() {
         let k = KNOBS[i]
         if k.id is .Frames && std.os.target() is .MacOs { continue }
-        if !std.text.ascii_lower_str("${k.name} ${PARTS[k.part].0}").contains(hunt) { continue }
+        if !words.is_empty() && !told_by("${k.name} ${PARTS[k.part].0} ${old_name(k.id)} ${nickname(k.id)}", words) { continue }
         let opens = k.part != part
         part = k.part
         if opens { y += 54.0 }
@@ -68,7 +104,7 @@ fn App.lines(a: App) -> Vec<Line> {
     out
 }
 
-fn App.line_area(a: App, l: Line) -> Area { if a.retro() { Area { x: OLD_LEFT * a.grow, y: l.y - a.slid.at, w: OLD_WIDE * a.grow, h: l.h } } else { Area { x: RAIL + 28.0, y: l.y - a.slid.at, w: PANEL - RAIL - 42.0, h: l.h } } }
+fn App.line_area(a: App, l: Line) -> Area { if a.retro() { Area { x: OLD_LEFT * a.grow, y: a.piece_y(l.row_piece()), w: OLD_WIDE * a.grow, h: l.h } } else { Area { x: RAIL + 28.0, y: a.piece_y(l.row_piece()), w: PANEL - RAIL - 42.0, h: l.h } } }
 
 fn revert_area(row: Area) -> Area { Area { x: row.x - 26.0, y: row.y, w: 26.0, h: row.h } }
 
@@ -270,8 +306,9 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
             std.text.push_scalar(mut next, t.code)
             if KNOBS[a.unrolled].dial is .Skin { a.hunt_choice(next) }
         } else {
-            std.text.push_scalar(mut a.hunt, t.code)
-            a.slide_to(0.0)
+            let next = a.hunt.clone()
+            std.text.push_scalar(mut next, t.code)
+            a.hunt_for(next)
         }
     }
     if t.kind == RELEASED { a.mute = false }
@@ -309,15 +346,11 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
     let at: Option<u64> = .None
     for i in 0..lines.len() { if lines[i].at == a.row { at = .Some(i) } }
     match t.code {
-        ESCAPE => if a.hunt.is_empty() { a.panel = .None } else {
-            a.hunt = ""
-            a.slide_to(0.0)
-        },
+        ESCAPE => if a.hunt.is_empty() { a.panel = .None } else { a.hunt_for("") },
         BACKSPACE => {
             let end: u64 = 0
             for (n, _) in a.hunt.char_indices() { end = n }
-            a.hunt = a.hunt[..end].clone()
-            a.slide_to(0.0)
+            a.hunt_for(a.hunt[..end].clone())
         }
         UP | DOWN => {
             if lines.is_empty() { return true }
@@ -375,10 +408,6 @@ fn Paint.draw_dial(mut c: Paint, area: Area, f: Face) needs { Mac } {
 fn App.draw_line(a: App, mut c: Paint, l: Line) needs { Mac } {
     let k = KNOBS[l.at]
     let area = a.line_area(l)
-    if l.opens {
-        c.icon(PARTS[k.part].1, P { x: area.x + 10.0, y: area.y - 24.0 }, 18.0, ROSE)
-        c.write(PARTS[k.part].0, P { x: area.x + 30.0, y: area.y - 24.0 }, 20.0, .Bold, ROSE, 0.0)
-    }
     if !a.settings.is_plain(k.id) { c.draw_revert(area, a.pointer) }
     let sliding = k.dial is .Slide(_, _, _, _)
     let share: Option<f32> = if a.knob_share(l.at) is .Some(_) { .Some(a.knobs[l.at]) } else { .None }
@@ -387,6 +416,18 @@ fn App.draw_line(a: App, mut c: Paint, l: Line) needs { Mac } {
     let open = a.unfurled && a.unrolled == l.at
     c.draw_dial(area, Face { name: k.name.clone(), text: if open && k.dial is .Skin { if a.sought.is_empty() { "type to search" } else { a.sought.clone() } } else { a.value_text(k) }, sliding, share, yes: if k.dial is .Flag { share } else { .None }, warm: a.heat(1000 + l.at).warm.max(on(l.at == a.row)), lit: waits, held, drops: if k.lists() { .Some(open) } else { .None } })
     a.draw_unrolled(mut c, l)
+}
+
+fn App.draw_piece(a: App, mut c: Paint, p: Piece) needs { Mac } {
+    let y = a.piece_y(p)
+    match p.who.breed {
+        .Title => {
+            c.icon(PARTS[p.line.part].1, P { x: RAIL + 38.0, y: y - 24.0 }, 18.0, ROSE)
+            c.write(PARTS[p.line.part].0, P { x: RAIL + 58.0, y: y - 24.0 }, 20.0, .Bold, ROSE, 0.0)
+        }
+        .Nothing => c.write("Nothing found", P { x: RAIL + 28.0, y: ROWS + 30.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.0),
+        _ => if y - 54.0 < c.room.h && y + p.line.h + a.list_tall(p.line.at) > ROWS - 30.0 { a.draw_line(mut c, p.line) },
+    }
 }
 
 fn App.draw_options(a: App, mut c: Paint) needs { Mac } {
@@ -406,10 +447,8 @@ fn App.draw_options(a: App, mut c: Paint) needs { Mac } {
     for l in lines {
         let area = a.line_area(l)
         if area.y < ROWS + 80.0 || now == PARTS.len() { now = KNOBS[l.at].part }
-        if area.y - 54.0 > r.h || area.y + area.h + a.list_tall(l.at) < ROWS - 30.0 { continue }
-        a.draw_line(mut c, l)
     }
-    if lines.is_empty() { c.write("Nothing found", P { x: RAIL + 28.0, y: ROWS + 30.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.0) }
+    a.draw_pieces(mut c)
     c.plate(Area { x: RAIL, y: 0.0, w: PANEL - RAIL, h: ROWS - 14.0 }, 0.0, BASE)
     c.ramp(Area { x: RAIL, y: ROWS - 14.0, w: PANEL - RAIL, h: 22.0 }, 0.0, BASE, faded(BASE, 0.0), false, 0.0)
     c.write("Settings", P { x: RAIL + 28.0, y: 42.0 }, 27.0, .Bold, WHITE, 0.0)

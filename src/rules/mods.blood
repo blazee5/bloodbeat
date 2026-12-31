@@ -56,6 +56,7 @@ pub const MODS: [Card; 46] = [
 pub struct Twist { of: Mod, key: str, name: str, dial: Dial }
 
 const OWN: f64 = -1000.0
+const MOST_OWN: f64 = 11.0
 const EZ_LIVES: u64 = 0
 const HT_SPEED: u64 = 1
 const HT_PITCH: u64 = 2
@@ -309,10 +310,19 @@ pub fn Mods.told(list: std.json.Cursor) -> Option<Mods> fails { std.json.Bad } {
         for i in 0..TWISTS.len() {
             if !one.has(TWISTS[i].of) { continue }
             let .Some(v) = given.get_field(TWISTS[i].key)? else { continue }
-            out.dials[i] = if TWISTS[i].dial is .Flag { if v.as_bool()? { 1.0 } else { 0.0 } } else { v.as_f64()? }
+            out.dials[i] = if TWISTS[i].dial is .Flag { if v.as_bool()? { 1.0 } else { 0.0 } } else { TWISTS[i].dial.held(v.as_f64()?) }
         }
     }
     .Some(out)
+}
+
+fn Dial.held(d: Dial, v: f64) -> f64 {
+    match d {
+        .Slide(low, high, _, _) => v.clamp(low, high),
+        .Words(words) => v.round().clamp(0.0, (words.split("|").len() - 1).to_f64()),
+        .Own(low) => v.clamp(low, MOST_OWN),
+        _ => v.clamp(-2147483648.0, 2147483647.0),
+    }
 }
 
 pub fn Mods.json(m: Mods) -> str {

@@ -56,6 +56,7 @@ pub struct Play {
     mean: Option<f64> = .None
     mean_seen: f32 = 0.0
     shade_by: Option<(f32, f32)> = .None
+    back_at: Option<Area> = .None
 }
 
 const COLOURS: [u32; 4] = [0xFFC000, 0x00CA00, 0x127CFF, 0xF21839]
@@ -844,7 +845,7 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
     let (soft, light) = p.shade_by ?? (p.blur(s, c.room), p.lit_at(s, at))
     let shown = if (s.video || cinema) && !g.map.film.is_empty() { Mac.film(at - g.map.film_at) } else { 0.0 }
     let whole = Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }
-    if p.board.covers { c.plate(whole, 0.0, 0xFF000000) } else if shown < 1.0 { c.cover(whole, 0.0, soft, light) }
+    if p.board.covers { c.plate(whole, 0.0, 0xFF000000) } else if shown < 1.0 { c.cover(p.back_at ?? whole, 0.0, soft, light) }
     if shown > 0.0 { c.film(light, shown) }
     if light > 0.0 { p.board.draw(mut c, p.album, at, light, false) }
     if cinema {

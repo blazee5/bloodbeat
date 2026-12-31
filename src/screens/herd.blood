@@ -1,0 +1,165 @@
+namespace bloosu
+
+const SHIFTING: f64 = 0.072
+const SHOWING: f64 = 0.4
+const LEAVING: f64 = 0.15
+const FLEEING: f64 = 0.2
+const CALMED: f64 = 0.8
+const FLED: f32 = 100.0
+const TYPING: f64 = 0.25
+const OLDEST: f64 = -1000.0
+
+@derive(Copy, Eq, Hash) pub enum Breed { Head, Set, Level, Title, Caption, Row, Header, Nothing }
+
+@derive(Copy, Eq, Hash) pub struct Who { breed: Breed, one: u64 = 0, two: u64 = 0 }
+
+@derive(Copy) pub struct Stray { far: f32, born: f64 }
+
+pub struct Herd { at: f64 = OLDEST, strays: Map<Who, Stray> = Map.new() }
+
+pub enum Body { Head(Label, u64), Set(Seat), Level(u64, u64) }
+
+pub struct Plank { who: Who, area: Area, body: Body }
+
+pub struct Leaver { plank: Plank, gone: f64, veil: f32 }
+
+@derive(Copy) pub struct Piece { who: Who, line: Line }
+
+pub struct Faded { piece: Piece, gone: f64, veil: f32 }
+
+pub fn Herd.far(h: Herd, who: Who, now: f64) -> f32 {
+    if h.strays.is_empty() { return 0.0 }
+    let .Some(s) = h.strays.lookup(who) else { return 0.0 }
+    s.far * (-(now - h.at).max(0.0) / SHIFTING).exp().to_f32()
+}
+
+pub fn Herd.seen(h: Herd, who: Who, now: f64) -> f32 {
+    if h.strays.is_empty() { return 1.0 }
+    let .Some(s) = h.strays.lookup(who) else { return 1.0 }
+    rushed(((now - s.born) / SHOWING).to_f32())
+}
+
+pub fn Herd.mix(mut h: Herd, old: Vec<(Who, f32)>, new: Vec<(Who, f32)>, now: f64) -> Vec<u64> {
+    let was: Map<Who, f32> = Map.new()
+    for (who, y) in old { was.insert(who, y) }
+    let strays: Map<Who, Stray> = Map.new()
+    let above: Option<f32> = .None
+    for i in 0..new.len() {
+        let (who, to) = new[i]
+        let (from, born) = if was.lookup(who) is .Some(y) { (y, if h.strays.lookup(who) is .Some(s) { s.born } else { OLDEST }) } else if above is .Some(y) && i + 1 < new.len() { (y, now) } else { (to, now) }
+        strays.insert(who, Stray { far: from - to, born })
+        above = .Some(from)
+    }
+    let gone = [i for i in 0..old.len() if !strays.contains(old[i].0)]
+    h.strays = move strays
+    h.at = now
+    gone
+}
+
+pub fn parting(gone: f64, now: f64) -> f32 { 1.0 - rushed(((now - gone) / LEAVING).to_f32()) }
+
+pub fn fled(gone: f64, now: f64) -> f32 {
+    let left = 1.0 - ((now - gone) / FLEEING).clamp(0.0, 1.0).to_f32()
+    FLED * (1.0 - left * left)
+}
+
+fn App.head_who(a: App, i: u64) -> Who { Who { breed: .Head, one: a.settings.group, two: (a.shelves[i].label.order + LATER).to_u64() } }
+
+fn Seat.who(e: Seat) -> Who { Who { breed: .Set, one: e.song, two: if e.solo { e.charts[0] + 1 } else { 0 } } }
+
+fn App.level_who(a: App, i: u64) -> Who { Who { breed: .Level, one: a.song, two: a.shown[i] } }
+
+fn App.planks(a: App) -> Vec<Plank> {
+    let (r, k) = (a.room, a.rack())
+    let out: Vec<Plank> = []
+    for i in 0..k.heads {
+        let area = a.head_area(r, k, i)
+        if area.y + area.h > 0.0 && area.y < r.h { out.push(Plank { who: a.head_who(i), area, body: .Head(a.shelves[i].label.clone(), a.shelves[i].entries.len()) }) }
+    }
+    for i in 0..k.count {
+        if a.retro() && i == k.row && !a.shown.is_empty() { continue }
+        let area = a.song_area(r, k, i)
+        if area.y + area.h > 0.0 && area.y < r.h { out.push(Plank { who: a.shelves[k.shelf].entries[i].who(), area, body: .Set(a.shelves[k.shelf].entries[i].clone()) }) }
+    }
+    for i in 0..a.shown.len() {
+        let area = a.chart_area(r, k, i)
+        if area.y + area.h > 0.0 && area.y < r.h { out.push(Plank { who: a.level_who(i), area, body: .Level(a.song, a.shown[i]) }) }
+    }
+    out.sort_by { x, y => order(x.area.y.to_f64(), y.area.y.to_f64()) }
+    out
+}
+
+fn App.rehome(mut a: App, old: Vec<Plank>) {
+    let veils = [a.herd.seen(p.who, a.now) for p in old]
+    a.herd.at = OLDEST
+    let new = [(p.who, p.area.y) for p in a.planks()]
+    for i in a.herd.mix([(p.who, p.area.y) for p in old], new, a.now) { a.leavers.push(Leaver { plank: old[i].clone(), gone: a.now, veil: veils[i] }) }
+}
+
+fn App.ask_sift(mut a: App) { a.sifts_at = a.now + TYPING }
+
+fn App.sift_now(mut a: App) needs { Mac, std.sys.Fs } { if a.sifts_at < std.f64.INFINITY { a.resift() } }
+
+fn Line.row_piece(l: Line) -> Piece { Piece { who: Who { breed: .Row, one: l.at }, line: l } }
+
+fn App.pieces(a: App) -> Vec<Piece> {
+    let out: Vec<Piece> = []
+    let lines = a.lines()
+    for l in lines {
+        if l.opens { out.push(Piece { who: Who { breed: .Title, one: l.part }, line: l }) }
+        if l.heads { out.push(Piece { who: Who { breed: .Caption, one: caption_of(l.row) }, line: l }) }
+        out.push(l.row_piece())
+    }
+    if lines.is_empty() { out.push(Piece { who: Who { breed: .Nothing }, line: Line { at: 0, y: a.lead(), h: 0.0, opens: false } }) }
+    out
+}
+
+fn App.piece_y(a: App, p: Piece) -> f32 { p.line.y - a.slid.at + a.drove.far(p.who, a.now) }
+
+fn App.seen_pieces(a: App) -> Vec<(Piece, f32)> {
+    let out: Vec<(Piece, f32)> = []
+    for p in a.pieces() {
+        let y = a.piece_y(p)
+        if y + p.line.h > 0.0 && y < a.height + a.lead() { out.push((p, y)) }
+    }
+    out
+}
+
+fn App.hunt_for(mut a: App, move text: str) {
+    let old = a.seen_pieces()
+    let veils = [a.drove.seen(o.0.who, a.now) for o in old]
+    let top = Who { breed: .Header }
+    let up = a.drove.far(top, a.now) - a.slid.at
+    a.hunt = move text
+    a.slid.jump(0.0)
+    a.drove.at = OLDEST
+    let new = [(o.0.who, o.1) for o in a.seen_pieces()]
+    let gone = a.drove.mix([(o.0.who, o.1) for o in old], new, a.now)
+    a.drove.strays.insert(top, Stray { far: up, born: OLDEST })
+    a.faded = [f.clone() for f in a.faded if !a.drove.strays.contains(f.piece.who)]
+    for i in gone {
+        let p = old[i].0
+        p.line.y = old[i].1
+        a.faded.push(Faded { piece: p, gone: a.now, veil: veils[i] })
+    }
+}
+
+fn App.draw_pieces(a: App, mut c: Paint) needs { Mac } {
+    let veil = c.veil
+    for f in a.faded {
+        c.veil = veil * f.veil * parting(f.gone, a.now)
+        if a.retro() { a.draw_old_piece(mut c, c.room.sheet(), f.piece) } else { a.draw_piece(mut c, f.piece) }
+    }
+    for p in a.pieces() {
+        c.veil = veil * a.drove.seen(p.who, a.now)
+        if a.retro() { a.draw_old_piece(mut c, c.room.sheet(), p) } else { a.draw_piece(mut c, p) }
+    }
+    c.veil = veil
+}
+
+fn App.calm(mut a: App) {
+    if !a.herd.strays.is_empty() && a.now - a.herd.at > CALMED { a.herd.strays = Map.new() }
+    if !a.drove.strays.is_empty() && a.now - a.drove.at > CALMED { a.drove.strays = Map.new() }
+    if !a.leavers.is_empty() { a.leavers = [l.clone() for l in a.leavers if a.now - l.gone < FLEEING] }
+    if !a.faded.is_empty() { a.faded = [f.clone() for f in a.faded if a.now - f.gone < LEAVING] }
+}

@@ -1,0 +1,157 @@
+namespace bloosu
+
+const HELLO: [(f64, str); 4] = [(0.2, "wel"), (0.4, "welcome"), (0.7, "welcome to"), (0.9, "welcome to bloosu!")]
+const GLITCHING: (f64, f64) = (1.06, 1.45)
+const GLITCH_STEP: f64 = 0.022
+const GLITCH_LASTS: f64 = 0.12
+const ICONS_AT: [(f64, f32, f32); 3] = [(1.45, 1.0, 200.0), (1.65, 2.0, 30.0), (1.85, 4.0, 10.0)]
+const TRACING: f64 = 2.08
+const MEETING: f64 = 3.0
+const OLD_MEETING: f64 = 2.142
+const SONG_WAITS: f64 = 0.6
+const SWELLING: f64 = 2.6
+const FLARING: f64 = 1.0
+const DEEP_BLUE: u32 = 0xFF00008B
+
+@derive(Copy) pub struct Intro { spoken: bool = false, swell: f64 = BOTTOMLESS, flare: f64 = BOTTOMLESS }
+
+@derive(Copy) pub struct Glitch { at: P, size: f32, hollow: bool, alpha: f32 }
+
+pub fn hello(at: f64) -> str {
+    let out = ""
+    for (from, words) in HELLO { if at >= from { out = words.clone() } }
+    out
+}
+
+fn chance(n: f64) -> f32 { ((n * 12.9898).sin() * 43758.5453).fract().abs().to_f32() }
+
+pub fn glitches(at: f64, salt: f64) -> Vec<Glitch> {
+    let out: Vec<Glitch> = []
+    if at < GLITCHING.0 || at >= GLITCHING.1 { return out }
+    for n in 0..=((at - GLITCHING.0) / GLITCH_STEP).to_u64() {
+        let gone = at - GLITCHING.0 - n.to_f64() * GLITCH_STEP
+        if gone >= GLITCH_LASTS { continue }
+        let lot = salt + n.to_f64() * 4.0
+        out.push(Glitch { at: P { x: chance(lot), y: chance(lot + 1.0) }, size: (chance(lot + 2.0) + 0.2) * 80.0, hollow: chance(lot + 3.0) < 0.5, alpha: 1.0 - (gone / GLITCH_LASTS).to_f32() })
+    }
+    out
+}
+
+pub fn traced(k: f32) -> f32 {
+    let late = ((k - 0.7) / 0.3).clamp(0.0, 1.0)
+    0.9 * (1.0 - late * late * late * late * late / 1.5) * (1.0 - k * k / 6.0)
+}
+
+pub fn swelled(since: f64, now: f64) -> f64 {
+    let k = ((now - since) / SWELLING).clamp(0.0, 1.0)
+    k * k * k
+}
+
+fn App.loudness(a: App) -> f32 { a.settings.loud() * swelled(a.intro.swell, a.now).to_f32() }
+
+fn App.swell(mut a: App) needs { Mac } {
+    if a.intro.swell == BOTTOMLESS { return }
+    if a.screen is .Load | .Play | .Results || a.now - a.intro.swell >= SWELLING { a.intro.swell = BOTTOMLESS }
+    Mac.song_volume(a.loudness())
+}
+
+fn App.greets(a: App) -> bool { a.screen is .Intro && a.now - a.since < (if a.retro() { 0.0 } else { SONG_WAITS }) }
+
+fn App.tick_intro(mut a: App, r: Room) needs { Mac } {
+    let at = a.now - a.since
+    if !a.intro.spoken && (a.retro() || at >= HELLO[0].0) {
+        a.intro.spoken = true
+        if a.settings.voices { Mac.hit(if a.retro() { WELCOME + 1 } else { WELCOME }, (a.settings.interface * a.settings.master).to_f32(), 0.0, 0.0) }
+    }
+    if at >= (if a.retro() { OLD_MEETING } else { MEETING }) { a.meet(r) }
+}
+
+fn App.meet(mut a: App, r: Room) needs { Mac } {
+    a.go(.Menu)
+    if !a.said.is_empty() { a.said_at = a.since }
+    if a.retro() {
+        a.dark = a.since
+        a.pulse.at = P { x: r.w / 2.0, y: r.h / 2.0 }
+        a.pulse.d = COOKIE.1 * a.grow
+        return
+    }
+    a.intro.flare = a.since
+    a.pulse.at = P { x: r.w / 2.0, y: menu_middle(r) }
+    a.pulse.d = traced(1.0) * r.h
+    a.pulse.seen = 1.0
+}
+
+fn Paint.spaced(mut c: Paint, text: str, at: P, size: f32, gap: f32) needs { Mac } {
+    let x = at.x - (measure(text, size, .Plain) + gap * (text.len().to_f32() - 1.0)) / 2.0
+    for i in 0..text.len() {
+        let letter = text[i..i + 1]
+        c.write(letter, P { x, y: at.y }, size, .Plain, WHITE, 0.0)
+        x += measure(letter, size, .Plain) + gap
+    }
+}
+
+fn Paint.trace(mut c: Paint, at: P, r: f32, from: f32, to: f32, tone: u32) {
+    if to <= from { return }
+    let wide = r * 0.026
+    c.arc(at, r, wide, from, to - from, tone)
+    c.arc(at, r * 0.84, wide, from, to - from, tone)
+    let points: Vec<P> = []
+    let n = ((to - from) * 60.0).ceil().max(1.0)
+    for i in 0..=n.to_u64() {
+        let turn = (from + (to - from) * i.to_f32() / n) * std.f32.TAU
+        points.push(P { x: at.x + r * 0.419 * 1.299 * (1.0 - turn.cos()) * (turn / 2.0).cos(), y: at.y - r * 0.018 - r * 0.62 * turn.cos() })
+    }
+    c.tube(points, wide / 2.0, tone, tone, wide, 1.0)
+}
+
+fn App.draw_intro(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let at = a.now - a.since
+    let mid = P { x: r.w / 2.0, y: r.h / 2.0 }
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xFF000000)
+    if a.retro() {
+        a.draw_welcome(mut c, mid, at)
+        return
+    }
+    if at < ICONS_AT[0].0 {
+        for g in glitches(at, a.since) {
+            let size = g.size * a.grow
+            c.triangle(P { x: r.w * (0.3 + 0.4 * g.at.x) + size / 2.0, y: r.h * (0.42 + 0.16 * g.at.y) + size / 2.0 }, size, if g.hollow { 1.8 * a.grow } else { 0.0 }, faded(WHITE, g.alpha))
+        }
+        c.spaced(hello(at), P { x: mid.x, y: mid.y - 5.0 * a.grow }, 34.0 * a.grow, (5.0 + 9.0 * (at - HELLO[3].0).max(0.0).to_f32()) * a.grow)
+        return
+    }
+    if at < TRACING {
+        let (_, size, gap) = ICONS_AT[if at < ICONS_AT[1].0 { 0 } else if at < ICONS_AT[2].0 { 1 } else { 2 }]
+        let grown = if at < ICONS_AT[2].0 { 1.0 - 0.2 * (at - ICONS_AT[0].0) } else { 0.92 + 0.38 * (at - ICONS_AT[2].0) }
+        let far = (30.0 + gap) * size * a.grow / 2.0
+        c.warp = .Some(Stance { at: mid, x: grown.to_f32(), y: grown.to_f32() })
+        c.icon(ICON_RING, P { x: mid.x - far, y: mid.y }, 30.0 * size * a.grow, WHITE)
+        c.icon(ICON_LANES, P { x: mid.x + far, y: mid.y }, 30.0 * size * a.grow, WHITE)
+        c.warp = .None
+        return
+    }
+    let k = ((at - TRACING) / (MEETING - TRACING)).to_f32()
+    let spot = P { x: mid.x, y: menu_middle(r) }
+    let (done, from) = ((k / 0.7).min(1.0), (k / 0.7 - 0.25).clamp(0.0, 1.0))
+    c.trace(spot, traced(k) * r.h / 2.0, 0.0, done, 0xFF999999)
+    c.trace(spot, traced(k) * r.h / 2.0, from, done, WHITE)
+}
+
+fn App.draw_welcome(a: App, mut c: Paint, mid: P, at: f64) needs { Mac } {
+    let size = 0.9 + 0.1 * (at / OLD_MEETING).to_f32()
+    let shut = 1.0 - (at / 0.4).min(1.0).to_f32()
+    c.veil = (at / 1.8).min(1.0).to_f32()
+    c.warp = .Some(Stance { at: mid, x: size, y: size })
+    a.draw_bars(mut c, mid, 240.0 * a.grow, DEEP_BLUE)
+    c.disc(mid, 240.0 * a.grow, 0xFF000000)
+    c.warp = .Some(Stance { at: mid, x: size, y: size * (1.0 - shut * shut) })
+    c.write(HELLO[3].1, mid, 54.0 * a.grow, .Plain, WHITE, 0.5)
+    c.warp = .None
+    c.veil = 1.0
+}
+
+fn App.draw_flare(a: App, mut c: Paint) {
+    let left = 1.0 - ((a.now - a.intro.flare) / FLARING).clamp(0.0, 1.0).to_f32()
+    if left > 0.0 { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(WHITE, left * left)) }
+}

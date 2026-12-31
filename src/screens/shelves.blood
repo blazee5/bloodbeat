@@ -143,6 +143,7 @@ fn App.shelve(a: App, rows: Vec<Seat>) -> Vec<Stack> {
 }
 
 pub fn App.sift(mut a: App) {
+    a.sifts_at = std.f64.INFINITY
     let name = if a.shelf < a.shelves.len() { a.shelves[a.shelf].label.name.clone() } else { "" }
     let rows = a.matching()
     a.shelf = NOWHERE
@@ -178,10 +179,13 @@ fn App.seat(mut a: App) {
 }
 
 fn App.resift(mut a: App) needs { Mac, std.sys.Fs } {
-    let was = a.found
+    let old = a.planks()
     a.sift()
-    if a.found != was { a.flow.deal = 0.0 }
-    if a.shelves.is_empty() { return }
+    if !a.shelves.is_empty() { a.seek_seat() }
+    a.rehome(old)
+}
+
+fn App.seek_seat(mut a: App) needs { Mac, std.sys.Fs } {
     let place = a.find(a.song, a.chart) ?? (0, 0)
     let e = a.shelves[place.0].entries[place.1]
     let (song, chart, held) = (e.song, e.charts[0], e.song == a.song && e.charts.contains(a.chart))
@@ -329,6 +333,7 @@ fn App.beside(a: App, down: bool) -> (u64, u64) {
 }
 
 fn App.move_song(mut a: App, down: bool) needs { Mac, std.sys.Fs } {
+    a.sift_now()
     if a.shelves.is_empty() { return }
     let to = a.beside(down)
     let e = a.shelves[to.0].entries[to.1]
@@ -337,6 +342,7 @@ fn App.move_song(mut a: App, down: bool) needs { Mac, std.sys.Fs } {
 }
 
 fn App.move_chart(mut a: App, down: bool) needs { Mac, std.sys.Fs } {
+    a.sift_now()
     if a.shelves.is_empty() { return }
     let (at, n) = (a.shown_at(), a.shown.len())
     if n > 0 && (if down { at + 1 < n } else { at > 0 }) {
@@ -351,6 +357,7 @@ fn App.move_chart(mut a: App, down: bool) needs { Mac, std.sys.Fs } {
 }
 
 fn App.surprise(mut a: App) needs { Mac, std.sys.Fs } {
+    a.sift_now()
     let all: u64 = 0
     for s in a.shelves { all += s.entries.len() }
     if all == 0 { return }
@@ -366,22 +373,17 @@ fn App.surprise(mut a: App) needs { Mac, std.sys.Fs } {
     a.land(song, chart, .Some((i, n)))
 }
 
-fn App.draw_head(a: App, mut c: Paint, area: Area, i: u64) needs { Mac } {
-    let h = a.heat(1000000 + i)
-    let s = a.shelves[i]
-    let open = i == a.shelf
-    let k = if open { a.flow.spread } else { 0.0 }
+fn Paint.draw_head(mut c: Paint, area: Area, l: Label, count: u64, k: f32, h: Heat) needs { Mac } {
     let y = area.y + area.h / 2.0
     c.shadow(Area { x: area.x, y: area.y + 2.0, w: area.w, h: area.h }, 10.0, 12.0, 0x66000000, 0.0)
-    c.plate(area, 10.0, s.label.tone)
+    c.plate(area, 10.0, l.tone)
     let body = Area { x: area.x + 5.0 + 17.0 * k, y: area.y, w: area.w, h: area.h }
     c.plate(body, 10.0, mixed(DEEP, RAISED, h.warm))
-    c.ramp(Area { x: body.x, y: body.y, w: body.w * 0.6, h: body.h }, 10.0, faded(s.label.tone, 0.12 + 0.3 * k), faded(s.label.tone, 0.0), true, 0.0)
+    c.ramp(Area { x: body.x, y: body.y, w: body.w * 0.6, h: body.h }, 10.0, faded(l.tone, 0.12 + 0.3 * k), faded(l.tone, 0.0), true, 0.0)
     if k > 0.0 { c.icon(ICON_DOWN, P { x: area.x + 11.0, y }, 12.0, faded(0xE0000000, k)) }
-    c.print(fitted(s.label.name, 17.0, .Bold, area.w - 150.0), P { x: body.x + 15.0, y }, 17.0, .Bold, WHITE, 0.0)
-    let count = "${s.entries.len()}"
+    c.print(fitted(l.name, 17.0, .Bold, area.w - 150.0), P { x: body.x + 15.0, y }, 17.0, .Bold, WHITE, 0.0)
     let pill = Area { x: c.room.w - 84.0, y: y - 9.0, w: 52.0, h: 18.0 }
     c.plate(pill, 9.0, 0xB0000000)
-    c.write(count, P { x: pill.x + 26.0, y }, 12.0, .Bold, WHITE, 0.5)
+    c.write("$count", P { x: pill.x + 26.0, y }, 12.0, .Bold, WHITE, 0.5)
     if h.flash > 0.0 { c.plate(area, 10.0, faded(WHITE, 0.3 * h.flash)) }
 }

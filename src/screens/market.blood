@@ -5,7 +5,7 @@ const LOT_GAP: f32 = 12.0
 const LOT_LEAST: f32 = 330.0
 const LOT_SIDE: f32 = 36.0
 const MARKET_HEAD: f32 = 216.0
-const TYPING: f64 = 0.45
+const PAUSED: f64 = 0.45
 const GLANCES: f64 = 0.15
 const MARKET_FILE: u64 = 7000
 const MARKET_MODE: u64 = 7010
@@ -175,7 +175,7 @@ fn App.retype(mut a: App, text: str) {
         a.market.wish.up = false
     }
     a.market.text = text.clone()
-    a.market.due = a.now + TYPING
+    a.market.due = a.now + PAUSED
 }
 
 fn App.load_of(a: App, id: u64) -> Option<u64> {

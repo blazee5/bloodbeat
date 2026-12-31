@@ -72,16 +72,24 @@ pub fn read_own(home: str) -> Vec<Past> needs { std.sys.Fs } fails { std.sys.IoE
     std.json.decode<Vec<Past>>(std.sys.Fs.read_text(path)?)?
 }
 
+fn play_file(home: str, name: str) -> str { "${folder(home)}/plays/$name" }
+
 pub fn keep_own(home: str, pasts: Vec<Past>, p: Past, frames: Vec<Frame>) needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.Fs.make_dir_all("${folder(home)}/plays")?
-    std.sys.Fs.write_atomic("${folder(home)}/plays/${p.replay}", std.compress.gzip.compress(pack_reel(frames)))?
+    write_play(home, p.replay, std.compress.gzip.compress(pack_reel(frames)))?
     let own = [q.clone() for q in pasts if q.own]
     own.push(p.clone())
-    std.sys.Fs.write_atomic("${folder(home)}/scores.json", std.bytes.of_str(std.json.encode(own)))?
+    write_scores(home, own)?
 }
 
+fn write_play(home: str, name: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("${folder(home)}/plays")?
+    std.sys.Fs.write_atomic(play_file(home, name), bytes)?
+}
+
+fn write_scores(home: str, own: Vec<Past>) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.write_atomic("${folder(home)}/scores.json", std.bytes.of_str(std.json.encode(own)))? }
+
 pub fn read_play(home: str, name: str) -> Reel needs { std.sys.Fs } fails { std.sys.IoError, BadReplay } {
-    let bytes = std.sys.Fs.read("${folder(home)}/plays/$name")?
+    let bytes = std.sys.Fs.read(play_file(home, name))?
     let plain = std.compress.gzip.decompress(bytes, 256 * 1024 * 1024) catch { _ => fail BadReplay.Malformed }
     Reel { frames: unpack_reel(plain)?, exact: true }
 }

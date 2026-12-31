@@ -161,3 +161,191 @@ pub fn unpack(data: [u8]) -> Vec<u8> fails { Error } {
     }
     out
 }
+
+const HEAD: u8 = 93
+const REACH: u64 = 2_097_152
+const LONGEST: u64 = 273
+const TRIES: u64 = 48
+const SHELVES: u64 = 65536
+const NOWHERE: u64 = std.u64.MAX
+
+struct Writer { low: u64 = 0, range: u32 = 0xffff_ffff, cache: u64 = 0, held: u64 = 1, odds: Vec<u16>, out: Vec<u8> = [] }
+
+fn Writer.shift(mut w: Writer) {
+    if w.low < 0xff00_0000 || w.low > 0xffff_ffff {
+        let carry = w.low >> 32
+        w.out.push(((w.cache + carry) & 255).to_u8())
+        for _ in 1..w.held { w.out.push(((255 + carry) & 255).to_u8()) }
+        w.held = 0
+        w.cache = (w.low >> 24) & 255
+    }
+    w.held += 1
+    w.low = (w.low & 0x00ff_ffff) << 8
+}
+
+fn Writer.settle(mut w: Writer) {
+    while w.range < TOP {
+        w.range = w.range << 8
+        w.shift()
+    }
+}
+
+fn Writer.bit(mut w: Writer, slot: u64, b: u64) {
+    let odds = w.odds[slot]
+    let bound = (w.range >> 11) * odds.to_u32()
+    if b == 0 {
+        w.range = bound
+        w.odds[slot] = odds + ((2048 - odds) >> 5)
+    } else {
+        w.low += bound.to_u64()
+        w.range -= bound
+        w.odds[slot] = odds - (odds >> 5)
+    }
+    w.settle()
+}
+
+fn Writer.tree(mut w: Writer, base: u64, bits: u64, v: u64) {
+    let m: u64 = 1
+    for i in 0..bits {
+        let b = (v >> (bits - 1 - i)) & 1
+        w.bit(base + m, b)
+        m = (m << 1) | b
+    }
+}
+
+fn Writer.tree_back(mut w: Writer, base: u64, bits: u64, v: u64) {
+    let m: u64 = 1
+    for i in 0..bits {
+        let b = (v >> i) & 1
+        w.bit(base + m, b)
+        m = (m << 1) | b
+    }
+}
+
+fn Writer.plain(mut w: Writer, bits: u64, v: u64) {
+    for i in 0..bits {
+        w.range = w.range >> 1
+        if (v >> (bits - 1 - i)) & 1 == 1 { w.low += w.range.to_u64() }
+        w.settle()
+    }
+}
+
+fn Writer.length(mut w: Writer, base: u64, spot: u64, n: u64) {
+    w.bit(base, if n < 10 { 0 } else { 1 })
+    if n < 10 {
+        w.tree(base + 2 + spot * 8, 3, n - 2)
+        return
+    }
+    w.bit(base + 1, if n < 18 { 0 } else { 1 })
+    if n < 18 { w.tree(base + 130 + spot * 8, 3, n - 10) } else { w.tree(base + 258, 8, n - 18) }
+}
+
+fn Writer.distance(mut w: Writer, length: u64, far: u64) {
+    let shelf = SLOTS + std.num.min(length - 2, 3) * 64
+    if far < 4 {
+        w.tree(shelf, 6, far)
+        return
+    }
+    let top = 63 - far.leading_zeros()
+    let slot = top * 2 + ((far >> (top - 1)) & 1)
+    let bits = top - 1
+    let base = (2 | (slot & 1)) << bits
+    w.tree(shelf, 6, slot)
+    if slot < 14 {
+        w.tree_back(NEAR + base - slot, bits, far - base)
+        return
+    }
+    w.plain(bits - 4, (far - base) >> 4)
+    w.tree_back(ALIGN, 4, (far - base) & 15)
+}
+
+fn Writer.letter(mut w: Writer, data: [u8], at: u64, state: u64, far: u64) {
+    let before: u64 = if at == 0 { 0 } else { data[at - 1].to_u64() }
+    let base = LITERALS + 768 * (before >> 5)
+    let c = data[at].to_u64()
+    let m: u64 = 1
+    let k: u64 = 8
+    if state >= 7 {
+        let guide = data[at - far - 1].to_u64()
+        while k > 0 {
+            k -= 1
+            let (want, b) = ((guide >> k) & 1, (c >> k) & 1)
+            w.bit(base + ((1 + want) << 8) + m, b)
+            m = (m << 1) | b
+            if b != want { break }
+        }
+    }
+    while k > 0 {
+        k -= 1
+        let b = (c >> k) & 1
+        w.bit(base + m, b)
+        m = (m << 1) | b
+    }
+}
+
+fn alike(data: [u8], a: u64, b: u64) -> u64 {
+    let most = std.num.min(LONGEST, data.len() - b)
+    let n: u64 = 0
+    while n < most && data[a + n] == data[b + n] { n += 1 }
+    n
+}
+
+fn shelf_of(data: [u8], at: u64) -> u64 { ((data[at].to_u64() << 16 | data[at + 1].to_u64() << 8 | data[at + 2].to_u64()) * 40503 >> 8) & (SHELVES - 1) }
+
+pub fn pack(data: [u8]) -> Vec<u8> {
+    let w = Writer { odds: Vec.filled(LITERALS + 768 * 8, HALF) }
+    let last: Vec<u64> = Vec.filled(SHELVES, NOWHERE)
+    let older: Vec<u64> = Vec.filled(data.len(), NOWHERE)
+    let (at, state, far): (u64, u64, u64) = (0, 0, 0)
+    while at < data.len() {
+        let spot = at & 3
+        let again = if at > far { alike(data, at - far - 1, at) } else { 0 }
+        let (best, from): (u64, u64) = (0, 0)
+        if at + 3 <= data.len() {
+            let seen = last[shelf_of(data, at)]
+            for _ in 0..TRIES {
+                if seen == NOWHERE || at - seen > REACH { break }
+                let n = alike(data, seen, at)
+                if n > best {
+                    best = n
+                    from = at - seen - 1
+                }
+                seen = older[seen]
+            }
+        }
+        let n: u64 = 1
+        if again >= 2 && again + 1 >= best {
+            n = again
+            w.bit(MATCH + state * 16 + spot, 1)
+            w.bit(REP + state, 1)
+            w.bit(REP0 + state, 0)
+            w.bit(REP0_LONG + state * 16 + spot, 1)
+            w.length(REP_LENGTHS, spot, n)
+            state = if state < 7 { 8 } else { 11 }
+        } else if best >= 3 {
+            n = best
+            far = from
+            w.bit(MATCH + state * 16 + spot, 1)
+            w.bit(REP + state, 0)
+            w.length(LENGTHS, spot, n)
+            w.distance(n, far)
+            state = if state < 7 { 7 } else { 10 }
+        } else {
+            w.bit(MATCH + state * 16 + spot, 0)
+            w.letter(data, at, state, far)
+            state = if state < 4 { 0 } else if state < 10 { state - 3 } else { state - 6 }
+        }
+        for i in at..std.num.min(at + n, data.len() - std.num.min(data.len(), 2)) {
+            let shelf = shelf_of(data, i)
+            older[i] = last[shelf]
+            last[shelf] = i
+        }
+        at += n
+    }
+    for _ in 0..5u64 { w.shift() }
+    let out: Vec<u8> = [HEAD]
+    for i in 0..4u64 { out.push(((REACH >> (i * 8)) & 255).to_u8()) }
+    for i in 0..8u64 { out.push(((data.len() >> (i * 8)) & 255).to_u8()) }
+    for b in w.out { out.push(b) }
+    out
+}

@@ -135,6 +135,10 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "    float f = abs(v.local.x) - v.half_size.x * 1.299 * (1.0 + y) * sqrt((1.0 - y) * 0.5);\n"
 "    return over(mix(v.fill, v.edge, v.uv.y), saturate(0.5 - f / max(fwidth(f), 1e-4)));\n"
 "  }\n"
+"  if (v.kind == 14) {\n"
+"    float f = max((abs(v.local.x) * 2.0 * v.half_size.y - v.half_size.x * (v.local.y + v.half_size.y)) / length(float2(v.half_size.x, 2.0 * v.half_size.y)), v.local.y - v.half_size.y);\n"
+"    return over(v.fill, saturate(0.5 - f / px) - (v.p.x > 0.0 ? saturate(0.5 - (f + v.p.x) / px) : 0.0));\n"
+"  }\n"
 "  float d = box(v.local, v.half_size, v.kind == 11 ? 0.0 : min(v.p.x, min(v.half_size.x, v.half_size.y)));\n"
 "  if (v.kind == 11) return over(v.fill, saturate(0.5 - d / px));\n"
 "  if (v.p.z > 0.0) { float a = saturate(0.5 - d / (v.p.z * 2.0)); return over(v.fill, a * a * (3.0 - 2.0 * a)); }\n"
@@ -883,8 +887,12 @@ void bc_pick(uint32_t folder) {
         panel.allowsMultipleSelection = !folder;
         panel.canChooseDirectories = folder;
         panel.canChooseFiles = !folder;
-        UTType *kind = folder ? nil : [UTType typeWithFilenameExtension:@"osz"];
-        if (kind) panel.allowedContentTypes = @[ kind ];
+        NSMutableArray<UTType *> *kinds = [NSMutableArray array];
+        for (NSString *end in @[ @"osz", @"osk", @"osr" ]) {
+            UTType *kind = [UTType typeWithFilenameExtension:end];
+            if (kind) [kinds addObject:kind];
+        }
+        if (!folder) panel.allowedContentTypes = kinds;
         if ([panel runModal] != NSModalResponseOK) return;
         [g.brought addObjectsFromArray:panel.URLs];
         g.flags |= TOUCHED;

@@ -2,6 +2,18 @@ namespace bloosu
 
 const LOADING: f64 = 1.3
 const LEAN: (f32, f32) = (16.0, 10.0)
+const PLAY_LEAN: f32 = 0.1
+
+fn App.lean_at(a: App, r: Room) -> P {
+    let far = a.settings.lean.to_f32() * a.leans
+    P { x: (a.pointer.x / r.w - 0.5).clamp(-0.5, 0.5), y: (a.pointer.y / r.h - 0.5).clamp(-0.5, 0.5) }.times(if a.settings.lean_to == 0 { -far } else { far })
+}
+
+fn App.leaned(a: App, r: Room) -> Area {
+    let far = a.settings.lean.to_f32() * a.leans
+    let lean = a.lean_at(r)
+    Area { x: (lean.x - far / 2.0) * LEAN.0, y: (lean.y - far / 2.0) * LEAN.1, w: r.w + far * LEAN.0, h: r.h + far * LEAN.1 }
+}
 
 fn App.draw_backdrop(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
@@ -9,10 +21,8 @@ fn App.draw_backdrop(a: App, mut c: Paint) needs { Mac } {
     let k = if old { 0.0 } else { a.flow.select }
     let deep = k.max(a.flow.load)
     c.ramp(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xFF3A1620, 0xFF12070B, false, 0.0)
-    let far = a.settings.lean.to_f32()
-    let lean = P { x: (a.pointer.x / r.w - 0.5).clamp(-0.5, 0.5), y: (a.pointer.y / r.h - 0.5).clamp(-0.5, 0.5) }.times(if a.settings.lean_to == 0 { -far } else { far })
-    if !a.library.songs.is_empty() { c.cover(Area { x: (lean.x - far / 2.0) * LEAN.0, y: (lean.y - far / 2.0) * LEAN.1, w: r.w + far * LEAN.0, h: r.h + far * LEAN.1 }, 0.0, a.soft, a.light) }
-    if old { a.draw_scene(mut c, lean) }
+    if !a.library.songs.is_empty() { c.cover(a.leaned(r), 0.0, a.soft, a.light) }
+    if old { a.draw_scene(mut c, a.lean_at(r)) }
     let left = if old { 0.0 } else { 1.0 - deep }
     c.ramp(Area { x: 0.0, y: 0.0, w: r.w, h: r.h * 0.45 }, 0.0, faded(0x4D0A0205, left), faded(0x2E0A0205, left), false, 0.0)
     c.ramp(Area { x: 0.0, y: r.h * 0.45, w: r.w, h: r.h * 0.55 }, 0.0, faded(0x2E0A0205, left), faded(0x800A0205, left), false, 0.0)
