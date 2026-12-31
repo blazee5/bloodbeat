@@ -1,6 +1,6 @@
 namespace bloosu
 
-const ME: str = r#"{"id":2,"username":"cookie\"zi","country_code":"KR","country":{"code":"KR","name":"South Korea"},"avatar_url":"https://a.ppy.sh/2?1.png","statistics":{"pp":1},
+const ME: str = r#"{"id":2,"username":"cookie\"zi","country_code":"KR","is_supporter":true,"country":{"code":"KR","name":"South Korea"},"avatar_url":"https://a.ppy.sh/2?1.png","statistics":{"pp":1},
  "statistics_rulesets":{"osu":{"pp":14321.5,"global_rank":12,"country_rank":3,"hit_accuracy":98.91,"play_count":31337,"level":{"current":103,"progress":37}},"mania":{"pp":0,"global_rank":null,"hit_accuracy":0,"play_count":0,"level":{"current":1,"progress":0}}}}"#
 
 test "the address of the sign-in page names the app, the way back and the state" {
@@ -23,7 +23,7 @@ test "the browser's knock is let in only with the right state" {
 
 test "a player is read with the standing in both modes" {
     let p = read_player(ME)?
-    assert p.name == "cookie\"zi" && p.land == "South Korea" && p.id == 2
+    assert p.supporter && p.name == "cookie\"zi" && p.land == "South Korea" && p.id == 2
     assert p.books[0].rank == 12 && p.books[0].near == 3 && p.books[0].level == 103 && p.books[0].pp == 14321.5
     assert p.books[1].rank == 0 && p.books[1].plays == 0
 }

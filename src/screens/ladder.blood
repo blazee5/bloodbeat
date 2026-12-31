@@ -1,0 +1,163 @@
+namespace bloosu
+
+const LADDER_LASTS: f64 = 600.0
+const MINUTE: f64 = 60.0
+const BUDGET: u64 = 25
+const BEST_HEAD: f32 = 28.0
+const FACE_WIDE: f32 = 44.0
+
+pub struct Ranks {
+    key: str = ""
+    due: f64 = std.f64.INFINITY
+    there: bool = false
+    again: bool = false
+    snag: Option<Snag> = .None
+    shown: Ladder = Ladder {}
+    known: Map<str, Ladder> = Map.new()
+    ids: Map<str, u64> = Map.new()
+    spent: Vec<f64> = []
+    asked: Set<u64> = Set.new()
+    faces: Set<u64> = Set.new()
+}
+
+fn App.scope(a: App) -> u64 { a.settings.scope % SCOPES.len() }
+
+fn App.online(a: App) -> bool { a.scope() != HERE }
+
+fn App.rows(a: App) -> u64 { if a.online() { a.ranks.shown.rows.len() } else { a.board.len() } }
+
+fn App.old_rank(a: App) -> u64 { if a.online() { ORDERS.len() + a.scope() - 1 } else { a.settings.order % ORDERS.len() } }
+
+fn App.pick_rank(mut a: App, at: u64) {
+    if !a.retro() { a.settings.scope = at } else if at < ORDERS.len() {
+        a.settings.scope = HERE
+        a.settings.order = at
+    } else { a.settings.scope = at + 1 - ORDERS.len() }
+}
+
+fn App.pins(a: App) -> bool { a.online() && a.ranks.there && a.ranks.shown.listed && (a.retro() || a.ranks.shown.mine is .Some(_)) }
+
+fn App.slipping(a: App) -> f32 { if a.pins() { BEST_HEAD / 2.0 } else { SLIPPING } }
+
+fn App.row_past(a: App, place: u64) -> Past { if a.online() { a.ranks.shown.rows[place].past.clone() } else { a.library.pasts[a.board[place]].clone() } }
+
+fn App.row_user(a: App, place: u64) -> Option<u64> { if a.online() { .Some(a.ranks.shown.rows[place].user) } else { .None } }
+
+fn App.ahead_by(a: App, place: u64) -> str {
+    let rows = a.ranks.shown.rows
+    let (own, next) = (rows[place].past.total, if place + 1 < rows.len() { rows[place + 1].past.total } else { rows[place].past.total })
+    if own > next { "+${grouped(own - next)}" } else { "-" }
+}
+
+fn App.face_of(a: App, user: u64) -> str { if a.ranks.faces.contains(user) { face_file(a.larder, user) } else { "" } }
+
+fn listed_mods(mods: str) -> str { std.text.join([mods[i * 2..i * 2 + 2].clone() for i in 0..mods.len() / 2 if mods[i * 2..i * 2 + 2] != "CL"], ",") }
+
+fn App.my_place(a: App) -> str {
+    let l = a.ranks.shown
+    if l.place == 0 { "Personal Best" } else if l.crowd < l.place { "Personal Best (#${grouped(l.place)})" } else { "Personal Best (#${grouped(l.place)} of ${grouped(l.crowd)})" }
+}
+
+fn App.barred(a: App) -> str {
+    let .Some(m) = a.gate.member else { return "Sign in from the main menu first" }
+    if (a.scope() == LAND || a.scope() == FRIENDS) && !m.player.supporter && !a.gate.greets { return "This ranking is for osu!supporters" }
+    if a.library.songs[a.song].charts[a.chart].md5.is_empty() { "This map is not on osu!" } else { "" }
+}
+
+fn App.climbs(a: App) -> bool { a.online() && !a.ranks.there && a.ranks.snag is .None && a.barred().is_empty() }
+
+fn App.board_told(a: App) -> str {
+    if !a.online() { return "No scores yet" }
+    let bar = a.barred()
+    if !bar.is_empty() { return bar }
+    if a.ranks.snag is .Some(s) { return if s is .Missing { "This map is not on osu!, or was changed" } else { "Cannot load: ${s.told()}" } }
+    if !a.ranks.there { "Loading" } else if a.ranks.shown.listed { "No scores yet" } else { "This map has no online ranking" }
+}
+
+fn App.quest(a: App) -> Quest {
+    let chart = a.library.songs[a.song].charts[a.chart]
+    Quest { chart: chart.md5.clone(), mode: chart.mode(), scope: a.scope(), mods: if a.scope() == MODDED { a.mods.names() } else { "" }, me: if a.gate.member is .Some(m) { m.player.id } else { 0 }, id: a.ranks.ids.lookup(chart.md5) ?? 0 }
+}
+
+fn App.show_ladder(mut a: App, l: Ladder) {
+    a.ranks.shown = l.clone()
+    a.ranks.there = true
+    a.ranks.snag = .None
+    a.ranks.due = std.f64.INFINITY
+    a.dealt = a.now
+}
+
+fn App.turn_ladder(mut a: App, key: str) {
+    a.ranks.key = key.clone()
+    a.stack.jump(0.0)
+    if a.ranks.known.lookup(key) is .Some(l) && a.now - l.at < LADDER_LASTS {
+        a.show_ladder(l)
+        return
+    }
+    a.ranks.shown = Ladder {}
+    a.ranks.there = false
+    a.ranks.snag = .None
+    a.ranks.due = a.now + PAUSED
+}
+
+fn App.mind_ranks(mut a: App) {
+    if !a.online() || !(a.screen is .Select) || a.library.songs.is_empty() { return }
+    let q = a.quest()
+    if q.key() != a.ranks.key { a.turn_ladder(q.key()) }
+    if a.ranks.there { a.ask_faces() }
+    if a.now < a.ranks.due || a.gate.greets || !a.barred().is_empty() { return }
+    a.ranks.spent = [t for t in a.ranks.spent if a.now - t < MINUTE]
+    let .Some(m) = a.gate.member else { return }
+    if a.ranks.spent.len() >= BUDGET { return }
+    a.ranks.spent.push(a.now)
+    a.ranks.due = std.f64.INFINITY
+    a.asks.push(.Climb(m.pass.clone(), q))
+}
+
+fn App.hear_ranks(mut a: App, news: News) {
+    match news {
+        .Climbed(q, id, ladder) => {
+            a.ranks.again = false
+            if ladder.listed { a.ranks.ids.insert(q.chart.clone(), id) }
+            let l = ladder.clone()
+            l.at = a.now
+            if q.key() == a.ranks.key { a.show_ladder(l) }
+            a.ranks.known.insert(q.key(), l)
+        }
+        .Slipped(q, snag) => {
+            if q.key() != a.ranks.key || a.ranks.there { return }
+            if snag is .Refused && !a.ranks.again && a.gate.member is .Some(m) {
+                a.ranks.again = true
+                a.ranks.due = a.now
+                a.greet(m)
+                return
+            }
+            a.ranks.snag = .Some(snag)
+        }
+        .Seen(users) => { for user in users { let _ = a.ranks.faces.insert(user) } }
+        _ => {}
+    }
+}
+
+fn App.ask_faces(mut a: App) {
+    let (top, tall) = (a.rows_top(), a.rows_tall(a.room))
+    let near: Vec<Climber> = []
+    for place in 0..a.rows() {
+        let area = a.past_area(a.room, place)
+        if area.y + area.h > top && area.y < top + tall { near.push(a.ranks.shown.rows[place].clone()) }
+    }
+    if a.ranks.shown.mine is .Some(m) { near.push(m.clone()) }
+    let all: Vec<(u64, str)> = []
+    for one in near { if a.ranks.asked.insert(one.user) { all.push((one.user, one.face.clone())) } }
+    if !all.is_empty() { a.asks.push(.Faces(all)) }
+}
+
+fn App.draw_scope(a: App, mut c: Paint) needs { Mac } {
+    let area = scope_area(c.room)
+    let light = 0.75 + 0.25 * a.warm[SPOT_SCOPE]
+    let (end, name) = (area.x + area.w - 12.0, SCOPES[a.scope()])
+    c.icon(ICON_DOWN, P { x: end - 5.0, y: 271.0 }, 10.0, faded(WHITE, light))
+    c.write(name, P { x: end - 16.0, y: 270.0 }, 12.5, .Bold, faded(WHITE, light), 1.0)
+    let x = end - 22.0 - measure(name, 12.5, .Bold)
+    if x - measure("Scope", 12.5, .Plain) > 155.0 { c.write("Scope", P { x, y: 270.0 }, 12.5, .Plain, faded(WHITE, light * 0.8), 1.0) }
+}

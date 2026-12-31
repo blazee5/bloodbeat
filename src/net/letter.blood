@@ -2,7 +2,7 @@ namespace bloosu
 
 @derive(Copy, Eq, Show) pub enum Snag { NoCurl, Offline, Unsafe, Late, Busy, Refused, Missing, Failing, Damaged, Disk, Taken, Stopped }
 
-pub struct Letter { url: str, to: str = "", head: str = "", pass: str = "", fields: Vec<(str, str)> = [], verb: str = "" }
+pub struct Letter { url: str, to: str = "", head: str = "", pass: str = "", fields: Vec<(str, str)> = [], verb: str = "", api: str = "" }
 
 const PATIENCE: u64 = 30
 const LONG_PATIENCE: u64 = 1800
@@ -42,6 +42,7 @@ pub fn Letter.lines(l: Letter) -> str {
     if !l.to.is_empty() { out.push("output = ${quoted(l.to)}\n") }
     if !l.head.is_empty() { out.push("dump-header = ${quoted(l.head)}\n") }
     if !l.pass.is_empty() { out.push("header = ${quoted("Authorization: Bearer ${l.pass}")}\n") }
+    if !l.api.is_empty() { out.push("header = ${quoted("x-api-version: ${l.api}")}\n") }
     if !l.verb.is_empty() { out.push("request = ${quoted(l.verb)}\n") }
     for (name, value) in l.fields { out.push("data-urlencode = ${quoted("$name=$value")}\n") }
     out

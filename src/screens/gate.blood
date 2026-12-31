@@ -19,6 +19,7 @@ pub struct Gate {
     state: str = ""
     turn: u64 = 0
     waits: bool = false
+    greets: bool = false
     snag: Option<Snag> = .None
     member: Option<Member> = .None
     face: str = ""
@@ -65,7 +66,12 @@ fn App.remember_me(mut a: App, m: Member) {
     a.gate.secret = m.pass.secret.clone()
     if m.pass.token.is_empty() { return }
     a.gate.member = .Some(m.clone())
+    a.greet(m)
+}
+
+fn App.greet(mut a: App, m: Member) {
     a.gate.turn += 1
+    a.gate.greets = true
     a.asks.push(.Greet(a.gate.turn, m.clone()))
 }
 
@@ -87,6 +93,7 @@ fn App.knock(mut a: App) {
 fn App.sign_out(mut a: App) needs { std.sys.Fs } {
     let .Some(m) = a.gate.member.take() else { return }
     a.gate.turn += 1
+    a.gate.greets = false
     a.gate.snag = .None
     a.asks.push(.Leave(m.pass.clone()))
     drop_member(a.home) catch { std.sys.IoError { .. } => { a.gate.snag = .Some(.Disk) } }
@@ -146,6 +153,7 @@ fn App.hear_gate(mut a: App, news: News) needs { Mac, std.sys.Fs } {
             if a.gate.waits { a.say("signed in as ${m.player.name}") }
             a.gate.state = ""
             a.gate.waits = false
+            a.gate.greets = false
             a.gate.snag = .None
             a.gate.member = .Some(m.clone())
             if !m.player.face.is_empty() { a.asks.push(.Face(m.player.id, m.player.face.clone())) }
@@ -153,6 +161,7 @@ fn App.hear_gate(mut a: App, news: News) needs { Mac, std.sys.Fs } {
         .Shut(turn, snag) => {
             if turn != a.gate.turn { return }
             a.gate.waits = false
+            a.gate.greets = false
             a.gate.state = ""
             a.gate.snag = .Some(snag)
             if snag is .Refused { a.gate.member = .None }
@@ -162,10 +171,12 @@ fn App.hear_gate(mut a: App, news: News) needs { Mac, std.sys.Fs } {
     }
 }
 
-fn App.draw_face(a: App, mut c: Paint, area: Area, radius: f32) needs { Mac } {
-    if !a.gate.face.is_empty() && a.gate.member is .Some(_) {
+fn App.draw_face(a: App, mut c: Paint, area: Area, radius: f32) needs { Mac } { c.face(area, radius, if a.gate.member is .Some(_) { a.gate.face } else { "" }) }
+
+fn Paint.face(mut c: Paint, area: Area, radius: f32, file: str) needs { Mac } {
+    if !file.is_empty() {
         c.plate(area, radius, DEEP)
-        c.thumb(area, radius, a.gate.face, 1.0, 0.0)
+        c.thumb(area, radius, file, 1.0, 0.0)
         return
     }
     let k = area.w

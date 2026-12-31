@@ -96,7 +96,7 @@ pub struct App {
     opened: bool = false
     lining: bool = false
     more: bool = false
-    rivals: Vec<u64> = []
+    rivals: Vec<Past> = []
     held: bool = false
     fold: Fold = .None
     folded: Fold = .Sort
@@ -149,6 +149,7 @@ pub struct App {
     market: Market = Market {}
     parcels: Vec<Parcel> = []
     gate: Gate = Gate {}
+    ranks: Ranks = Ranks {}
 }
 
 const TICKED: u32 = 1
@@ -757,6 +758,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.slid.flow(a.passed)
     a.tuned.flow(a.passed)
     a.mind_market(c.room)
+    a.mind_ranks()
     if a.screen is .Select { a.dress(c.room) }
     match a.screen {
         .Intro => a.draw_intro(mut c),

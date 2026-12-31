@@ -60,7 +60,7 @@ fn App.flip_mode(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.past_at(a: App, r: Room) -> Option<u64> {
     if a.pointer.y < a.rows_top() || a.pointer.y > a.rows_top() + a.rows_tall(r) { return .None }
-    for place in 0..a.board.len() { if (if a.retro() { a.past_area(r, place).holds(a.pointer) } else { a.past_area(r, place).catches(a.pointer) }) { return .Some(place) } }
+    for place in 0..a.rows() { if (if a.retro() { a.past_area(r, place).holds(a.pointer) } else { a.past_area(r, place).catches(a.pointer) }) { return .Some(place) } }
     .None
 }
 
@@ -166,7 +166,8 @@ fn App.select_spots(a: App, r: Room) -> Vec<Button> {
         Button { id: SPOT_DETAILS, area: Area { x: 88.0, y: 252.0, w: 78.0, h: 38.0 } },
     ]
     for i in 0..FOLDS.len() { out.push(Button { id: SPOT_SORT + i, area: fold_area(r, i) }) }
-    if !a.detailed { out.push(Button { id: SPOT_ORDER, area: Area { x: wing(r) - 210.0, y: 252.0, w: 150.0, h: 38.0 } }) }
+    if !a.detailed { out.push(Button { id: SPOT_SCOPE, area: scope_area(r) }) }
+    if !a.detailed && !a.online() { out.push(Button { id: SPOT_ORDER, area: Area { x: wing(r) - 185.0, y: 252.0, w: 125.0, h: 38.0 } }) }
     for i in 0..3u64 { out.push(Button { id: SPOT_MODS + i, area: foot_area(r, i) }) }
     out.push(Button { id: SPOT_MODE, area: foot_area(r, 3) })
     a.fold_spots(r, mut out)
@@ -198,6 +199,7 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
             a.keep()
             a.peek()
         }
+        SPOT_SCOPE => { if !(fold is .Rank) { a.turn_fold(.Rank) } }
         SPOT_TUNE => { a.tuning = !a.tuning && !a.turns().is_empty() }
         SPOT_CLEAR => {
             a.tuning = false
@@ -312,6 +314,10 @@ fn App.click(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
     }
     if a.detailed && !a.retro() { return }
     if a.past_at(r) is .Some(place) {
+        if a.online() {
+            a.say("replays of online scores cannot be watched yet")
+            return
+        }
         let past = a.board[place]
         let _ = a.open_past(past, true)
     }
@@ -477,6 +483,8 @@ fn App.draw_tabs(a: App, mut c: Paint) needs { Mac } {
     let (first, second) = (measure("Scores", 14.5, .Bold), measure("Details", 14.5, .Bold))
     c.plate(Area { x: lerp(26.0, 97.0, k), y: 283.0, w: lerp(first, second, k), h: 3.0 }, 1.5, ROSE)
     if a.detailed { return }
+    a.draw_scope(mut c)
+    if a.online() { return }
     let name = ORDERS[a.settings.order % ORDERS.len()]
     let end = wide - 78.0
     let light = 0.75 + 0.25 * a.warm[SPOT_ORDER]
@@ -498,49 +506,63 @@ fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
     let veil = c.veil
     let slide = c.slide
     let first = (a.stack.at / LINE).max(0.0).to_u64()
-    for place in 0..a.board.len() {
+    let (tall, slip) = (a.rows_tall(r), a.slipping())
+    for place in 0..a.rows() {
         let area = a.past_area(r, place)
-        let out = (BOARD - area.y).max(area.y + area.h - BOARD - board_tall(r))
-        if out > SLIPPING { continue }
+        let out = (BOARD - area.y).max(area.y + area.h - BOARD - tall)
+        if out > slip { continue }
         let in = a.row_in(if place > first { place - first } else { 0 })
-        c.veil = veil * (1.0 - out.max(0.0) / SLIPPING) * in
+        c.veil = veil * (1.0 - out.max(0.0) / slip) * in
         c.slide = P { x: slide.x - 60.0 * (1.0 - in), y: slide.y }
-        let past = a.library.pasts[a.board[place]]
-        let h = a.heat(4000 + place)
-        let tone = rank_tone(past.grade)
-        let end = area.x + area.w
-        let y = area.y + area.h / 2.0
-        c.shadow(Area { x: area.x, y: area.y + 2.0, w: area.w, h: area.h }, 10.0, 8.0, 0x4D000000, SLANT)
-        c.slab(area, 10.0, mixed(if place == 0 { RAISED } else { BASE }, BRIGHT, h.warm))
-        c.ramp(Area { x: end - 196.0, y: area.y, w: 196.0, h: area.h }, 10.0, BRIGHT, mixed(BRIGHT, tone, 0.38), true, SLANT)
-        c.slab(Area { x: end - 44.0, y: area.y, w: 44.0, h: area.h }, 10.0, tone)
-        c.slab(Area { x: end - 44.0, y: area.y, w: 20.0, h: area.h }, 0.0, tone)
-        let left: f32 = if r.w < 1000.0 { 20.0 } else { 54.0 }
-        if left > 20.0 { c.write("#${place + 1}", P { x: 20.0, y }, 13.0, .Bold, faded(WHITE, 0.8), 0.0) }
-        let tags = if past.mods.is_empty() { 0.0 } else { measure(past.mods, 12.0, .Bold) + 8.0 }
-        let tight = end - 370.0 - left - tags < 40.0
-        let name = fitted(past.player(), 14.0, .Bold, (end - (if tight { 290.0 } else { 370.0 }) - left - tags).max(40.0))
-        c.write(name, P { x: left, y: y - 9.0 }, 14.0, .Bold, WHITE, 0.0)
-        if tags > 0.0 { c.write(past.mods, P { x: left + 8.0 + measure(name, 14.0, .Bold), y: y - 9.0 }, 12.0, .Bold, GOOD, 0.0) }
-        c.write(day_of(past.date, a.today, Mac.zone()), P { x: left, y: y + 10.0 }, 11.5, .Plain, faded(WHITE, 0.6), 0.0)
-        if !tight {
-            c.write("COMBO", P { x: end - 304.0, y: y - 9.0 }, 10.0, .Plain, faded(WHITE, 0.6), 1.0)
-            c.write("${past.best}x", P { x: end - 304.0, y: y + 7.0 }, 13.0, .Bold, WHITE, 1.0)
-        }
-        c.write("ACCURACY", P { x: end - 220.0, y: y - 9.0 }, 10.0, .Plain, faded(WHITE, 0.6), 1.0)
-        c.write("${fixed(past.accuracy * 100.0, 2)}%", P { x: end - 220.0, y: y + 7.0 }, 13.0, .Bold, WHITE, 1.0)
-        c.write(grouped(past.total), P { x: end - 64.0, y }, 19.0, .Bold, WHITE, 1.0)
-        c.print(past.grade, P { x: end - 23.0, y }, 21.0, .Round, WHITE, 0.5)
-        if h.flash > 0.0 { c.slab(area, 10.0, faded(WHITE, 0.3 * h.flash)) }
+        a.draw_board_row(mut c, area, "#${place + 1}", a.row_past(place), a.row_user(place), if place == 0 { RAISED } else { BASE }, a.heat(4000 + place))
     }
     c.veil = veil
     c.slide = slide
-    if a.board.is_empty() {
-        let area = board_line(r, BOARD)
-        let in = a.row_in(0)
-        c.slab(area, 10.0, faded(BASE, 0.85 * in))
-        c.write("No scores yet", P { x: 26.0, y: area.y + area.h / 2.0 }, 14.0, .Plain, faded(WHITE, 0.6 * in), 0.0)
+    if a.pins() && a.ranks.shown.mine is .Some(best) {
+        let y = BOARD + tall + GAP
+        c.write(a.my_place(), P { x: 20.0, y: y + BEST_HEAD / 2.0 }, 12.5, .Bold, faded(WHITE, 0.85), 0.0)
+        a.draw_board_row(mut c, board_line(r, y + BEST_HEAD), "", best.past, .Some(best.user), RAISED, Heat { id: 0 })
     }
+    if a.rows() > 0 { return }
+    let area = board_line(r, BOARD)
+    let in = a.row_in(0)
+    let y = area.y + area.h / 2.0
+    let turns = a.climbs()
+    c.slab(area, 10.0, faded(BASE, 0.85 * in))
+    if turns { c.wait_sign(P { x: 34.0, y }, 8.0, a.now, WHITE) }
+    c.write(a.board_told(), P { x: if turns { 52.0 } else { 26.0 }, y }, 14.0, .Plain, faded(WHITE, 0.6 * in), 0.0)
+}
+
+fn App.draw_board_row(a: App, mut c: Paint, area: Area, mark: str, past: Past, user: Option<u64>, base: u32, h: Heat) needs { Mac } {
+    let tone = rank_tone(past.grade)
+    let end = area.x + area.w
+    let y = area.y + area.h / 2.0
+    c.shadow(Area { x: area.x, y: area.y + 2.0, w: area.w, h: area.h }, 10.0, 8.0, 0x4D000000, SLANT)
+    c.slab(area, 10.0, mixed(base, BRIGHT, h.warm))
+    c.ramp(Area { x: end - 196.0, y: area.y, w: 196.0, h: area.h }, 10.0, BRIGHT, mixed(BRIGHT, tone, 0.38), true, SLANT)
+    c.slab(Area { x: end - 44.0, y: area.y, w: 44.0, h: area.h }, 10.0, tone)
+    c.slab(Area { x: end - 44.0, y: area.y, w: 20.0, h: area.h }, 0.0, tone)
+    let left: f32 = if mark.is_empty() || c.room.w < 1000.0 { 20.0 } else { 54.0 }
+    if left > 20.0 { c.write(mark, P { x: 20.0, y }, 13.0, .Bold, faded(WHITE, 0.8), 0.0) }
+    if user is .Some(id) {
+        c.face(Area { x: left, y: y - 18.0, w: 36.0, h: 36.0 }, 6.0, a.face_of(id))
+        left += FACE_WIDE
+    }
+    let tags = if past.mods.is_empty() { 0.0 } else { measure(past.mods, 12.0, .Bold) + 8.0 }
+    let tight = end - 370.0 - left - tags < 40.0
+    let name = fitted(past.player(), 14.0, .Bold, (end - (if tight { 290.0 } else { 370.0 }) - left - tags).max(40.0))
+    c.write(name, P { x: left, y: y - 9.0 }, 14.0, .Bold, WHITE, 0.0)
+    if tags > 0.0 { c.write(past.mods, P { x: left + 8.0 + measure(name, 14.0, .Bold), y: y - 9.0 }, 12.0, .Bold, GOOD, 0.0) }
+    c.write(day_of(past.date, a.today, Mac.zone()), P { x: left, y: y + 10.0 }, 11.5, .Plain, faded(WHITE, 0.6), 0.0)
+    if !tight {
+        c.write("COMBO", P { x: end - 304.0, y: y - 9.0 }, 10.0, .Plain, faded(WHITE, 0.6), 1.0)
+        c.write("${past.best}x", P { x: end - 304.0, y: y + 7.0 }, 13.0, .Bold, WHITE, 1.0)
+    }
+    c.write("ACCURACY", P { x: end - 220.0, y: y - 9.0 }, 10.0, .Plain, faded(WHITE, 0.6), 1.0)
+    c.write("${fixed(past.accuracy * 100.0, 2)}%", P { x: end - 220.0, y: y + 7.0 }, 13.0, .Bold, WHITE, 1.0)
+    c.write(grouped(past.total), P { x: end - 64.0, y }, 19.0, .Bold, WHITE, 1.0)
+    c.print(past.grade, P { x: end - 23.0, y }, 21.0, .Round, WHITE, 0.5)
+    if h.flash > 0.0 { c.slab(area, 10.0, faded(WHITE, 0.3 * h.flash)) }
 }
 
 fn App.draw_facts(a: App, mut c: Paint) needs { Mac } {

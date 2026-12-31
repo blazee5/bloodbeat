@@ -184,7 +184,7 @@ test "the leaderboard of a play goes from the best score down and starts at the 
     for total in [300u64, 900, 500, 700, 100, 200, 400] { a.library.pasts.push(Past { total, best: 1 }) }
     a.board = [i for i in 0..a.library.pasts.len()]
     a.gather_rivals()
-    assert [a.library.pasts[i].total for i in a.rivals] == [900, 700, 500, 400, 300, 200, 100] && a.flow.rival == 5.0
+    assert [past.total for past in a.rivals] == [900, 700, 500, 400, 300, 200, 100] && a.flow.rival == 5.0
     assert a.rival_place() == 7
     a.play.total_seen = 600.0
     assert a.rival_place() == 2

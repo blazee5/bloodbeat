@@ -1,0 +1,79 @@
+namespace bloosu
+
+const HERE: u64 = 0
+const LAND: u64 = 1
+const WORLD: u64 = 2
+const MODDED: u64 = 3
+const FRIENDS: u64 = 4
+const SCOPES: [str; 5] = ["Local", "Country", "Global", "Global, my mods", "Friends"]
+const SCORES_API: str = "20220705"
+
+pub struct Quest { chart: str, mode: u64 = 0, scope: u64 = WORLD, mods: str = "", me: u64 = 0, id: u64 = 0 }
+
+pub struct Climber { past: Past, user: u64 = 0, face: str = "" }
+
+pub struct Ladder { rows: Vec<Climber> = [], mine: Option<Climber> = .None, place: u64 = 0, crowd: u64 = 0, listed: bool = true, at: f64 = 0.0 }
+
+pub fn Quest.key(q: Quest) -> str { "${q.me} ${q.chart} ${q.mode} ${q.scope} ${q.mods}" }
+
+pub fn Quest.url(q: Quest, site: str, id: u64) -> str {
+    let kind = match q.scope {
+        LAND => "country",
+        FRIENDS => "friend",
+        _ => "global",
+    }
+    let out = "$site/api/v2/beatmaps/$id/scores?mode=${BOOKS[if q.mode == MANIA { 1 } else { 0 }]}&type=$kind&limit=50"
+    if q.scope != MODDED { return out }
+    if q.mods.is_empty() { out.push("&mods%5B%5D=NM") }
+    for i in 0..q.mods.len() / 2 { out.push("&mods%5B%5D=${q.mods[i * 2..i * 2 + 2]}") }
+    out
+}
+
+pub fn read_listing(text: str) -> (u64, bool) fails { std.json.Bad } {
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    (c.field("id")?.as_u64()?, c.i64_or("ranked", 0)? > 0)
+}
+
+fn grade_of(rank: str) -> str {
+    match rank {
+        "X" | "XH" => "SS",
+        "SH" => "S",
+        _ => rank.clone(),
+    }
+}
+
+fn read_climber(c: std.json.Cursor, q: Quest) -> Climber fails { std.json.Bad } {
+    let user = c.opt_field("user")?
+    let mods = ""
+    if c.opt_field("mods")? is .Some(worn) {
+        let all = worn
+        while all.next_elem()? is .Some(m) { mods.push(m.str_or("acronym", "")?) }
+    }
+    let id = c.u64_or("user_id", 0)?
+    let past = Past {
+        by: if user is .Some(u) { u.str_or("username", "")? } else { "" },
+        chart: q.chart.clone(),
+        total: c.u64_or("total_score", 0)?,
+        best: c.u64_or("max_combo", 0)?,
+        accuracy: c.f64_or("accuracy", 0.0)?,
+        date: moment(c.opt_str("ended_at")?),
+        mods,
+        grade: grade_of(c.str_or("rank", "")?),
+        own: q.me != 0 && id == q.me,
+        mode: q.mode,
+    }
+    Climber { past, user: id, face: if user is .Some(u) { u.str_or("avatar_url", "")? } else { "" } }
+}
+
+pub fn read_ladder(text: str, q: Quest) -> Ladder fails { std.json.Bad } {
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    let out = Ladder {}
+    let all = c.field("scores")?
+    while all.next_elem()? is .Some(one) { out.rows.push(read_climber(one, q)?) }
+    if c.opt_field("user_score")? is .Some(own) {
+        out.mine = .Some(read_climber(own.field("score")?, q)?)
+        out.place = own.u64_or("position", 0)?
+    }
+    out.crowd = c.u64_or("score_count", 0)?
+    out
+}

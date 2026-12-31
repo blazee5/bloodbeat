@@ -69,6 +69,7 @@ namespace bloosu
     sort: u64 = 0
     group: u64 = 0
     order: u64 = 0
+    scope: u64 = 0
     mode: u64 = 0
     fall: f64 = 8.0
     upward: u64 = 0

@@ -9,7 +9,7 @@ const BOOKS: [str; 2] = ["osu", "mania"]
 
 @derive(std.Json) pub struct Standing { pp: f64 = 0.0, rank: u64 = 0, near: u64 = 0, accuracy: f64 = 0.0, plays: u64 = 0, level: u64 = 0, part: f64 = 0.0 }
 
-@derive(std.Json) pub struct Player { id: u64 = 0, name: str = "", land: str = "", face: str = "", books: Vec<Standing> = [] }
+@derive(std.Json) pub struct Player { id: u64 = 0, name: str = "", land: str = "", face: str = "", books: Vec<Standing> = [], supporter: bool = false }
 
 @derive(std.Json) pub struct Member { pass: Pass = Pass {}, player: Player = Player {} }
 
@@ -60,6 +60,7 @@ pub fn read_player(text: str) -> Player fails { std.json.Bad } {
         land: if land is .Some(l) { l.str_or("name", "")? } else { c.str_or("country_code", "")? },
         face: c.str_or("avatar_url", "")?,
         books,
+        supporter: c.bool_or("is_supporter", false)?,
     }
 }
 

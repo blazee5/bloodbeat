@@ -14,7 +14,7 @@ const TINTS: [u32; 6] = [0xFFE9388C, 0xFFF07A21, 0xFF0096EC, 0xFFFFFFFF, 0xFF2C4
 const TABS: [(str, u64); 5] = [("Collections", GROUP_PILES), ("Recently played", GROUP_LAST), ("By artist", 1), ("By difficulty", GROUP_STARS), ("No grouping", 0)]
 const OLD_GROUPS: [str; 12] = ["No grouping", "By artist", "By mapper", "By BPM", "Collections", "By date added", "By difficulty", "Recently played", "By length", "By rank", "By title", "One collection…"]
 const OLD_SORTS: [str; 6] = ["By title", "By artist", "By difficulty", "By length", "By BPM", "By date added"]
-const OLD_ORDERS: [str; 4] = ["Local ranking, by score", "Local ranking, by accuracy", "Local ranking, by combo", "Local ranking, newest first"]
+const OLD_ORDERS: [str; 8] = ["Local ranking, by score", "Local ranking, by accuracy", "Local ranking, by combo", "Local ranking, newest first", "Country ranking", "Global ranking", "Global ranking, selected mods", "Friend ranking"]
 const PAGE: (f32, f32) = (1366.0, 768.0)
 const NARROWEST: f32 = 1024.0
 const SET_STEP: f32 = 77.0
@@ -73,9 +73,11 @@ fn App.row_step(a: App) -> f32 { if a.retro() { ROW_STEP * a.grow } else { LINE 
 fn App.rows_top(a: App) -> f32 { if a.retro() { ROW_TOP * a.grow } else { BOARD } }
 
 fn App.rows_tall(a: App, r: Room) -> f32 {
-    if !a.retro() { return board_tall(r) }
+    let own = a.pins()
+    if !a.retro() { return if own { ((r.h - 90.0 - BOARD - BEST_HEAD) / LINE - 1.0).max(1.0).floor() * LINE - GAP } else { board_tall(r) } }
     let s = r.sheet()
-    (((s.h - BASE_H - ROW_TOP) / ROW_STEP).max(1.0).floor() * ROW_STEP - 5.0) * s.k
+    let rows = if own { (s.h - BASE_H - ROW_TOP - BEST_HEAD) / ROW_STEP - 1.0 } else { (s.h - BASE_H - ROW_TOP) / ROW_STEP }
+    (rows.max(1.0).floor() * ROW_STEP - 5.0) * s.k
 }
 
 fn App.old_row(a: App, r: Room, place: u64) -> Area {
@@ -274,7 +276,7 @@ fn App.draw_choices(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     for (name, box, tone) in [("Group", group, d.group), ("Sort", sort, d.sort)] { c.write(name, P { x: box.x - 8.0 * s.k, y: box.y + box.h / 2.0 + s.k }, s.letter(26.0), .Plain, if own { WHITE } else { tone }, 1.0) }
     c.combo_box(s, sort, OLD_SORTS[a.settings.sort % OLD_SORTS.len()], a.warm[SPOT_SORT])
     c.combo_box(s, group, if a.pile.is_empty() { OLD_GROUPS[a.settings.group % GROUPS.len()].clone() } else { a.pile.clone() }, a.warm[SPOT_SORT + 1])
-    c.combo_box(s, old_combo(r, .Rank), OLD_ORDERS[a.settings.order % OLD_ORDERS.len()], a.warm[SPOT_ORDER])
+    c.combo_box(s, old_combo(r, .Rank), OLD_ORDERS[a.old_rank()], a.warm[SPOT_ORDER])
 }
 
 fn App.draw_drop(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
@@ -327,34 +329,46 @@ fn App.draw_rows(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     let slide = c.slide
     let first = (a.stack.at / a.row_step()).max(0.0).to_u64()
     let (top, tall) = (a.rows_top(), a.rows_tall(r))
-    let own = a.pic(CARD)
-    if a.board.is_empty() {
-        c.plate(a.old_row(r, 0), 0.0, faded(d.top, 0.8))
-        c.words(s, "No scores yet", 16.0, ROW_TOP + 24.0, 18.0, .Plain, faded(WHITE, 0.7), 0.0)
-        return
-    }
-    for place in 0..a.board.len() {
+    let slip = a.slipping()
+    for place in 0..a.rows() {
         let area = a.past_area(r, place)
         let out = (top - area.y).max(area.y + area.h - top - tall)
-        if out > SLIPPING { continue }
+        if out > slip { continue }
         let in = a.row_in(if place > first { place - first } else { 0 })
-        c.veil = veil * (1.0 - out.max(0.0) / SLIPPING) * in
+        c.veil = veil * (1.0 - out.max(0.0) / slip) * in
         c.slide = P { x: slide.x - 90.0 * (1.0 - in), y: slide.y }
-        let past = a.library.pasts[a.board[place]]
-        let h = a.heat(4000 + place)
-        let y = (area.y + area.h / 2.0) / s.k
-        if own is .Some(p) { c.pin(p, s.at(4.0, y), P { y: 0.5 }, s.k * 0.55, faded(mixed(0xFF000000, 0xFF404040, h.warm + h.flash), 0.6)) } else { c.plate(area, 0.0, faded(mixed(d.top, d.line, 0.35 * h.warm + 0.5 * h.flash), if place % 2 == 0 { 0.86 } else { 0.72 })) }
-        a.draw_rank(mut c, past.grade, past.mods, s.at(70.0, y), s.letter(if past.grade.len() > 1 { 28.0 } else { 38.0 }), s.k, d.rank(past.grade))
-        c.words(s, "${place + 1}", 26.0, y, 22.0, .Bold, WHITE, 0.5)
-        let mods = if past.mods.is_empty() { "no mods" } else { past.mods.clone() }
-        c.cut(s, past.player(), 100.0, y - 10.0, 20.0, .Plain, WHITE, 262.0 - measure(mods, s.letter(12.5), .Plain) / s.k)
-        c.words(s, "Score: ${grouped(past.total)} (${past.best}x)", 100.0, y + 11.0, 15.0, .Plain, WHITE, 0.0)
-        c.words(s, mods, 376.0, y - 15.0, 12.5, .Plain, WHITE, 1.0)
-        c.words(s, "${fixed(past.accuracy * 100.0, 2)}%", 376.0, y, 12.5, .Plain, WHITE, 1.0)
-        c.words(s, old_day(past.date), 376.0, y + 15.0, 12.5, .Plain, WHITE, 1.0)
+        a.draw_old_past(mut c, s, d, area, "${place + 1}", a.row_past(place), a.row_user(place), if a.online() { a.ahead_by(place) } else { old_day(a.library.pasts[a.board[place]].date) }, if place % 2 == 0 { 0.86 } else { 0.72 }, a.heat(4000 + place))
     }
     c.veil = veil
     c.slide = slide
+    if a.pins() {
+        let y = top + tall + 5.0 * s.k
+        let area = Area { x: 0.0, y: y + BEST_HEAD * s.k, w: ROW_WIDE * s.k, h: (ROW_STEP - 5.0) * s.k }
+        c.words(s, a.my_place(), ROW_WIDE / 2.0, y / s.k + BEST_HEAD / 2.0, 16.0, .Bold, WHITE, 0.5)
+        if a.ranks.shown.mine is .Some(best) { a.draw_old_past(mut c, s, d, area, "", best.past, .Some(best.user), old_day(best.past.date), 0.86, Heat { id: 0 }) } else {
+            c.plate(area, 0.0, faded(d.top, 0.72))
+            c.words(s, "No personal record set", ROW_WIDE / 2.0, (area.y + area.h / 2.0) / s.k, 20.0, .Plain, WHITE, 0.5)
+        }
+    }
+    if a.rows() > 0 { return }
+    let turns = a.climbs()
+    c.plate(a.old_row(r, 0), 0.0, faded(d.top, 0.8))
+    if turns { c.wait_sign(s.at(26.0, ROW_TOP + 24.0), 8.0 * s.k, a.now, WHITE) }
+    c.cut(s, a.board_told(), if turns { 46.0 } else { 16.0 }, ROW_TOP + 24.0, 16.0, .Plain, faded(WHITE, 0.7), ROW_WIDE - 24.0)
+}
+
+fn App.draw_old_past(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, mark: str, past: Past, user: Option<u64>, note: str, base: f32, h: Heat) needs { Mac } {
+    let own = a.pic(CARD)
+    let y = (area.y + area.h / 2.0) / s.k
+    if own is .Some(p) { c.pin(p, s.at(4.0, y), P { y: 0.5 }, s.k * 0.55, faded(mixed(0xFF000000, 0xFF404040, h.warm + h.flash), 0.6)) } else { c.plate(area, 0.0, faded(mixed(d.top, d.line, 0.35 * h.warm + 0.5 * h.flash), base)) }
+    a.draw_rank(mut c, past.grade, past.mods, s.at(70.0, y), s.letter(if past.grade.len() > 1 { 28.0 } else { 38.0 }), s.k, d.rank(past.grade))
+    if user is .Some(id) { c.face(s.area(7.0, y - 22.0, 44.0, 44.0), 0.0, a.face_of(id)) } else { c.words(s, mark, 26.0, y, 22.0, .Bold, WHITE, 0.5) }
+    let mods = if user is .Some(_) { listed_mods(past.mods) } else if past.mods.is_empty() { "no mods" } else { past.mods.clone() }
+    c.cut(s, past.player(), 100.0, y - 10.0, 20.0, .Plain, WHITE, 262.0 - measure(mods, s.letter(12.5), .Plain) / s.k)
+    c.words(s, "Score: ${grouped(past.total)} (${past.best}x)", 100.0, y + 11.0, 15.0, .Plain, WHITE, 0.0)
+    c.words(s, mods, 376.0, y - 15.0, 12.5, .Plain, WHITE, 1.0)
+    c.words(s, "${fixed(past.accuracy * 100.0, 2)}%", 376.0, y, 12.5, .Plain, WHITE, 1.0)
+    c.words(s, note, 376.0, y + 15.0, 12.5, .Plain, WHITE, 1.0)
 }
 
 fn old_day(date: i64) -> str needs { Mac } { std.time.format_civil(std.time.at_offset(std.time.Timestamp { ns: date * 1000000000 }, Mac.zone()), "%d.%m.%Y") }

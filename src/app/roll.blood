@@ -60,7 +60,7 @@ fn App.reach_of(a: App, r: Room, roll: Roll) -> Reach {
     let (top, tall) = (a.crest(r), a.rows_tall(r))
     match roll {
         .Songs => Reach { rail: Area { x: r.w - 9.0, y: top + 10.0, w: 5.0, h: r.h - top - 210.0 }, most: a.rack().whole(), at },
-        .Board => Reach { rail: Area { x: if a.retro() { ROW_WIDE * a.grow + 2.0 } else { 5.0 }, y: a.rows_top(), w: 5.0, h: tall }, most: (a.board.len().to_f32() * a.row_step() - (if a.retro() { 5.0 * a.grow } else { GAP }) - tall).max(0.0), at },
+        .Board => Reach { rail: Area { x: if a.retro() { ROW_WIDE * a.grow + 2.0 } else { 5.0 }, y: a.rows_top(), w: 5.0, h: tall }, most: (a.rows().to_f32() * a.row_step() - (if a.retro() { 5.0 * a.grow } else { GAP }) - tall).max(0.0), at },
         .Offers => a.market_reach(r),
         .Options => Reach { rail: if a.retro() { Area { x: a.panel_wide() - 8.0, y: 4.0, w: 5.0, h: r.h - 8.0 } } else { Area { x: PANEL - 9.0, y: ROWS, w: 5.0, h: r.h - ROWS - 10.0 } }, most: a.slide_end(), at },
     }

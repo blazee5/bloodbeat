@@ -34,6 +34,10 @@ fn faked(ask: str, map: Vec<u8>) -> (str, Vec<u8>) {
     if path == "/oauth/token" && ask.starts_with("POST ") && secret && ask.contains("grant_type=refresh_token&refresh_token=r1") { return ("200 OK", std.bytes.of_str("{\"access_token\":\"fresh2\",\"refresh_token\":\"r2\",\"expires_in\":86400}")) }
     if path == "/api/v2/me" && bearer { return ("200 OK", std.bytes.of_str(ME)) }
     if path == "/api/v2/oauth/tokens/current" && ask.starts_with("DELETE ") && bearer { return ("204 No Content", []) }
+    if path == "/api/v2/beatmaps/lookup?checksum=good" && bearer { return ("200 OK", std.bytes.of_str("{\"id\":75,\"ranked\":1}")) }
+    if path == "/api/v2/beatmaps/lookup?checksum=wip" && bearer { return ("200 OK", std.bytes.of_str("{\"id\":76,\"ranked\":0}")) }
+    if path == "/api/v2/beatmaps/lookup?checksum=changed" && bearer { return ("404 Not Found", []) }
+    if path == "/api/v2/beatmaps/75/scores?mode=osu&type=global&limit=50" && bearer && ask.contains("x-api-version: 20220705") { return ("200 OK", std.bytes.of_str(TOP)) }
     ("401 Unauthorized", [])
 }
 
@@ -98,6 +102,23 @@ fn stroll(w: Wire, swift: std.sync.Channel<Chore>, heavy: std.sync.Channel<Chore
     if !(news.recv()? is .Ready(9)) { return "second door" }
     w.turn.store(10, .Release)
     if !(news.recv()? is .Shut(9, .Stopped)) { return "cancelled door" }
+
+    let pass = Pass { token: "fresh" }
+    let _ = swift.try_send(.Climb(pass.clone(), Quest { chart: "good", me: 3 }))
+    let .Climbed(q, 75, ladder) = news.recv()? else { return "ranking" }
+    if q.chart != "good" || ladder.rows.len() != 3 || ladder.place != 2 { return "rows of the ranking" }
+    let _ = swift.try_send(.Climb(pass.clone(), Quest { chart: "unknown", id: 75 }))
+    if !(news.recv()? is .Climbed(_, 75, _)) { return "ranking of a known map" }
+    let _ = swift.try_send(.Climb(pass.clone(), Quest { chart: "wip" }))
+    let .Climbed(_, 76, none) = news.recv()? else { return "map without a ranking" }
+    if none.listed { return "listed" }
+    let _ = swift.try_send(.Climb(pass, Quest { chart: "changed" }))
+    if !(news.recv()? is .Slipped(_, .Missing)) { return "changed map" }
+    let _ = swift.try_send(.Climb(Pass { token: "old" }, Quest { chart: "good" }))
+    if !(news.recv()? is .Slipped(_, .Refused)) { return "old token" }
+    let _ = swift.try_send(.Faces([(5, "http://127.0.0.1/5.png")]))
+    let .Seen(seen) = news.recv()? else { return "faces" }
+    if !seen.is_empty() { return "face without a safe address" }
 
     let _ = swift.try_send(.Leave(Pass { token: "fresh" }))
     if news.recv()? is .Bare { "" } else { "leave" }
