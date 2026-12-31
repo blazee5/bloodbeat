@@ -24,7 +24,7 @@ fn App.strip_area(a: App, r: Room, i: u64) -> Area {
 fn control_area(r: Room, i: u64) -> Area { Area { x: r.w - 18.0 - 15.0 - (2 - i).to_f32() * 32.0 - 8.0, y: 102.0, w: 31.0, h: 31.0 } }
 
 fn App.menu_spots(a: App, r: Room) -> Vec<Button> {
-    let out = [Button { id: SPOT_GEAR, area: Area { x: r.pad, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_HOME, area: Area { x: r.pad + 46.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_NOTE, area: Area { x: r.w - 148.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }]
+    let out = [Button { id: SPOT_GEAR, area: Area { x: r.pad, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_HOME, area: Area { x: r.pad + 46.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_NOTE, area: Area { x: r.w - 148.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_FACE, area: a.face_area(r), lean: false }]
     if !a.library.songs.is_empty() { for i in 0..3u64 { out.push(Button { id: SPOT_LAST + i, area: control_area(r, i), lean: false }) } }
     if a.opened { for i in 0..STRIP.len() { out.push(Button { id: SPOT_STRIP + i, area: a.strip_area(r, i) }) } }
     out
@@ -78,6 +78,7 @@ fn App.do_menu(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
         SPOT_GEAR => a.toggle_panel(.Options),
         SPOT_HOME => { a.opened = false }
         SPOT_NOTE | SPOT_PAUSE => a.hold_music(),
+        SPOT_FACE => a.toggle_panel(.Gate),
         SPOT_LAST => a.last_song(),
         SPOT_NEXT => a.next_song(),
         _ => match id - SPOT_STRIP {
@@ -180,6 +181,7 @@ fn App.draw_shelf(a: App, mut c: Paint) needs { Mac } {
     }
     c.plate(Area { x: r.w - 146.0, y: 3.0, w: 42.0, h: 34.0 }, 6.0, faded(WHITE, 0.12 * a.warm[SPOT_NOTE]))
     c.icon(ICON_NOTE, P { x: r.w - 125.0, y: SHELF / 2.0 }, 18.0, faded(WHITE, if a.held { 0.35 } else { 0.85 }))
+    a.draw_me(mut c)
     let day = (Mac.wall() + Mac.zone()) % 86400
     let gone = (a.now - a.born).max(0.0).to_i64()
     c.write("${two(day / 3600)}:${two(day / 60 % 60)}", P { x: r.w - 16.0, y: 14.0 }, 14.0, .Bold, WHITE, 1.0)

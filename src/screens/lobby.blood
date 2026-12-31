@@ -66,6 +66,7 @@ fn App.draw_lobby(a: App, mut c: Paint) needs { Mac } {
     a.draw_mark(mut c)
     a.draw_piles(mut c)
     a.draw_market(mut c)
+    a.draw_gate(mut c)
     a.draw_options(mut c)
     a.draw_quit(mut c)
 }

@@ -571,6 +571,7 @@ fn App.draw_retro(a: App, mut c: Paint) needs { Mac } {
     a.draw_ground(mut c, s, d)
     a.draw_old_feet(mut c, s, d)
     a.draw_way_back(mut c, s, d)
+    a.draw_old_me(mut c, s, d)
     c.slide = P { y: away * -170.0 * s.k }
     a.draw_facts_of(mut c, s, d)
     a.draw_hunt(mut c, s, d)

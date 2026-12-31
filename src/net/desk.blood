@@ -40,6 +40,6 @@ fn App.hear(mut a: App, news: News) needs { Mac, std.sys.Fs } {
             a.drop_load(id)
             a.say("cannot download $title: ${snag.told()}")
         }
-        .Ready(_) | .Welcome(_, _) | .Shut(_, _) | .Faced | .Bare => {}
+        .Ready(_) | .Welcome(_, _) | .Shut(_, _) | .Faced | .Bare => a.hear_gate(news),
     }
 }

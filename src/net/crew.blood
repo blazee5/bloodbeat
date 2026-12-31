@@ -110,7 +110,7 @@ fn Wire.remember(w: Wire, turn: u64, m: Member) -> News needs { std.sys.Fs } {
 }
 
 fn Wire.enter(w: Wire, turn: u64, pass: Pass, state: str, news: std.sync.Channel<News>) -> Member needs { std.sys.Clock, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Snag } {
-    let door = open_door(PORT)?
+    let door = wait_door(PORT)?
     let _ = news.try_send(.Ready(turn))
     let code = try answer_door(door, state) { !w.stop.load(.Acquire) && w.turn.load(.Acquire) == turn }
     std.sys.Net.close_quiet(move door)

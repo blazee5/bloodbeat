@@ -91,11 +91,24 @@ fn App.market_reach(a: App, r: Room) -> Reach {
     Reach { rail: Area { x: box.x + box.w - 12.0, y: top, w: 5.0, h: r.h - top - 12.0 }, most: (a.lots_tall(r) - (r.h - top)).max(0.0), at: a.market.roll.at }
 }
 
+fn letters_wide(text: str) -> f32 {
+    let w: f32 = 0.0
+    for c in text.chars() {
+        let n: u32 = c
+        w += match n {
+            'f' | 'i' | 'j' | 'l' | 'r' | 't' | '!' | ' ' => 5.2,
+            'm' | 'w' => 12.0,
+            _ => if n < 'a' { 9.8 } else { 8.4 },
+        }
+    }
+    w
+}
+
 fn choice_row(box: Area, y: f32, names: [str]) -> Vec<Area> {
     let x = box.x + 130.0
     let out: Vec<Area> = []
     for name in names {
-        let w = name.len().to_f32() * 8.3 + 22.0
+        let w = letters_wide(name) + 22.0
         out.push(Area { x, y: box.y + y, w, h: 26.0 })
         x += w + 2.0
     }
@@ -266,9 +279,7 @@ fn App.touch_market(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     match t.code {
         ESCAPE => if a.market.text.is_empty() { a.toggle_panel(.None) } else { a.retype("") },
         BACKSPACE => {
-            let end: u64 = 0
-            for (at, _) in a.market.text.char_indices() { end = at }
-            let left = a.market.text[..end].clone()
+            let left = shorter(a.market.text)
             if !a.market.text.is_empty() { a.retype(left) }
         }
         ENTER | KEYPAD_ENTER => a.hunt_maps(false),

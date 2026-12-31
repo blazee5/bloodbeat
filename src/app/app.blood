@@ -4,7 +4,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still }
 
-@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Market }
+@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Market, Gate }
 
 @derive(Copy, Eq) pub struct Speed { pitch: f64 = 1.0, rate: f64 = 1.0 }
 
@@ -136,6 +136,7 @@ pub struct App {
     asks: Vec<Ask> = []
     market: Market = Market {}
     parcels: Vec<Parcel> = []
+    gate: Gate = Gate {}
 }
 
 const TICKED: u32 = 1
@@ -944,7 +945,7 @@ fn report() -> str needs { Mac } {
 
 fn App.stir(mut a: App, now: f64) { a.awake = a.awake.max(now + 0.7) }
 
-pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>, brought: Vec<str>, watched: str, measured: bool) needs { Mac, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Broken } {
+pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>, brought: Vec<str>, watched: str, measured: bool) needs { Mac, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { Broken } {
     if Mac.open(1280.0, 800.0) == 0 { fail .NoScreen }
     if Mac.audio_open() == 0 { std.sys.Stdio.eprintln("no sound device, playing without sound") }
     load_sounds()
@@ -963,6 +964,8 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     let t = Touch {}
     let w = Wire.new(home, larder_of())
     a.larder = w.larder.clone()
+    w.tidy()
+    a.remember_me(read_member(home) catch { _ => Member {} })
     let (swift, heavy, news) = (std.sync.Channel.new<Ask>(0), std.sync.Channel.new<Ask>(0), std.sync.Channel.new<News>(0))
     scope {
         let hands = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
@@ -976,6 +979,8 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
             while Mac.event(mut t) != 0 { a.touch(t, c.room) }
             if flags & TICKED != 0 { a.tick(mut c, Mac.now(), Mac.due()) }
             if a.moved.take() is .Some(path) { a.move_library(roots, path) }
+            if a.gate.state.is_empty() { a.gate.state = fresh_state() }
+            w.turn.store(a.gate.turn, .Release)
             a.pass_on(swift, heavy, news)
         }
         w.stop.store(true, .Release)

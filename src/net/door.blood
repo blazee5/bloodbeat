@@ -4,6 +4,7 @@ const KNOCK: u64 = 4096
 const LISTENS: u64 = 3000
 const NAPS: i64 = 100_000_000
 const HEARS: u64 = 30
+const DOOR_TRIES: u64 = 10
 
 @derive(Eq, Show) pub enum Knock { Code(str), Denied, Stranger, Lost }
 
@@ -31,6 +32,11 @@ pub fn read_knock(head: str, state: str) -> Knock {
     if told != state { return .Stranger }
     if denied { return .Denied }
     if code.is_empty() { .Lost } else { .Code(code) }
+}
+
+fn fresh_state() -> str needs { std.sys.Random } {
+    let raw = std.sys.Random.bytes(16) catch { std.os.Errno { .. } => return "" }
+    std.enc.hex_str(raw)
 }
 
 fn page(status: str, text: str) -> str {
@@ -75,6 +81,16 @@ fn open_door(port: u16) -> std.os.Fd needs { std.sys.Net } fails { Snag } {
         }
     }
     door
+}
+
+fn wait_door(port: u16) -> std.os.Fd needs { std.sys.Net, std.tasks.Tasks } fails { Snag } {
+    for _ in 0..DOOR_TRIES {
+        return open_door(port) catch { _ => {
+            nap()
+            continue
+        } }
+    }
+    open_door(port)?
 }
 
 fn answer_door(door: std.os.Fd, state: str, waits: || -> bool) -> str needs { std.sys.Net, std.tasks.Tasks } fails { Snag } {
