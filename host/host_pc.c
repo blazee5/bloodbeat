@@ -48,7 +48,7 @@ static const double STALE = 0.25;
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
-enum { BACKSPACE = 51, LEFT_ARROW = 123, UNNAMED = 200 };
+enum { BACKSPACE = 51, LEFT_ARROW = 123, UNNAMED = 200, PASTED = 256 };
 enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
 enum { EMPTY, WANTED, BUSY, READ, SHOWN, BROKEN };
 static const float WIDE = 1280.0f, TALL = 800.0f;
@@ -690,6 +690,25 @@ void bc_pick(uint32_t folder) {
     SDL_ShowOpenFileDialog(chosen, NULL, g.window, kinds, 1, NULL, true);
 }
 
+void bc_visit(const uint8_t *url, size_t len) {
+    char *page = text_of(url, len);
+    if (!SDL_OpenURL(page)) fprintf(stderr, "%s\n", SDL_GetError());
+    free(page);
+}
+
+void bc_copy(const uint8_t *text, size_t len) {
+    char *copy = text_of(text, len);
+    SDL_SetClipboardText(copy);
+    free(copy);
+}
+
+static void type_out(const char *text, double at) {
+    for (int left = PASTED; left > 0 && *text; left--) {
+        uint32_t c = SDL_StepUTF8(&text, NULL);
+        if (c >= 32 && c != 127 && c < 0xD800) push((Touch){ at, 0, 0, TYPED, c });
+    }
+}
+
 static void take(const SDL_Event *e) {
     double now = bc_now();
     Touch t = { .at = e->common.timestamp * 1e-9 };
@@ -718,13 +737,16 @@ static void take(const SDL_Event *e) {
                 if (e->key.down) SDL_SetWindowFullscreen(g.window, !(SDL_GetWindowFlags(g.window) & SDL_WINDOW_FULLSCREEN));
                 break;
             }
+            if (e->key.scancode == SDL_SCANCODE_V && (e->key.mod & SDL_KMOD_CTRL)) {
+                char *text = e->key.down ? SDL_GetClipboardText() : NULL;
+                if (text) type_out(text, t.at);
+                SDL_free(text);
+                break;
+            }
             push(t);
             break;
         case SDL_EVENT_TEXT_INPUT:
-            for (const char *s = e->text.text; !g.quiet && *s;) {
-                uint32_t c = SDL_StepUTF8(&s, NULL);
-                if (c >= 32 && c != 127 && c < 0xD800) push((Touch){ t.at, 0, 0, TYPED, c });
-            }
+            if (!g.quiet) type_out(e->text.text, t.at);
             break;
         case SDL_EVENT_MOUSE_MOTION:
         case SDL_EVENT_MOUSE_BUTTON_DOWN:

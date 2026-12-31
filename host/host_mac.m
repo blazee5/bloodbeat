@@ -28,7 +28,7 @@ enum { NOTHING = 7, FILED = 48 };
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
-enum { BACKSPACE = 51 };
+enum { BACKSPACE = 51, KEY_V = 9, PASTED = 256 };
 enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
 enum { EMPTY, WANTED, BUSY, SHOWN, BROKEN };
 static const double WIDE = 1280.0, TALL = 800.0;
@@ -544,6 +544,13 @@ void bc_aim(uint32_t on, float sense) {
 }
 
 
+static void type_out(NSString *text, double at) {
+    for (NSUInteger i = 0; i < text.length; i++) {
+        unichar c = [text characterAtIndex:i];
+        if (c >= 32 && c != 127 && c < 0xD800) push((Touch){ at, 0, 0, TYPED, c });
+    }
+}
+
 static void take(NSEvent *e) {
     NSEventType type = e.type;
     if (type == NSEventTypeApplicationDefined) return;
@@ -551,7 +558,9 @@ static void take(NSEvent *e) {
     bool ours = e.window == g.window;
     if (ours && (type == NSEventTypeKeyDown || type == NSEventTypeKeyUp)) {
         if (type == NSEventTypeKeyDown && (e.modifierFlags & NSEventModifierFlagCommand)) {
-            [NSApp sendEvent:e];
+            NSString *text = e.keyCode == KEY_V ? [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] : nil;
+            if (text) type_out([text substringToIndex:MIN(text.length, PASTED)], t.at);
+            else [NSApp sendEvent:e];
             return;
         }
         if (type == NSEventTypeKeyDown && e.isARepeat && e.keyCode < 123 && e.keyCode != BACKSPACE) return;
@@ -559,11 +568,7 @@ static void take(NSEvent *e) {
         t.code = e.keyCode;
         t.x = e.modifierFlags & NSEventModifierFlagOption ? 1.0f : 0.0f;
         push(t);
-        NSString *text = type == NSEventTypeKeyDown ? e.characters : @"";
-        for (NSUInteger i = 0; i < text.length; i++) {
-            unichar c = [text characterAtIndex:i];
-            if (c >= 32 && c != 127 && c < 0xD800) push((Touch){ t.at, 0, 0, TYPED, c });
-        }
+        if (type == NSEventTypeKeyDown) type_out(e.characters, t.at);
         return;
     }
     if (ours && (type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged || type == NSEventTypeLeftMouseDown || type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseDown || type == NSEventTypeRightMouseUp || type == NSEventTypeScrollWheel)) {
@@ -882,6 +887,23 @@ void bc_pick(uint32_t folder) {
         if ([panel runModal] != NSModalResponseOK) return;
         [g.brought addObjectsFromArray:panel.URLs];
         g.flags |= TOUCHED;
+    }
+}
+
+void bc_visit(const uint8_t *url, size_t len) {
+    @autoreleasepool {
+        NSString *text = [[NSString alloc] initWithBytes:url length:len encoding:NSUTF8StringEncoding];
+        NSURL *page = text ? [NSURL URLWithString:text] : nil;
+        if (page) [NSWorkspace.sharedWorkspace openURL:page];
+    }
+}
+
+void bc_copy(const uint8_t *text, size_t len) {
+    @autoreleasepool {
+        NSString *copy = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];
+        if (!copy) return;
+        [NSPasteboard.generalPasteboard clearContents];
+        [NSPasteboard.generalPasteboard setString:copy forType:NSPasteboardTypeString];
     }
 }
 

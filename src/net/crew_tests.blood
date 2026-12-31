@@ -1,0 +1,134 @@
+namespace bloosu
+
+const FAKE_PORT: u16 = 42871
+const FAKE: str = "http://127.0.0.1:42871"
+
+fn local(port: u16) -> std.sys.SocketAddr { .V4 { ip: std.sys.Ipv4Addr { addr: 0x7F000001 }, port } }
+
+fn is_whole(head: str) -> bool {
+    let end = head.find("\r\n\r\n") catch { NotFound => return false }
+    for line in head[..end].lines() { if std.text.ascii_lower_str(line).starts_with("content-length: ") { return head.len() - end - 4 >= (std.num.parse_u64(line[16..].trim()) catch { _ => 0 }) } }
+    true
+}
+
+fn read_all(fd: std.os.Fd) -> str needs { std.sys.Net } fails { std.sys.IoError, std.Malformed } {
+    let got = std.bytes.Bytes.new()
+    loop { if std.sys.Net.recv(fd, mut got)? == 0 || is_whole(got.to_str()?) { return got.to_str()? } }
+}
+
+fn map_file() -> Vec<u8> fails { zip.Error } {
+    let z = zip.Archive.new()
+    z.put("a.osu", std.bytes.of_str("osu file format v14\n\n[General]\nAudioFilename: a.mp3\n\n[Metadata]\nTitle:Net\nArtist:Band\nCreator:Someone\nVersion:Easy\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:5\nApproachRate:5\nSliderMultiplier:1.4\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,2,0,50,1,0\n\n[HitObjects]\n100,100,1000,1,0\n200,100,2000,1,0\n"), .Deflated)?
+    z.to_bytes()
+}
+
+fn faked(ask: str) -> (str, Vec<u8>) fails { zip.Error } {
+    let path = ask.split(" ")[1].clone()
+    let bearer = ask.contains("Authorization: Bearer fresh")
+    let secret = ask.contains("client_id=77&client_secret=s%26%22e") || ask.contains("client_id=77&client_secret=s%26%22E")
+    if path.starts_with("/api/v2/search?") { return ("200 OK", std.bytes.of_str(ANSWER)) }
+    if path == "/api/d/5" { return ("200 OK", map_file()?) }
+    if path == "/api/d/6" { return ("200 OK", std.bytes.of_str("not a map")) }
+    if path == "/api/d/7" { return ("429 Too Many Requests", []) }
+    if path == "/oauth/token" && ask.starts_with("POST ") && secret && ask.contains("grant_type=authorization_code") && ask.contains("code=the+code") { return ("200 OK", std.bytes.of_str("{\"access_token\":\"fresh\",\"refresh_token\":\"r1\",\"expires_in\":86400}")) }
+    if path == "/oauth/token" && ask.starts_with("POST ") && secret && ask.contains("grant_type=refresh_token&refresh_token=r1") { return ("200 OK", std.bytes.of_str("{\"access_token\":\"fresh2\",\"refresh_token\":\"r2\",\"expires_in\":86400}")) }
+    if path == "/api/v2/me" && bearer { return ("200 OK", std.bytes.of_str(ME)) }
+    if path == "/api/v2/oauth/tokens/current" && ask.starts_with("DELETE ") && bearer { return ("204 No Content", []) }
+    ("401 Unauthorized", [])
+}
+
+fn play_server(stop: std.sync.Atomic<bool>) needs { std.sys.Net, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, zip.Error } {
+    let door = std.sys.Net.listen(local(FAKE_PORT), std.sys.ListenOptions { reuse_addr: true, reuse_port: false, backlog: 16, v6_only: .None })?
+    defer { std.sys.Net.close_quiet(move door) }
+    std.sys.Net.set_nonblocking(door, true)?
+    while !stop.load(.Acquire) {
+        let guest = std.sys.Net.accept_nonblocking(door) catch {
+            std.sys.IoError { .. } => {
+                nap()
+                continue
+            }
+        }
+        defer { std.sys.Net.close_quiet(move guest) }
+        std.sys.Net.set_nonblocking(guest, false)?
+        let (status, body) = faked(read_all(guest)?)?
+        std.sys.Net.send(guest, std.bytes.of_str("HTTP/1.1 $status\r\nContent-Length: ${body.len()}\r\nConnection: close\r\n\r\n"))?
+        std.sys.Net.send(guest, body)?
+    }
+}
+
+fn browse(path: str) -> str needs { std.sys.Net } fails { std.sys.IoError, std.Malformed } {
+    let fd = std.sys.Net.connect(local(PORT), .None)?
+    defer { std.sys.Net.close_quiet(move fd) }
+    std.sys.Net.send(fd, std.bytes.of_str("GET $path HTTP/1.1\r\nHost: localhost\r\n\r\n"))?
+    read_all(fd)?
+}
+
+fn stroll(w: Wire, swift: std.sync.Channel<Ask>, heavy: std.sync.Channel<Ask>, news: std.sync.Channel<News>) -> str needs { std.sys.Fs, std.sys.Net } fails { std.sys.IoError, std.Malformed, std.json.Bad, std.sync.ChannelClosed } {
+    let _ = swift.try_send(.Hunt(3, Wish {}.url(w.mirror, "xi", 0)))
+    if !(news.recv()? is .Found(3, _, 2)) { return "search" }
+
+    let _ = heavy.try_send(.Fetch(Errand { id: 5, title: "Net", file: "5 Band - Net" }))
+    let .Brought(5, songs, at) = news.recv()? else { return "download" }
+    if songs[0].title != "Net" || at != "${folder(w.home)}/Songs/5 Band - Net" || !std.sys.Fs.exists("$at/a.osu")? { return "unpacked map" }
+    if !std.sys.Fs.list(w.larder)?.is_empty() { return "nothing left behind" }
+    let _ = heavy.try_send(.Fetch(Errand { id: 6, title: "", file: "6" }))
+    if !(news.recv()? is .Spoiled(6, .Damaged)) { return "damaged map" }
+    let _ = heavy.try_send(.Fetch(Errand { id: 7, title: "", file: "7" }))
+    if !(news.recv()? is .Spoiled(7, .Busy)) { return "busy mirror" }
+
+    w.turn.store(9, .Release)
+    let _ = swift.try_send(.Enter(9, Pass { id: "77", secret: "s&\"e" }, "state"))
+    if !(news.recv()? is .Ready(9)) { return "door" }
+    if !browse("/favicon.ico")?.starts_with("HTTP/1.1 404") { return "other page" }
+    if !browse("/?code=stolen&state=wrong")?.starts_with("HTTP/1.1 400") { return "stranger" }
+    if !browse("/?code=the%20code&state=state")?.starts_with("HTTP/1.1 200") { return "knock" }
+    if !(news.recv()? is .Welcome(9, _)) { return "welcome" }
+    let m = read_member(w.home)?
+    if m.pass.token != "fresh" || m.player.name != "cookie\"zi" { return "kept account" }
+
+    m.pass.until = 0
+    let _ = swift.try_send(.Greet(9, m))
+    if !(news.recv()? is .Welcome(9, _)) { return "renewed welcome" }
+    let next = read_member(w.home)?
+    if next.pass.token != "fresh2" || next.pass.renew != "r2" { return "renewed account" }
+    let _ = swift.try_send(.Greet(9, Member { pass: Pass { id: "77", secret: "no", token: "old", renew: "r1", until: std.i64.MAX } }))
+    if !(news.recv()? is .Shut(9, .Refused)) { return "old account" }
+
+    let _ = swift.try_send(.Enter(9, Pass { id: "77", secret: "s" }, "state"))
+    if !(news.recv()? is .Ready(9)) { return "second door" }
+    w.turn.store(10, .Release)
+    if !(news.recv()? is .Shut(9, .Stopped)) { return "cancelled door" }
+
+    let _ = swift.try_send(.Leave(Pass { token: "fresh" }))
+    if news.recv()? is .Bare { "" } else { "leave" }
+}
+
+test "search, download, sign in, renew and sign out work against a server" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("bloosu")?
+        let w = Wire.new("${dir.path()}/home", "${dir.path()}/larder")
+        w.mirror = FAKE
+        w.site = FAKE
+        let (swift, heavy, news) = (std.sync.Channel.new<Ask>(0), std.sync.Channel.new<Ask>(0), std.sync.Channel.new<News>(0))
+        let stop = std.sync.Atomic.new(false)
+        let failed = "not run"
+        scope {
+            let server = fork { play_server(stop) catch { _ => {} } }
+            let first = fork { w.serve(swift, news) }
+            let second = fork { w.serve(heavy, news) }
+            failed = stroll(w, swift, heavy, news) catch { _ => "failed" }
+            w.stop.store(true, .Release)
+            stop.store(true, .Release)
+            swift.close()
+            heavy.close()
+            let _ = first.join()
+            let _ = second.join()
+            let _ = server.join()
+        }
+        swift.release()
+        heavy.release()
+        news.release()
+        dir.close()?
+        assert failed == ""
+    }
+}

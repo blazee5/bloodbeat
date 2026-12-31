@@ -1,0 +1,78 @@
+namespace bloosu
+
+const SITE: str = "https://osu.ppy.sh"
+const PORT: u16 = 42870
+const SOON: i64 = 3600
+const BOOKS: [str; 2] = ["osu", "mania"]
+
+@derive(std.Json) pub struct Pass { id: str = "", secret: str = "", token: str = "", renew: str = "", until: i64 = 0 }
+
+@derive(std.Json) pub struct Standing { pp: f64 = 0.0, rank: u64 = 0, near: u64 = 0, accuracy: f64 = 0.0, plays: u64 = 0, level: u64 = 0, part: f64 = 0.0 }
+
+@derive(std.Json) pub struct Player { id: u64 = 0, name: str = "", land: str = "", face: str = "", books: Vec<Standing> = [] }
+
+@derive(std.Json) pub struct Member { pass: Pass = Pass {}, player: Player = Player {} }
+
+pub fn callback() -> str { "http://localhost:$PORT" }
+
+pub fn door_url(site: str, id: str, state: str) -> str {
+    let out = "$site/oauth/authorize?client_id="
+    std.url.encode_component(mut out, id)
+    out.push("&redirect_uri=")
+    std.url.encode_component(mut out, callback())
+    out.push("&response_type=code&scope=public%20identify&state=")
+    std.url.encode_component(mut out, state)
+    out
+}
+
+fn trade(p: Pass, kind: str, name: str, value: str) -> Vec<(str, str)> { [("client_id", p.id.clone()), ("client_secret", p.secret.clone()), ("grant_type", kind.clone()), (name.clone(), value.clone())] }
+
+pub fn read_pass(p: Pass, text: str, now: i64) -> Pass fails { std.json.Bad } {
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    Pass { id: p.id.clone(), secret: p.secret.clone(), token: c.field("access_token")?.as_str()?, renew: c.str_or("refresh_token", p.renew)?, until: now + c.i64_or("expires_in", 0)? }
+}
+
+fn read_standing(c: std.json.Cursor) -> Standing fails { std.json.Bad } {
+    let level = c.opt_field("level")?
+    Standing {
+        pp: c.f64_or("pp", 0.0)?,
+        rank: c.u64_or("global_rank", 0)?,
+        near: c.u64_or("country_rank", 0)?,
+        accuracy: c.f64_or("hit_accuracy", 0.0)?,
+        plays: c.u64_or("play_count", 0)?,
+        level: if level is .Some(l) { l.u64_or("current", 0)? } else { 0 },
+        part: if level is .Some(l) { l.f64_or("progress", 0.0)? / 100.0 } else { 0.0 },
+    }
+}
+
+pub fn read_player(text: str) -> Player fails { std.json.Bad } {
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    let land = c.opt_field("country")?
+    let books: Vec<Standing> = []
+    let all = c.opt_field("statistics_rulesets")?
+    for name in BOOKS {
+        let one: Option<std.json.Cursor> = if all is .Some(a) { a.opt_field(name)? } else { .None }
+        books.push(if one is .Some(b) { read_standing(b)? } else { Standing {} })
+    }
+    Player {
+        id: c.field("id")?.as_u64()?,
+        name: c.field("username")?.as_str()?,
+        land: if land is .Some(l) { l.str_or("name", "")? } else { c.str_or("country_code", "")? },
+        face: c.str_or("avatar_url", "")?,
+        books,
+    }
+}
+
+fn member_file(home: str) -> str { "${folder(home)}/account.json" }
+
+pub fn read_member(home: str) -> Member needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !std.sys.Fs.exists(member_file(home))? { return Member {} }
+    std.json.decode<Member>(std.sys.Fs.read_text(member_file(home))?)?
+}
+
+pub fn keep_member(home: str, m: Member) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(folder(home))?
+    std.sys.Fs.write(member_file(home), std.bytes.of_str(std.json.encode(m)))?
+}
+
+pub fn drop_member(home: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.remove_tree(member_file(home))? }
