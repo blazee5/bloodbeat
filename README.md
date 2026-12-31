@@ -83,12 +83,12 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 ## What works
 
 - a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
-- song select and results in the layout of osu!stable, with the pictures of your skin or two flat colour sets: Settings →
-  Menus
+- the whole interface in the layout of osu!stable, from the main menu and the options to the score and the pause during
+  play, with the pictures of your skin or two flat colour sets: Settings → Menus
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 70 settings with a search and a way back to the default for each one
+- 72 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
