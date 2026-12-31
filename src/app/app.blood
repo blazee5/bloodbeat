@@ -547,14 +547,16 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         let n = a.orders().len()
         if (t.kind == MOVED && at.far(a.rest) > 2.0) || (t.kind == PRESSED && t.code == MOUSE) { for i in 0..n { if a.over_halt(r, i, at) { a.row = i } } }
         if t.kind != PRESSED { return }
-        if t.code == UP { a.row = (a.row + n - 1) % n }
-        if t.code == DOWN { a.row = (a.row + 1) % n }
+        if t.code == UP || t.code == DOWN {
+            a.row = (a.row + (if t.code == UP { n - 1 } else { 1 })) % n
+            a.rest = a.pointer
+        }
         if t.code == ESCAPE {
             a.row = a.quits_at()
             a.choose_halt()
             return
         }
-        if t.code == ENTER || t.code == KEYPAD_ENTER || (t.code == MOUSE && a.over_halt(r, a.row, at)) { a.choose_halt() }
+        if ((t.code == ENTER || t.code == KEYPAD_ENTER) && a.marked(r) is .Some(_)) || (t.code == MOUSE && a.over_halt(r, a.row, at)) { a.choose_halt() }
         return
     }
     if a.watches() && (a.touch_aside(t, r) || (a.retro() && a.touch_moves(t, r))) { return }

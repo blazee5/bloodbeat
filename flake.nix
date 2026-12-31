@@ -11,7 +11,7 @@
     {
       packages.x86_64-linux.default = pkgs.stdenv.mkDerivation (bloosu: {
         pname = "bloosu";
-        version = "0.8.0";
+        version = "0.9.0";
         src = pkgs.fetchurl {
           url = "https://github.com/blazee5/bloosu/releases/download/v${bloosu.version}/Bloosu-${bloosu.version}-linux-x64.tar.gz";
           hash = "sha256-Rgf4FjNWKY/6ik9UMY9RQ7CCWP4q/TDCFHEyX3iycM8=";

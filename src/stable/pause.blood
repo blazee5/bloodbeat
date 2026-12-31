@@ -28,6 +28,8 @@ fn App.halt_place(a: App, r: Room, i: u64) -> Area {
 
 fn App.over_halt(a: App, r: Room, i: u64, at: P) -> bool { if a.retro() { a.halt_place(r, i).holds(at) } else { a.halt_place(r, i).catches(at) } }
 
+fn App.marked(a: App, r: Room) -> Option<u64> { if !a.retro() || a.pointer.far(a.rest) <= 2.0 || a.over_halt(r, a.row, a.pointer) { .Some(a.row) } else { .None } }
+
 fn App.quits_at(a: App) -> u64 {
     let orders = a.orders()
     for i in 0..orders.len() { if orders[i] is .Quit { return i } }
@@ -48,6 +50,7 @@ fn App.draw_old_halt(a: App, mut c: Paint) needs { Mac } {
     c.veil = k
     if a.worn(if failed { "fail-background" } else { "pause-overlay" }) is .Some(p) { if failed { c.sprite(p.id, P { x: r.w / 2.0, y: r.h / 2.0 }, P { x: r.w, y: r.h }, 0.0, WHITE, false, 0.0, 0.0) } else { c.pin(p, P { x: r.w / 2.0, y: r.h / 2.0 }, P { x: 0.5, y: 0.5 }, s.k, WHITE) } }
     let orders = a.orders()
+    let marked = a.marked(r) ?? orders.len()
     for i in 0..orders.len() {
         let area = a.halt_place(r, i)
         let at = P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }
@@ -66,7 +69,7 @@ fn App.draw_old_halt(a: App, mut c: Paint) needs { Mac } {
             c.print(shown, at, s.letter(if shown == name { 46.0 } else { 36.0 }), .Plain, WHITE, 0.5)
         }
         c.warp = .None
-        if i != a.row || area.holds(a.pointer) { continue }
+        if i != marked { continue }
         let off = area.w * grown / 2.0 + (52.0 + 6.0 * (a.now * 6.0).sin().to_f32()) * s.k
         for side in [-1.0f32, 1.0] {
             let place = P { x: at.x + side * off, y: at.y }

@@ -431,11 +431,17 @@ fn App.draw_level(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, song: u64,
     let stars = if chosen { a.stars_of(level) } else { level.stars }
     let star = a.pic("star")
     for n in 0..10u64 {
-        let part = ((stars - n.to_f64()).clamp(0.35, 1.0) * 10.0).ceil().to_f32() / 10.0
-        let tone = faded(ink, if stars > n.to_f64() { 1.0 } else { 0.4 })
+        let part = star_size(stars, n)
+        let tone = if stars > n.to_f64() { ink } else { faded(if star is .None { ink } else { WHITE }, 0.2) }
         let spot = s.at(x + 10.0 + n.to_f32() * 27.0, y + 31.0)
-        if star is .Some(p) { c.pin(p, spot, P { x: 0.5, y: 0.5 }, s.k * 0.5 * part, tone) } else { c.icon(ICON_STAR, spot, s.letter(19.0 * part), tone) }
+        if star is .Some(p) { c.pin(p, spot, P { x: 0.5, y: 0.5 }, s.k * 0.3 * part, tone) } else { c.icon(ICON_STAR, spot, s.letter(19.0 * part), tone) }
     }
+}
+
+fn star_size(stars: f64, n: u64) -> f32 {
+    let left = (stars - n.to_f64()).to_f32()
+    if left <= 0.0 { return 0.55 }
+    left.clamp(0.4, 1.0) * (1.0 + 0.037 * n.to_f32())
 }
 
 fn App.draw_set(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, e: Seat, open: bool, h: Heat) needs { Mac } {
@@ -583,9 +589,9 @@ fn App.draw_retro(a: App, mut c: Paint) needs { Mac } {
     a.draw_old_tabs(mut c, s, d)
     c.slide = P { y: away * 130.0 * s.k }
     a.draw_ground(mut c, s, d)
+    if a.gate.member is .Some(m) { a.draw_old_me(mut c, s, m, 629.0, s.h - 76.0) }
     a.draw_old_feet(mut c, s, d)
     a.draw_way_back(mut c, s, d)
-    if a.gate.member is .Some(m) { a.draw_old_me(mut c, s, m, 560.0, s.h - 80.0) }
     c.slide = P { y: away * -170.0 * s.k }
     a.draw_facts_of(mut c, s, d)
     a.draw_hunt(mut c, s, d)
