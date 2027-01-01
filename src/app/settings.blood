@@ -209,7 +209,7 @@ const KNOBS: [Knob; 108] = [
     Knob { part: 5, id: .Hide, name: "Leaderboard, with Shift the interface", dial: .Key },
     Knob { part: 5, id: .Smoke, name: "Smoke", dial: .Key },
     Knob { part: 5, id: .ModKeys, name: "Keys on the mod screen", dial: .Words("by place|as in osu!stable") },
-    Knob { part: 5, id: .ModSearch, name: "Automatically focus search text box in mod select", dial: .Flag },
+    Knob { part: 5, id: .ModSearch, name: "Type to search the mod screen, lazer look", dial: .Flag },
     Knob { part: 6, id: .Fall, name: "Scroll speed", dial: .Slide(1.0, 40.0, 0.1, .Tenth) },
     Knob { part: 6, id: .Upward, name: "Notes move", dial: .Words("down|up") },
     Knob { part: 6, id: .Snapped, name: "Colour notes by their place in the beat", dial: .Flag },

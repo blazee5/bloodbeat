@@ -63,6 +63,13 @@ readable only by you, so do not share that file. Signing out revokes the token a
 Skins (`.osk`) and replays (`.osr`) are opened the same way. A skin is put on at once. A replay of osu!lazer, osu!stable or
 Bloosu opens with its results; you need to have its map.
 
+### The Blood skin in osu!
+
+[Bloosu-Blood.osk](https://github.com/blazee5/bloosu/releases/latest/download/Bloosu-Blood.osk) is the skin of Bloosu made for
+osu! itself: open the file with osu!. It has the standard mode and mania from 1 to 10 keys. Menus, ranks, sounds and the
+other modes stay as they are in osu!. A skin is only pictures, so there the sliders do not fill up, and the pool in mania
+does not follow your health.
+
 ### Build
 
 Every system needs [Blood](https://github.com/anomalyco/blood) 0.0.28.
@@ -75,6 +82,9 @@ Every system needs [Blood](https://github.com/anomalyco/blood) 0.0.28.
   `tools/bundle-windows.sh` in Git Bash.
 
 On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the downloads are.
+
+`tools/osu-skin.sh` draws the Blood skin for osu!, `build/Bloosu-Blood.osk`, which is attached to every release. It needs a
+Mac and takes the blood from `host/host_mac.m`.
 
 ### Files
 
@@ -89,7 +99,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - `src/net`: the map mirror, signing in to osu! and downloads
 - `host`: the window, graphics, sound and video of each system in C and Objective-C, with fonts and sounds
 - `server`: the Cloudflare Worker that keeps the secret of the shared OAuth application
-- `tools`: scripts that build FFmpeg, the apps, the icon and the icon font
+- `tools`: scripts that build FFmpeg, the apps, the icon, the icon font and the Blood skin for osu!
 
 ## What works
 
