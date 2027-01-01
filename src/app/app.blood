@@ -317,6 +317,7 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
     if map.colours.is_empty() || !a.settings.map_colours { map.colours = a.look.colours.clone() }
     let mods = map.mods
     let play = Play.new(move map)
+    if !a.retro() { play.even_out(a.settings.even) }
     play.stage.open = 0.0
     play.stage.pool.heave(0.012)
     play.album = std.mem.replace(mut a.play.album, Album {})
@@ -615,6 +616,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         return
     }
     if t.points() { a.play.aim(when, a.play.field(r, when).under(at)) }
+    if t.code == a.settings.smoke && (t.kind == PRESSED || t.kind == RELEASED) { a.play.smoke(when, t.kind == PRESSED) }
     if bit != 0 && (t.kind == PRESSED || t.kind == RELEASED) { a.play.press(when, bit, t.kind == PRESSED) }
     a.play.drain(a.kit, level, if t.kind == PRESSED { t.at } else { 0.0 })
     if a.play.lost() { a.lose() }

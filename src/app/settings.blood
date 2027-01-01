@@ -74,10 +74,14 @@ namespace bloosu
     mode: u64 = 0
     fall: f64 = 8.0
     upward: u64 = 0
+    even: f64 = 0.2
+    lights: bool = true
+    fountains: bool = true
+    smoke: u32 = 8
     lane_keys: Vec<Vec<u32>> = []
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, News, Folder }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, Smoke, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, News, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -88,10 +92,11 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 75] = [
+const KNOBS: [Knob; 79] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
+    Knob { part: 0, id: .Even, name: "Even out the brightness of the colours, lazer look", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 0, id: .Cursor, name: "Cursor size", dial: .Slide(0.1, 2.0, 0.01, .Times) },
     Knob { part: 0, id: .FitCursor, name: "Cursor size follows the circle size", dial: .Flag },
     Knob { part: 1, id: .Master, name: "Overall volume", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
@@ -128,6 +133,8 @@ const KNOBS: [Knob; 75] = [
     Knob { part: 4, id: .SnakeIn, name: "Sliders grow in", dial: .Flag },
     Knob { part: 4, id: .SnakeOut, name: "Sliders shrink behind the ball", dial: .Flag },
     Knob { part: 4, id: .Bursts, name: "Bursts when hit", dial: .Flag },
+    Knob { part: 4, id: .Lights, name: "Glow under the notes that were hit", dial: .Flag },
+    Knob { part: 4, id: .Fountains, name: "Star fountains", dial: .Flag },
     Knob { part: 4, id: .Path, name: "Dots between the notes", dial: .Flag },
     Knob { part: 4, id: .FirstRing, name: "Hidden shows the first approach circle", dial: .Flag },
     Knob { part: 4, id: .Trail, name: "Cursor trail", dial: .Flag },
@@ -145,6 +152,7 @@ const KNOBS: [Knob; 75] = [
     Knob { part: 5, id: .Skip, name: "Skip the start", dial: .Key },
     Knob { part: 5, id: .Pause, name: "Pause, besides Esc", dial: .Key },
     Knob { part: 5, id: .Hide, name: "Show or hide the interface", dial: .Key },
+    Knob { part: 5, id: .Smoke, name: "Smoke", dial: .Key },
     Knob { part: 5, id: .ModKeys, name: "Keys on the mod screen", dial: .Words("by place|as in osu!stable") },
     Knob { part: 6, id: .Fall, name: "Scroll speed", dial: .Slide(1.0, 40.0, 0.1, .Tenth) },
     Knob { part: 6, id: .Upward, name: "Notes move", dial: .Words("down|up") },
@@ -265,6 +273,10 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .LeanTo => s.lean_to.to_f64(),
         .Soft => bit(s.soft),
         .News => bit(s.news),
+        .Even => s.even,
+        .Lights => bit(s.lights),
+        .Fountains => bit(s.fountains),
+        .Smoke => s.smoke.to_f64(),
         .Style => s.style.to_f64(),
     }
 }
@@ -338,6 +350,10 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .LeanTo => { s.lean_to = v.to_u64() }
         .Soft => { s.soft = on }
         .News => { s.news = on }
+        .Even => { s.even = v }
+        .Lights => { s.lights = on }
+        .Fountains => { s.fountains = on }
+        .Smoke => { s.smoke = v.to_u32() }
         .Style => { s.style = v.to_u64() }
     }
 }

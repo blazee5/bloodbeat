@@ -1,0 +1,99 @@
+namespace bloosu
+
+fn smoking(until: f64) -> Play fails { BadMap } {
+    let p = Play.new(Beatmap.modded("$HEAD$CIRCLE\n300,300,9000,1,0\n", Mods {})?)
+    p.aim(2100.0, at(100.0, 100.0))
+    p.smoke(2110.0, true)
+    for i in 1..=50u64 { p.aim(2110.0 + i.to_f64() * 10.0, at(100.0 + i.to_f32() * 2.0, 100.0)) }
+    p.smoke(until, false)
+    p.aim(until + 10.0, at(300.0, 300.0))
+    p
+}
+
+test "smoke is left along the way of the cursor while its key is held" {
+    let p = smoking(2700.0)?
+    assert p.puffs.len() == 1 && p.puffs[0].from == 2110.0 && p.puffs[0].to == 2700.0
+    let gap = SOOT_WIDE * 0.875
+    assert p.puffs[0].dots.len() == (100.0 / gap).to_u64() + 1
+    for i in 1..p.puffs[0].dots.len() { assert (p.puffs[0].dots[i].place.x - p.puffs[0].dots[i - 1].place.x - gap).abs() < 0.01 }
+    assert p.game.score.tally.great == 0 && p.counts[0] == 0
+}
+
+test "smoke comes back in a replay, in an osr file too" {
+    let p = smoking(2700.0)?
+    let r = Replay.parse(p.game.osr(p.tape, "0123456789abcdef0123456789abcdef", "Guest", 1798755703))?
+    for reel in [Reel { frames: p.tape.clone(), exact: true }, Reel { frames: unpack_reel(pack_reel(p.tape))?, exact: true }, r.reel()] {
+        let q = Play.new(Beatmap.modded("$HEAD$CIRCLE\n300,300,9000,1,0\n", Mods {})?)
+        q.reel = .Some(reel.clone())
+        q.reach(4000.0)
+        assert q.puffs.len() == 1 && (q.puffs[0].from - 2110.0).abs() <= 1.0 && (q.puffs[0].to - 2700.0).abs() <= 1.0
+        assert q.puffs[0].dots.len() == p.puffs[0].dots.len()
+        assert q.game.keys == 0 && q.game.score.tally == p.game.score.tally
+    }
+}
+
+test "smoke fades while it is drawn, lights up when let go and is gone in the end" {
+    let f = Puff { from: 1000.0 }
+    assert f.shade(1000.0, 999.0) == 0.0 && (f.shade(1000.0, 1000.0) - 0.6).abs() < 0.001
+    assert (f.shade(1000.0, 3000.0) - 0.3).abs() < 0.001 && f.shade(1000.0, 5001.0) == 0.0
+    f.to = 2000.0
+    assert f.shade(1000.0, 3400.0) > 0.9 && f.shade(1000.0, 2000.0) < f.shade(1000.0, 3400.0)
+    assert f.shade(1500.0, 2000.0 + CLEARS + SOOT) == 0.0
+}
+
+test "circles flash on every beat of kiai and only there" {
+    let m = parsed("osu file format v14\n\n[Difficulty]\nSliderMultiplier:1\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n4000,-100,4,2,0,60,0,1\n8000,-100,4,2,0,60,0,0\n\n[HitObjects]\n100,100,1000,1,0\n")?
+    assert m.flare(1000.0) == 0.0 && m.flare(8100.0) == 0.0
+    assert (m.flare(4500.0) - 1.0).abs() < 0.01 && (m.flare(5000.0) - 1.0).abs() < 0.01
+    assert m.flare(4700.0) < 0.6 && m.flare(4900.0) < m.flare(4700.0)
+    assert m.kiai_began(3999.0) is .None && m.kiai_began(4000.0) == .Some(4000.0) && m.kiai_began(7999.0) == .Some(4000.0) && m.kiai_began(8000.0) is .None
+}
+
+test "dark colours get lighter and bright ones darker, up to one brightness" {
+    for tint in [0xFF200000u32, 0xFF0000A0, 0xFF808080] {
+        assert evened(tint, 0.0) == tint
+        assert light_of(evened(tint, 0.2)) > light_of(tint)
+    }
+    assert light_of(evened(0xFFFFFFFF, 0.2)) < 1.0
+    assert evened(0xFFFFFFFF, 1.0) == 0xFF999999 && evened(0xFF333333, 1.0) == 0xFF999999
+    assert flare_tone(0xFF000000) == 0xFFFFFFFF && flare_tone(0xFFC8C8C8) == 0xFFE1E1E1
+}
+
+test "the spinner counts its speed and knows when it was cleared" {
+    let p = Play.new(Beatmap.modded("${HEAD}256,192,2000,12,0,6000\n", Mods {})?)
+    p.press(1900.0, 1, true)
+    let now: f64 = 1900.0
+    while now < 5000.0 {
+        now += 4.0
+        let angle = (now / 200.0 * std.f64.TAU).to_f32()
+        p.aim(now, at(256.0 + 80.0 * angle.cos(), 192.0 + 80.0 * angle.sin()))
+        p.settle(4.0)
+    }
+    assert (p.rpm() - 300.0).abs() < 3.0
+    let .Some(when) = p.cleared_at(0) else {
+        assert false
+        return
+    }
+    assert when > 2500.0 && when < 4500.0
+    while now < 5900.0 {
+        now += 10.0
+        p.reach(now)
+        p.settle(10.0)
+    }
+    assert p.rpm() == 0.0
+}
+
+test "stars fly from the cursor in breaks and when a slider is followed in kiai" {
+    let text = "osu file format v14\n\n[Difficulty]\nSliderMultiplier:1\nApproachRate:5\n\n[Events]\n2,3000,8000\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n100,100,2000,1,0\n100,100,9000,1,0\n"
+    let p = Play.new(Beatmap.modded(text, Mods {})?)
+    p.reach(2500.0)
+    for _ in 0..20u32 { p.settle(50.0) }
+    assert p.motes.is_empty()
+    p.album.look.star = pic(5)
+    p.reach(4000.0)
+    for _ in 0..20u32 { p.settle(50.0) }
+    assert p.motes.len() == 20
+    p.reach(8500.0)
+    p.settle(50.0)
+    assert p.motes.is_empty()
+}

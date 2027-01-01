@@ -156,7 +156,7 @@ test "the options of the stable look have every setting once" {
     for k in KNOBS {
         let seen: u64 = 0
         for (_, _, id, _) in OLD_ROWS { if id == k.id { seen += 1 } }
-        assert seen == (if k.id is .Soft | .ModKeys { 0 } else { 1 })
+        assert seen == (if k.id is .Soft | .ModKeys | .Even { 0 } else { 1 })
     }
     for i in 1..OLD_ROWS.len() { assert OLD_ROWS[i].0 >= OLD_ROWS[i - 1].0 && OLD_ROWS[i].0 < OLD_PARTS.len() }
 }

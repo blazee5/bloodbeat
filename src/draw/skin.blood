@@ -31,6 +31,19 @@ pub struct Look {
     spin_glow: Vec<Pic> = []
     spin_ring: Vec<Pic> = []
     spin_clear: Vec<Pic> = []
+    spin_rpm: Vec<Pic> = []
+    spin_spin: Vec<Pic> = []
+    light: Vec<Pic> = []
+    soot: Vec<Pic> = []
+    ripple: Vec<Pic> = []
+    star: Vec<Pic> = []
+    ball_under: Vec<Pic> = []
+    ball_shine: Vec<Pic> = []
+    speck_meh: Vec<Pic> = []
+    speck_ok: Vec<Pic> = []
+    speck_great: Vec<Pic> = []
+    point_tick: Vec<Pic> = []
+    point_tail: Vec<Pic> = []
     digits: Vec<Pic> = []
     score: Vec<Pic> = []
     combo: Vec<Pic> = []
@@ -51,6 +64,8 @@ pub struct Look {
     ink: Option<u32> = .None
     faint: Option<u32> = .None
     keyed: Option<u32> = .None
+    ball_tone: u32 = WHITE
+    star_tone: u32 = 0xFFFFB6C1
 }
 
 const SMALL: u32 = 160
@@ -136,6 +151,8 @@ fn Look.read(mut k: Look, text: str) {
             "version" => { k.age = real(value) ?? 2.7 }
             "songselectactivetext" => { k.ink = colour_of(value) }
             "inputoverlaytext" => { k.keyed = colour_of(value) }
+            "sliderball" => { k.ball_tone = colour_of(value) ?? WHITE }
+            "starbreakadditive" => { k.star_tone = colour_of(value) ?? k.star_tone }
             "songselectinactivetext" => { k.faint = colour_of(value) }
             "animationframerate" => { k.rate = real(value) ?? 0.0 }
             name => { if name.starts_with("combo") && name.len() == 6 && colour_of(value) is .Some(c) { combos.push((name.clone(), c)) } }
@@ -180,6 +197,21 @@ fn Look.dress_from(mut k: Look, mut s: Shelf) needs { Mac } {
     k.spin_glow = s.one("spinner-glow", LARGE)
     k.spin_ring = s.one("spinner-approachcircle", LARGE)
     k.spin_clear = s.one("spinner-clear", LARGE)
+    k.spin_rpm = s.one("spinner-rpm", MIDDLE)
+    k.spin_spin = s.one("spinner-spin", MIDDLE)
+    k.light = s.one("lighting", MIDDLE)
+    k.soot = s.one("cursor-smoke", SMALL)
+    k.ripple = s.one("cursor-ripple", MIDDLE)
+    k.star = s.one("star2", SMALL)
+    k.ball_under = s.one("sliderb-nd", MIDDLE)
+    k.ball_shine = s.one("sliderb-spec", MIDDLE)
+    k.speck_meh = s.one("particle50", SMALL)
+    k.speck_ok = s.one("particle100", SMALL)
+    k.speck_great = s.one("particle300", SMALL)
+    if k.age < 2.0 {
+        k.point_tick = s.one("sliderpoint30", SMALL)
+        k.point_tail = s.one("sliderpoint10", SMALL)
+    }
     k.digits = s.font(k.fonts[0], [])
     k.score = s.font(k.fonts[1], ["dot", "percent"])
     k.combo = s.font(k.fonts[2], ["x"])
@@ -241,11 +273,24 @@ pub fn Look.under(k: Look, top: Look) -> Look {
     out.spin_glow = either(top.spin_glow, k.spin_glow)
     out.spin_ring = either(top.spin_ring, k.spin_ring)
     out.spin_clear = either(top.spin_clear, k.spin_clear)
+    out.spin_rpm = either(top.spin_rpm, k.spin_rpm)
+    out.spin_spin = either(top.spin_spin, k.spin_spin)
+    out.light = either(top.light, k.light)
+    out.soot = either(top.soot, k.soot)
+    out.ripple = either(top.ripple, k.ripple)
+    out.star = either(top.star, k.star)
+    out.ball_under = either(top.ball_under, k.ball_under)
+    out.ball_shine = either(top.ball_shine, k.ball_shine)
+    out.speck_meh = either(top.speck_meh, k.speck_meh)
+    out.speck_ok = either(top.speck_ok, k.speck_ok)
+    out.speck_great = either(top.speck_great, k.speck_great)
+    out.point_tick = either(top.point_tick, k.point_tick)
+    out.point_tail = either(top.point_tail, k.point_tail)
     out
 }
 
 pub fn Look.dressed(k: Look, files: Map<str, str>, map: Beatmap, skin: bool, colours: bool) -> Look needs { Mac } {
-    let top = Look { fonts: k.fonts.clone() }
+    let top = Look { fonts: k.fonts.clone(), age: k.age }
     if skin { top.gather(Shelf { files: files.clone(), sharp: false }) }
     let out = k.under(top)
     if colours {

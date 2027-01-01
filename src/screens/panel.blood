@@ -5,7 +5,7 @@ const MORE_KEYS: [(u32, str); 56] = [(56, "Left shift"), (60, "Right shift"), (5
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
-const NICKNAMES: [(Tweak, str); 22] = [
+const NICKNAMES: [(Tweak, str); 25] = [
     (.News, "updates release"),
     (.Fps, "fps framerate counter"),
     (.Frames, "fps framerate"),
@@ -28,6 +28,9 @@ const NICKNAMES: [(Tweak, str); 22] = [
     (.Folder, "files directory"),
     (.MenuMusic, "intro welcome"),
     (.Voices, "intro welcome"),
+    (.Fountains, "kiai"),
+    (.Lights, "hit lighting"),
+    (.Even, "combo colour normalisation"),
 ]
 @derive(Copy) struct Line { at: u64, y: f32, h: f32, opens: bool, heads: bool = false, part: u64 = 0, row: u64 = 0 }
 

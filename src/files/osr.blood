@@ -40,7 +40,7 @@ pub fn thinned(tape: Vec<Frame>, shift: f64, lanes: bool) -> (Vec<Frame>, Vec<f6
         let f = tape[i]
         let at = (f.at + shift).round_ties_even()
         let held = f.keys & HELD != 0
-        let now = if f.keys & IDLE_KEYS != 0 { keys } else { f.keys & (LEFT | RIGHT) }
+        let now = if f.keys & IDLE_KEYS != 0 { keys } else { f.keys & (LEFT | RIGHT | SMOKE) }
         if held { pauses.push(at) }
         let fresh = out.is_empty() || held || now != keys || (lanes && f.spot != out[out.len() - 1].spot) || at - out[out.len() - 1].at >= SPARSE || i + 1 == tape.len()
         keys = now

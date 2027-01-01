@@ -136,7 +136,8 @@ fn read_frames(text: str) -> Vec<Frame> fails { BadReplay } {
         let bits = numbers[3].to_u64()
         let left: u8 = if bits & 5 != 0 { LEFT } else { 0 }
         let right: u8 = if bits & 10 != 0 { RIGHT } else { 0 }
-        all.push(Frame { at, spot: P { x: numbers[1].to_f32(), y: numbers[2].to_f32() }, keys: left | right })
+        let smoke: u8 = if bits & 16 != 0 { SMOKE } else { 0 }
+        all.push(Frame { at, spot: P { x: numbers[1].to_f32(), y: numbers[2].to_f32() }, keys: left | right | smoke })
     }
     if all.len() >= 2 && all[1].at < all[0].at {
         all[1].at = all[0].at
@@ -176,7 +177,7 @@ fn Game.repeat(mut g: Game, mut r: Reel, to: f64) {
         let f = r.frames[r.next]
         r.next += 1
         g.reach(f.at)
-        if f.keys & HELD != 0 { g.hold(f.keys & 3) } else if f.keys & IDLE_KEYS == 0 { g.step(f.at, f.spot, f.keys) }
+        if f.keys & HELD != 0 { g.hold(f.keys & 3) } else if f.keys & IDLE_KEYS == 0 { g.step(f.at, f.spot, f.keys & (LEFT | RIGHT)) }
     }
 }
 
