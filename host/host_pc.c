@@ -575,7 +575,7 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloosu", "0.12.2", "io.github.blazee5.bloosu");
+    SDL_SetAppMetadata("Bloosu", "0.12.3", "io.github.blazee5.bloosu");
     return SDL_Init(SDL_INIT_VIDEO);
 }
 
