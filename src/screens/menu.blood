@@ -1,6 +1,6 @@
 namespace bloosu
 
-const VERSION: str = "0.10.1"
+const VERSION: str = "0.11.0"
 const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 136.0, AMBER, ICON_RANDOM, "random"), (424.0, 136.0, LIME, ICON_FOLDER, "add map"), (560.0, 136.0, PINK, ICON_CLOSE, "exit")]
 const HIGH: f32 = 100.0
 const WIDEN: f32 = 0.3
