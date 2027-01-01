@@ -47,6 +47,8 @@ pub fn replaced_by(own: str, os: std.os.Os) -> Option<str> {
     .Some(own[..end + 4].clone())
 }
 
+pub fn beside(program: str, name: str) -> str { "${std.path.parent(program.replace("\\", "/")) ?? "."}/$name" }
+
 pub fn kept_args(args: Vec<str>) -> Vec<str> {
     for i in 1..args.len() { if args[i - 1] == "--library" { return [args[i - 1].clone(), args[i].clone()] } }
     []
@@ -98,8 +100,7 @@ fn open_box(file: str, dir: str, target: str) -> Vec<(str, str)> needs { std.sys
         .Windows => {
             let box = "${unpack(file, fresh)?}/bloosu-windows-x64"
             run_within("$box/bloosu.exe", ["--version"])?
-            let into = std.path.parent(target) catch { NotFound => "." }
-            [("$box/${e.name}", if e.name == "bloosu.exe" { target.clone() } else { "$into/${e.name}" }) for e in std.sys.Fs.list(box)?]
+            [("$box/${e.name}", if e.name == "bloosu.exe" { target.clone() } else { beside(target, e.name) }) for e in std.sys.Fs.list(box)?]
         }
         _ => {
             run_within("tar", ["-xzf", file.clone(), "-C", fresh.clone()])?

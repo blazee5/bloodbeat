@@ -42,6 +42,11 @@ test "what is replaced is the app on a Mac and the program elsewhere" {
     assert replaced_by("C:\\Games\\bloosu.exe", .Windows) == .Some("C:\\Games\\bloosu.exe")
 }
 
+test "on Windows the libraries go into the folder of the game" {
+    assert beside("D:\\my games\\bloosu-windows-x64\\bloosu.exe", "SDL3.dll") == "D:/my games/bloosu-windows-x64/SDL3.dll"
+    assert beside("C:/Games/bloosu.exe", "SDL3.dll") == "C:/Games/SDL3.dll"
+}
+
 test "the next start gets the chosen library and no opened files" {
     assert kept_args(["--library", "/osu", "map.osz"]) == ["--library", "/osu"]
     assert kept_args(["map.osz"]).is_empty()

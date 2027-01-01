@@ -15,6 +15,7 @@ done
 git checkout -q src
 cp -r build/bloosu-windows-x64 try/renew/bloosu-windows-x64
 cp try/renew/9.0.1.exe try/renew/bloosu-windows-x64/bloosu.exe
+echo newer >> try/renew/bloosu-windows-x64/swscale-10.dll
 rm try/renew/hub/Bloosu-9.0.1-windows-x64.zip
 (cd try/renew && 7z a -tzip hub/Bloosu-9.0.1-windows-x64.zip bloosu-windows-x64 > /dev/null)
 blood run tools/sign.blood -- 9.0.1 try/renew/hub try/renew/key

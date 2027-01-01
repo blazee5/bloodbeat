@@ -116,22 +116,24 @@ $settings = "$env:APPDATA\Bloosu\settings.json"
 [IO.File]::WriteAllText($settings, ([IO.File]::ReadAllText($settings) -replace '"style":\d', '"style":0'))
 function Get-Told { (& "$App\bloosu.exe" --version | Out-String).Trim() }
 function Get-Spare { Get-ChildItem $App | Where-Object { $_.Name -match '\.(old|new)$' } }
-function Click-Notice { $r = New-Object Hand+Rect; [void][Hand]::GetClientRect($window, [ref]$r); $k = [Math]::Min($r.r / 1280, $r.b / 800); Click ($r.r / 2 / $k - 168) ($r.b / 2 / $k - 50) }
+function Get-Behind { Get-ChildItem "$Renew\bloosu-windows-x64" | Where-Object { (Get-FileHash $_.FullName).Hash -ne (Get-FileHash "$App\$($_.Name)" -ErrorAction SilentlyContinue).Hash } | ForEach-Object Name }
+function Give-Up { Get-Process bloosu -ErrorAction SilentlyContinue | Stop-Process -Force; $hub.Kill(); Start-Sleep 1; exit 1 }
+function Click-Notice { $r = New-Object Hand+Rect; [void][Hand]::GetClientRect($window, [ref]$r); $k = [Math]::Min($r.r / 1280, $r.b / 800); Click 0 ($r.b / 2 / $k - 34) }
 "before: $(Get-Told)"
 Open-Game "log6" "--library", $Library; Start-Sleep 3; Picture "14-ready"
 $busy = [IO.File]::Open("$App\swscale-10.dll", "Open", "Read", "Read")
 Click-Notice; Start-Sleep 5; Picture "14-busy"
 $tried = Test-Path "$env:APPDATA\Bloosu\update\fresh\*\bloosu-windows-x64\bloosu.exe"
-"with a busy file: $(Get-Told), tried $tried, exited $($game.HasExited), spare files: $(Get-Spare)"
+"with a busy file: $(Get-Told), tried $tried, exited $($game.HasExited), spare files: $(Get-Spare), still old: $(Get-Behind)"
 $busy.Close()
-if (-not $tried -or $game.HasExited -or (Get-Told) -ne "bloosu 9.0.0" -or (Get-Spare)) { exit 1 }
+if (-not $tried -or $game.HasExited -or (Get-Told) -ne "bloosu 9.0.0" -or (Get-Spare)) { Give-Up }
 Close-Game "log6"
 Open-Game "log7" "--library", $Library; Start-Sleep 3; Click-Notice
 foreach ($n in 1..40) { if ($game.HasExited) { break }; Start-Sleep -Milliseconds 250 }
 Start-Sleep 5; Picture "15-renewed"
 $next = Get-Process bloosu -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $game.Id }
-"after: $(Get-Told), exited $($game.HasExited), code $($game.ExitCode), running again: $($next.Path), spare files: $(Get-Spare), left: $(Get-ChildItem "$env:APPDATA\Bloosu\update" -ErrorAction SilentlyContinue), in front: $([Hand]::GetForegroundWindow() -eq $next.MainWindowHandle)"
-if (-not $next -or (Get-Told) -ne "bloosu 9.0.1" -or (Get-Spare)) { exit 1 }
+"after: $(Get-Told), exited $($game.HasExited), code $($game.ExitCode), running again: $($next.Path), spare files: $(Get-Spare), still old: $(Get-Behind), left: $(Get-ChildItem "$env:APPDATA\Bloosu\update" -ErrorAction SilentlyContinue), in front: $([Hand]::GetForegroundWindow() -eq $next.MainWindowHandle)"
+if (-not $next -or (Get-Told) -ne "bloosu 9.0.1" -or (Get-Spare) -or (Get-Behind)) { Give-Up }
 $game = $next; $window = $next.MainWindowHandle
 [void][Hand]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; "closed $($next.HasExited)"
 $hub.Kill()
