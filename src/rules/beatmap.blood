@@ -84,6 +84,7 @@ pub struct Beatmap {
     twin: bool = false
     steady: f64 = 0.0
     bands: bool = false
+    aged: f64 = 0.0
 }
 
 pub const CENTRE: P = P { x: 256.0, y: 192.0 }
@@ -453,6 +454,7 @@ fn Beatmap.finish(mut m: Beatmap, marks: Vec<(Pace, bool)>) {
     m.beats.sort_by { a, b => order(a.at, b.at) }
     m.paces = settle_paces(marks)
     m.objects.sort_by { a, b => order(a.start, b.start) }
+    m.aged = m.old_level()
     if m.mode == MANIA {
         m.fall()
         return

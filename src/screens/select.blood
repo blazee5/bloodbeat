@@ -96,7 +96,7 @@ fn App.renew(mut a: App, board: Vec<u64>) needs { std.sys.Fs } {
     let w = m.old_total()
     for i in old {
         let p = a.library.pasts[i].clone()
-        a.library.pasts[i].total = w.renewed(p.played() ?? Mods {}, m.own, p.old, p.best, p.accuracy, p.lost ?? 0)
+        a.library.pasts[i].total = w.renewed(p, m.own)
         a.library.pasts[i].lost = .None
     }
     let c = a.library.songs[a.song].charts[a.chart].clone()

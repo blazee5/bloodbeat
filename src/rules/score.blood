@@ -52,7 +52,7 @@ fn Verdict.chained(v: Verdict, mode: u64, combo: u64) -> f64 {
 
 pub fn Verdict.landed(v: Verdict) -> bool { v is .Great | .Ok | .Meh | .TickHit | .TailHit | .SmallHit | .Perfect | .Good }
 
-@derive(Eq, Show) pub struct Tally {
+@derive(Eq, Show, std.Json) pub struct Tally {
     great: u64 = 0
     ok: u64 = 0
     meh: u64 = 0

@@ -205,13 +205,14 @@ fn Replay.past(r: Replay, replay: str) -> Past {
     let .Some(m) = r.asked() else { return p }
     p.mods = m.label()
     p.rules = m.json()
-    if r.mode == 3 {
-        p.total = renewed_lanes(m, r.total, a)
-        return p
+    p.lost = .Some(t.clone())
+    let most = std.num.max(std.num.max(r.best, t.great + t.ok + t.meh + t.ticks + t.miss), 1).to_f64()
+    let chain = r.best.to_f64() / most
+    p.total = match p.mode {
+        0 => ((500000.0 * chain.pow(1.5) * a + 500000.0 * a.pow(5.0)) * m.worth(Level {})).to_u64(),
+        TAIKO => ((250000.0 * chain + 750000.0 * a.pow(3.6)) * m.flat_worth(TAIKO)).to_u64(),
+        _ => Worth { best: most, chained: LANES_MOST }.renewed(p, Level {}),
     }
-    let chain = r.best.to_f64() / std.num.max(std.num.max(r.best, t.great + t.ok + t.meh + t.miss), 1).to_f64()
-    p.total = ((500000.0 * chain.pow(1.5) * a + 500000.0 * a.pow(5.0)) * m.worth(Level {})).to_u64()
-    p.lost = .Some(t.miss)
     p
 }
 

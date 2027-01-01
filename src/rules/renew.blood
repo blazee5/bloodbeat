@@ -1,6 +1,8 @@
 namespace bloosu
 
-@derive(Copy) pub struct Worth { hits: f64 = 0.0, chained: f64 = 0.0, bonus: f64 = 0.0, share: f64 = 0.0, best: f64 = 0.0 }
+const LANES_MOST: f64 = 1000000.0
+
+@derive(Copy) pub struct Worth { hits: f64 = 0.0, chained: f64 = 0.0, bonus: f64 = 0.0, share: f64 = 0.0, best: f64 = 0.0, keys: u64 = 0 }
 
 fn spins(ms: f64) -> (f64, f64) {
     let halves = (ms / 1000.0 * (477.0 / 60.0) * 2.0).to_u64()
@@ -10,8 +12,8 @@ fn spins(ms: f64) -> (f64, f64) {
     (small, large)
 }
 
-pub fn Beatmap.old_total(m: Beatmap) -> Worth {
-    let each = 12.0 * m.old_level()
+fn Beatmap.old_circles(m: Beatmap) -> Worth {
+    let each = 12.0 * m.aged
     let w = Worth {}
     let (small, large): (f64, f64) = (0.0, 0.0)
     for o in m.objects {
@@ -34,6 +36,87 @@ pub fn Beatmap.old_total(m: Beatmap) -> Worth {
     w
 }
 
+fn lively(points: u64, kiai: bool) -> u64 { if kiai { (points.to_f32() * 1.2).to_u64() } else { points } }
+
+fn Beatmap.roll_gap(m: Beatmap, at: f64) -> f64 {
+    let gap = m.beat_of(at).length / (if m.version >= 8 && (m.tick_rate == 3.0 || m.tick_rate == 6.0 || m.tick_rate == 1.5) { 6.0 } else { 8.0 })
+    while gap < 60.0 { gap *= 2.0 }
+    while gap > 120.0 { gap /= 2.0 }
+    gap
+}
+
+fn Beatmap.old_ticks(m: Beatmap, i: u64) -> u64 {
+    let o = m.objects[i]
+    let gap = m.roll_gap(o.start)
+    let end = o.end + gap.trunc()
+    if i + 1 < m.objects.len() {
+        let next = m.objects[i + 1]
+        if (if next.kind is .Roll { next.start - m.roll_gap(next.start) } else { next.start }) - end <= gap.trunc() { end = o.end }
+    }
+    let (n, at): (u64, f64) = (0, o.start)
+    while at < end {
+        n += 1
+        at += gap
+    }
+    n
+}
+
+fn Beatmap.old_drums(m: Beatmap) -> Worth {
+    let w = Worth {}
+    let (each, combo, fresh): (u64, u64, f64) = (16 * (m.aged.to_u64() + 1), 0, 0.0)
+    for i in 0..m.objects.len() {
+        let o = m.objects[i]
+        let kiai = m.pace_at(if o.kind is .Swell { o.end } else { o.start }).kiai
+        if o.kind is .Roll {
+            let (n, tick) = (m.old_ticks(i), lively(300, kiai))
+            w.bonus += (n * (if o.strong { (tick + tick / 5) * 2 } else { tick })).to_f64()
+            fresh += 10.0 * n.to_f64()
+            continue
+        }
+        let times: f64 = if o.kind is .Swell || o.strong { 2.0 } else { 1.0 }
+        w.chained += (lively(300 + each * (std.num.min(combo, 100) / 10), kiai) - 300).to_f64() * times
+        if o.kind is .Swell {
+            let halves = (((o.end - o.start) / 1000.0 * 7.5).trunc().to_f32() * 1.65).max(1.0).trunc()
+            w.bonus += 300.0 * ((halves * 1.5).max(1.0).trunc().to_f64() + 1.0 + times)
+            fresh += 50.0
+            continue
+        }
+        w.hits += 300.0 * times
+        combo += 1
+    }
+    w.share = if w.bonus > 0.0 { fresh / w.bonus } else { 0.0 }
+    w
+}
+
+fn Beatmap.old_fruits(m: Beatmap) -> Worth {
+    let w = Worth { share: 200.0 / 1100.0 }
+    for o in m.objects {
+        match o.kind {
+            .Banana => { w.bonus += 1100.0 }
+            .Dot => { w.hits += 10.0 }
+            .Drop => {
+                w.hits += 100.0
+                w.best += 1.0
+            }
+            _ => {
+                w.hits += 300.0
+                w.chained += ((w.best - 1.0).max(0.0) * 12.0 * m.aged).trunc()
+                w.best += 1.0
+            }
+        }
+    }
+    w
+}
+
+pub fn Beatmap.old_total(m: Beatmap) -> Worth {
+    match m.mode {
+        TAIKO => m.old_drums(),
+        CATCH => m.old_fruits(),
+        MANIA => Worth { chained: LANES_MOST, keys: if m.cast { m.lanes } else { 0 } },
+        _ => m.old_circles(),
+    }
+}
+
 fn Worth.chain(w: Worth, best: f64, accuracy: f64, miss: f64, part: f64) -> f64 {
     let whole = w.best.pow(1.5)
     let long = squared(best)
@@ -46,17 +129,61 @@ fn Worth.chain(w: Worth, best: f64, accuracy: f64, miss: f64, part: f64) -> f64 
     (0.3 * a.min(b) + 0.7 * a.max(b)).min(0.6 * (a + b)) / whole
 }
 
-pub fn Worth.renewed(w: Worth, mods: Mods, own: Level, old: u64, best: u64, accuracy: f64, miss: u64) -> u64 {
-    let times = old_worth(mods)
-    let chained = (w.chained * times).round_ties_even()
-    let part = if chained + w.bonus > 0.0 { (old.to_f64() - w.hits * accuracy).max(0.0) / (chained + w.bonus) } else if times == 0.0 { 0.0 } else { 1.0 }
-    let more = ((old.to_f64() - w.hits - chained) * w.share).max(0.0)
-    let chain = if best == 0 || accuracy == 0.0 { 0.0 } else if chained + w.bonus == 0.0 { part } else { w.chain(best.to_f64(), accuracy, miss.to_f64(), part) * accuracy }
-    ((500000.0 * chain + 500000.0 * accuracy.pow(5.0) + more).round_ties_even() * mods.worth(own)).round_ties_even().to_u64()
+fn rows(combo: f64) -> f64 {
+    let n = combo.min(LAST_CATCH)
+    0.5 * combo.min(2.0) + (if combo > 2.0 { (n * (n.ln() - 1.0) + 2.0) / LADDER.ln() - 1.0 } else { 0.0 }) + (combo - LAST_CATCH).max(0.0) * LAST_CATCH.ln() / LADDER.ln()
 }
 
-pub fn renewed_lanes(mods: Mods, old: u64, accuracy: f64) -> u64 {
-    let most: f64 = 1000000.0
-    for one in [Mod.NoFail, .Easy, .HalfTime, .Daycore] { if mods.has(one) { most *= 0.5 } }
-    ((150000.0 * old.to_f64() / most + 850000.0 * accuracy.pow(2.0 + 2.0 * accuracy)).round_ties_even() * mods.lanes_worth()).round_ties_even().to_u64()
+fn rows_lost(combo: f64) -> f64 {
+    let n = combo.min(LAST_CATCH)
+    n * (1.0 + LAST_CATCH.ln() - n.ln()) / LADDER.ln()
+}
+
+fn Worth.row(w: Worth, best: f64, miss: f64) -> f64 {
+    if w.best == 0.0 || w.best == best { return 1.0 }
+    if best == 0.0 { return 0.0 }
+    let rest = w.best - best - miss
+    let each = if miss > 0.0 { (rest / miss).floor() } else { rest }
+    let gone = rows(w.best) - rows(best)
+    if each > 0.0 {
+        let times = (rest / each).floor()
+        let left = rest - times * each
+        gone = times * rows_lost(each) + (if left > 0.0 { rows_lost(left) } else { 0.0 })
+    }
+    1.0 - (gone / rows(w.best)).clamp(0.0, 1.0)
+}
+
+fn Worth.times(w: Worth, mode: u64, mods: Mods) -> f64 {
+    let out: f64 = 1.0
+    if mode == CATCH {
+        if mods.has(.Relax) { return 0.0 }
+        for (one, v) in [(Mod.NoFail, 0.5f64), (.Easy, 0.5), (.HalfTime, 0.3), (.Daycore, 0.3), (.Hidden, 1.06), (.HardRock, 1.12), (.DoubleTime, 1.06), (.Nightcore, 1.06), (.Flashlight, 1.12)] { if mods.has(one) { out *= v } }
+        return out
+    }
+    if mode != MANIA { return old_worth(mods) }
+    for one in [Mod.NoFail, .Easy, .HalfTime, .Daycore] { if mods.has(one) { out *= 0.5 } }
+    let keys = (mods.keys() ?? w.keys) * (if mods.has(.DualStages) { 2 } else { 1 })
+    if w.keys == 0 || keys == w.keys { out } else if keys > w.keys { out * 0.9 } else { out * (0.9 - 0.04 * (w.keys - keys).to_f64()) }
+}
+
+pub fn Worth.renewed(w: Worth, p: Past, own: Level) -> u64 {
+    let (mods, t, a, old) = (p.played() ?? Mods {}, p.lost ?? Tally {}, p.accuracy, p.old.to_f64())
+    let times = w.times(p.mode, mods)
+    let chained = (w.chained * times).round_ties_even()
+    let part = if chained + w.bonus > 0.0 { (old - w.hits * a).max(0.0) / (chained + w.bonus) } else if times == 0.0 { 0.0 } else { 1.0 }
+    let more = ((old - w.hits - chained) * w.share).max(0.0)
+    let plain = match p.mode {
+        TAIKO => 250000.0 * part + 750000.0 * a.pow(3.6),
+        CATCH => {
+            let dots = (t.dots + t.dots_lost).to_f64()
+            let small = 400000.0 * dots / (dots + (t.great + t.miss).to_f64()).max(1.0)
+            (1000000.0 - small) * w.row(p.best.to_f64(), t.miss.to_f64()) + small * t.dots.to_f64() / dots.max(1.0)
+        }
+        MANIA => 150000.0 * part + 850000.0 * a.pow(2.0 + 2.0 * a),
+        _ => {
+            let chain = if p.best == 0 || a == 0.0 { 0.0 } else if chained + w.bonus == 0.0 { part } else { w.chain(p.best.to_f64(), a, t.miss.to_f64(), part) * a }
+            500000.0 * chain + 500000.0 * a.pow(5.0)
+        }
+    }
+    ((plain + more).round_ties_even() * mods.worth_in(p.mode, own)).round_ties_even().to_u64()
 }

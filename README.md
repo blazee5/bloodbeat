@@ -172,8 +172,8 @@ Mac and takes the blood from `host/host_mac.m`.
 - star rating and pp counted as in osu!lazer, with the mods you chose, in song select, in the game and in the results
 - a count of plays for each map, from the moment it starts
 - sounds for buttons, lists and switches, made for Bloosu, wood or water
-- your scores of osu!lazer and osu!stable next to each map, and replays you can watch; scores of osu!stable are counted
-  again by the rules of osu!lazer
+- your scores of osu!lazer and osu!stable next to each map, in every mode, and replays you can watch; scores of osu!stable
+  are counted again by the rules of osu!lazer
 - your own scores with their replays, kept apart from osu!
 - replays from `.osr` files, and any replay saved as one that osu!lazer opens
 - pause, speed and going back in a replay, and its analysis: clicks, frames, the way of the cursor, or no cursor at all

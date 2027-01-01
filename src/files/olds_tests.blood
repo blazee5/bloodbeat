@@ -1,6 +1,7 @@
 namespace bloosu
 
 const OLD_MAP: str = "osu file format v14\n\n[General]\nMode: 0\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:7\nApproachRate:9\nSliderMultiplier:1.4\nSliderTickRate:2\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n100,100,1000,1,0\n200,100,1500,2,0,L|340:100,2,140\n300,200,3000,1,0\n256,192,3500,12,0,7500\n100,300,8000,2,0,L|380:300,1,280\n400,300,9500,1,0\n"
+const OLD_DRUM: str = "osu file format v14\n\n[General]\nMode: 1\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:5\nOverallDifficulty:6\nApproachRate:5\nSliderMultiplier:1.4\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,1,0,60,1,0\n6000,-100,4,1,0,60,0,1\n\n[HitObjects]\n"
 const OLD_TICKS: u64 = 637_000_000_001_234_567
 const OLD_TAPE: str = "theirmap-132088768001234567.osr"
 
@@ -35,9 +36,9 @@ fn old_list(olds: Vec<Old>) -> Vec<u8> {
 test "scores of osu!stable are read with the replays that are still there" {
     let tapes: Set<str> = Set.new()
     tapes.insert(OLD_TAPE.clone())
-    let bytes = old_list([Old { bits: 72, total: 2608, best: 9 }, Old { mode: 1 }, Old { bits: 1 << 23, ticks: 5 }, Old { mode: 3, hits: [10, 0, 0, 10, 0, 0], total: 980_000 }])
+    let bytes = old_list([Old { bits: 72, total: 2608, best: 9 }, Old { mode: 1 }, Old { bits: 1 << 23, ticks: 5 }, Old { mode: 2 }, Old { mode: 3, hits: [10, 0, 0, 10, 0, 0], total: 980_000 }, Old { mode: 4 }])
     let pasts = read_olds(bytes, tapes, "/osu/Data/r")?
-    assert pasts.len() == 3 && pasts[2].mode == MANIA && pasts[1].replay.is_empty()
+    assert [p.mode for p in pasts] == [0, TAIKO, 0, CATCH, MANIA] && pasts[2].replay.is_empty() && !pasts[1].replay.is_empty()
     let p = pasts[0].clone()
     assert p.by == "Someone" && p.chart == "theirmap" && p.old == 2608 && p.best == 9 && p.accuracy == 1.0 && p.grade == "SS"
     assert p.date == 1_564_403_200 && p.replay == "/osu/Data/r/$OLD_TAPE" && !p.own && !p.is_brought()
@@ -56,7 +57,31 @@ test "old totals become the ones lazer gives them" {
     cases.push((Old { bits: 256, total: 2014 }, 270_875))
     for c in cases {
         let p = read_olds(old_list([c.0]), Set.new(), "")?[0].clone()
-        assert m.old_total().renewed(p.played() ?? Mods {}, m.own, p.old, p.best, p.accuracy, p.lost ?? 0) == c.1
+        assert m.old_total().renewed(p, m.own) == c.1
+    }
+}
+
+test "old totals of taiko, catch and mania become the ones lazer gives them, on maps of osu! too" {
+    let drum = OLD_DRUM.clone()
+    for i in 0..32u64 { drum.push("256,192,${1000u64 + 250 * i},1,${if i % 8 == 0 { 4u64 } else { 0 }}\n") }
+    drum.push("100,100,10000,2,0,L|380:100,1,280\n256,192,12000,12,0,14000\n")
+    let cases: Vec<(str, Old, u64)> = []
+    cases.push((OLD_MAP.clone(), Old { mode: 1, hits: [3, 0, 0, 0, 0, 0], total: 9900, best: 3 }, 818_288))
+    cases.push((OLD_MAP.clone(), Old { mode: 1, bits: 72, hits: [2, 1, 0, 0, 0, 0], total: 7000, best: 3 }, 508_929))
+    cases.push((drum.clone(), Old { mode: 1, hits: [32, 0, 0, 2, 0, 0], total: 30_000, best: 32 }, 960_112))
+    cases.push((drum.clone(), Old { mode: 1, bits: 16, hits: [24, 6, 0, 1, 1, 2], total: 17_000, best: 20 }, 521_491))
+    cases.push((drum.clone(), Old { mode: 1, bits: 258, hits: [30, 0, 0, 0, 0, 2], total: 9000, best: 15 }, 89_176))
+    cases.push((OLD_MAP.clone(), Old { mode: 2, hits: [9, 4, 14, 0, 0, 0], total: 40_000, best: 13 }, 1_006_453))
+    cases.push((OLD_MAP.clone(), Old { mode: 2, bits: 24, hits: [8, 3, 10, 0, 4, 2], total: 21_000, best: 7 }, 201_372))
+    cases.push((OLD_MAP.clone(), Old { mode: 2, bits: 128, hits: [9, 4, 14, 0, 0, 0], total: 30_000, best: 13 }, 100_488))
+    cases.push((OLD_MAP.clone(), Old { mode: 3, hits: [4, 0, 0, 4, 0, 0], total: 1_000_000, best: 8 }, 972_583))
+    cases.push((OLD_MAP.clone(), Old { mode: 3, bits: 1 << 15, hits: [4, 1, 0, 3, 1, 1], total: 780_000, best: 6 }, 466_394))
+    cases.push((OLD_MAP.clone(), Old { mode: 3, bits: (1 << 18) + 64, hits: [2, 1, 0, 6, 0, 0], total: 850_000, best: 9 }, 673_893))
+    cases.push((OLD_MAP.clone(), Old { mode: 3, bits: (1 << 25) + (1 << 15) + 2, hits: [4, 1, 0, 3, 1, 1], total: 300_000, best: 6 }, 210_697))
+    for c in cases {
+        let m = Beatmap.cast_to(c.0, Mods {}, c.1.mode.to_u64())?
+        let p = read_olds(old_list([c.1]), Set.new(), "")?[0].clone()
+        assert m.old_total().renewed(p, m.own) == c.2
     }
 }
 
@@ -82,6 +107,24 @@ test "old scores of a map get their place when the map is chosen" {
         a.rank()
         assert [a.library.pasts[i].total for i in a.board] == [1_024_414, 980_000, 954_731]
         assert a.top_of(a.library.songs[0].charts[0]) == .Some(1)
+    }
+}
+
+test "an old score of taiko, catch or mania on a map of osu! is in the list of its own mode" {
+    provide { std.sys.MemFs, Mac } {
+        put("/s/old.osu", OLD_MAP)?
+        let a = three_songs()
+        a.library.songs[0].charts[0].file = "/s/old.osu"
+        a.library.songs[0].charts[0].md5 = "theirmap"
+        a.library.pasts = read_olds(old_list([Old { bits: 72, total: 2608, best: 9 }, Old { mode: 1, hits: [3, 0, 0, 0, 0, 0], total: 9900, best: 3 }, Old { mode: 2, hits: [9, 4, 14, 0, 0, 0], total: 40_000, best: 13 }, Old { mode: 3, bits: 1 << 15, hits: [4, 1, 0, 3, 1, 1], total: 780_000, best: 6 }]), Set.new(), "")?
+        a.rank()
+        a.sift()
+        a.choose(0, 0)
+        for (mode, total) in [(TAIKO, 818_288u64), (CATCH, 1_006_453), (MANIA, 466_394), (0, 954_731)] {
+            a.choose_rule(mode, WINDOWED)
+            assert [a.library.pasts[i].total for i in a.board] == [total]
+            assert a.top_of(a.library.songs[0].charts[0]) == .Some(a.board[0])
+        }
     }
 }
 

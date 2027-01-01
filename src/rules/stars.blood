@@ -844,7 +844,7 @@ fn Beatmap.old_level(m: Beatmap) -> f64 {
     for r in m.rests { still += r.to.round_ties_even().to_i64() - r.from.round_ties_even().to_i64() }
     let drain = (m.objects[n - 1].start.round_ties_even().to_i64() - m.objects[0].start.round_ties_even().to_i64() - still) / 1000
     let dense: f32 = if drain == 0 { 16.0 } else { (n.to_f64() / drain.to_f64() * 8.0).to_f32().clamp(0.0, 16.0) }
-    ((m.own.drain.to_f64() + m.own.hard.to_f64() + m.own.size.to_f64() + dense.to_f64()) / 38.0 * 5.0).round_ties_even()
+    ((m.own.drain.to_f64() + m.own.hard.to_f64() + (if m.mode == TAIKO { 2.0 } else { m.own.size.to_f64() }) + dense.to_f64()) / 38.0 * 5.0).round_ties_even()
 }
 
 fn Strength.count(mut s: Strength, m: Beatmap, count: u64) {
