@@ -21,7 +21,7 @@
 #include "film.c"
 #include "sounds/clips.h"
 
-enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, TALLEST = 16384 };
+enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, TALLEST = 16384, DUSK_W = 320, DUSK_H = 200 };
 enum { HANGS, HUNG, TORN };
 static const double LONGEST = 120.0;
 enum { NOTHING = 7, FILED = 48 };
@@ -900,8 +900,24 @@ static id<MTLTexture> upload(CGImageRef image, bool mips, MTLTextureUsage usage)
     return t;
 }
 
+static CGImageRef dusk(void) {
+    uint32_t bits[DUSK_W * DUSK_H];
+    for (int i = 0; i < DUSK_W * DUSK_H; i++) {
+        float k = (float)(i / DUSK_W) / (DUSK_H - 1);
+        bits[i] = 0xFF000000 | (uint32_t)(0x3A - 0x28 * k + 0.5f) << 16 | (uint32_t)(0x16 - 0x0F * k + 0.5f) << 8 | (uint32_t)(0x20 - 0x15 * k + 0.5f);
+    }
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx = CGBitmapContextCreate(bits, DUSK_W, DUSK_H, 8, DUSK_W * 4, space, kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
+    CGImageRef out = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    CGColorSpaceRelease(space);
+    return out;
+}
+
 static bool load_cover(const uint8_t *path, size_t len, id<MTLTexture> __strong *sharp, id<MTLTexture> __strong *soft) {
-    CGImageRef image = open_image(path, len, 1920), small = open_image(path, len, 1280);
+    CGImageRef image = len ? open_image(path, len, 1920) : NULL, small = len ? open_image(path, len, 1280) : NULL;
+    if (!image) image = dusk();
+    if (!small) small = dusk();
     bool ok = image && small;
     if (ok) {
         *sharp = upload(image, true, MTLTextureUsageShaderRead);
@@ -1540,6 +1556,7 @@ static void close_song(ExtAudioFileRef file, Plain *p) {
 }
 
 static ExtAudioFileRef open_song(const char *path, double rate, double *pad, Plain *p) {
+    if (!*path) return NULL;
     CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)path, (CFIndex)strlen(path), false);
     AudioFileID id = starts_with_ogg(path) ? open_vorbis(path, p) : NULL;
     AudioFileTypeID hints[] = { 0, kAudioFileMP3Type };

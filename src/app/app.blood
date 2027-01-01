@@ -983,7 +983,7 @@ fn App.keep_music(mut a: App) needs { Mac, std.sys.Fs } {
         if a.now - a.asked_at > 0.15 { a.play_song(Mac.song_at(a.now), mods, speed.rate) }
         return
     }
-    if (stale && a.now - a.chosen < 0.18) || (!stale && Mac.song_over() == 0) { return }
+    if (stale && a.now - a.chosen < 0.18) || (!stale && (Mac.song_over() == 0 || (a.screen is .Select && a.tune.is_empty()))) { return }
     if !stale && a.screen is .Menu {
         a.next_song()
         return
