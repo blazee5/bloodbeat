@@ -7,6 +7,7 @@ const HOLDS: u64 = 128
 const RELEASE_EASE: f64 = 1.5
 const HARDER: f64 = 1.4
 const SPUN_LONG: f64 = 100.0
+const MISS_FADE: f64 = 150.0
 const ROLLED: f64 = 2147483648.0
 
 pub struct Lane { notes: Vec<u64> = [], front: u64 = 0 }
@@ -158,6 +159,7 @@ fn Game.land_tail(mut g: Game, i: u64, verdict: Verdict) {
     if !verdict.landed() && g.fates[i].head is .None { g.land(i, .Miss) }
     g.shut(i, verdict.landed())
     g.finish_note(i)
+    if verdict.landed() { g.pass_over(g.map.objects[i].lane, g.map.objects[i].end) }
 }
 
 fn Game.shut(mut g: Game, i: u64, whole: bool) {
@@ -190,14 +192,23 @@ fn Game.catch(mut g: Game, i: u64) -> bool {
     true
 }
 
+fn Game.stays(g: Game, i: u64) -> bool {
+    let f = g.fates[i]
+    !f.done || (g.now - f.done_at < MISS_FADE && !(if g.map.objects[i].kind is .Hold { f.parts[0] } else { f.head }).landed())
+}
+
+fn Game.is_late(g: Game, k: u64, j: u64) -> bool {
+    for i in g.lanes[k].notes[j + 1..] { if g.stays(i) { return g.now >= g.map.objects[i].start } }
+    false
+}
+
 fn Game.press_lane(mut g: Game, k: u64) {
     let n = g.lanes[k].notes.len()
     let j = g.lanes[k].front
     while j < n {
         let i = g.lanes[k].notes[j]
         if g.map.objects[i].start - g.now > g.windows.miss { break }
-        let late = j + 1 < n && g.now >= g.map.objects[g.lanes[k].notes[j + 1]].start
-        if !late && !g.fates[i].done && g.catch(i) { return }
+        if !g.fates[i].done && !g.is_late(k, j) && g.catch(i) { return }
         j += 1
     }
     if n == 0 { return }

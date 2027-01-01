@@ -133,6 +133,26 @@ test "a later note takes the press and the earlier one is missed" {
     assert g.score.combo == 0
 }
 
+test "two notes at once in one lane take two presses" {
+    let g = held("0,192,1000,1,0\n0,192,1000,1,0\n128,192,3000,1,0", [(1010.0, 1), (1040.0, 0), (1080.0, 1), (1100.0, 0), (3000.0, 2), (3050.0, 0)])?
+    assert g.score.tally.miss == 0 && g.score.best == 3 && g.total() == 672_867
+}
+
+test "the end of a hold drops what ended before it in the lane" {
+    let g = held("0,192,1000,128,0,1500:0:0:0:0:\n0,192,1200,128,0,1510:0:0:0:0:\n128,192,1600,1,0\n128,192,3000,1,0", [(1205.0, 1), (1505.0, 0), (1600.0, 2), (1620.0, 0), (3000.0, 2), (3050.0, 0)])?
+    assert g.is_judged(0, .Miss, .Miss) && g.is_judged(1, .Perfect, .Perfect)
+    assert g.score.best == 2 && g.total() == 277_200
+}
+
+test "a hold can be caught again after a note inside it, hit at once and missed when it is gone" {
+    let inside = "0,192,1000,128,0,2000:0:0:0:0:\n0,192,1100,1,0\n128,192,3000,1,0"
+    let hit = held(inside, [(1005.0, 1), (1050.0, 0), (1105.0, 1), (1120.0, 0), (1300.0, 1), (1995.0, 0), (3000.0, 2), (3050.0, 0)])?
+    assert hit.is_judged(0, .Perfect, .Meh) && hit.fates[1].head is .Perfect && hit.total() == 467_754
+    let missed = held(inside, [(1005.0, 1), (1050.0, 0), (1300.0, 1), (1310.0, 0), (1900.0, 1), (1995.0, 0), (3000.0, 2), (3050.0, 0)])?
+    assert missed.is_judged(0, .Perfect, .Meh) && missed.fates[1].head is .Miss && missed.total() == 186_160
+    assert held(inside, [(1005.0, 1), (1050.0, 0), (1300.0, 1), (1995.0, 0)])?.is_judged(0, .Perfect, .Miss)
+}
+
 test "each lane has its own key" {
     let g = held("0,192,1000,1,0\n128,192,1000,1,0", [(1000.0, 1), (1040.0, 3), (1100.0, 0)])?
     assert g.fates[0].head is .Perfect && g.fates[1].head is .Great

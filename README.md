@@ -228,8 +228,10 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   change the notes or their end, Invert, Hold Off, No Release and Dual Stages, gave the same notes, stars and pp on those
   maps and on 27 mania maps, and the same plays on 18 to 20 of them for each of 7 sets of mods.
   Maps for 11 to 18 keys were checked on 27 mania maps widened by a script, because the library had none: the same notes,
-  stars and pp, and the same plays on 23. On the other 4 the script had put two notes on one place, where osu! depends on
-  how long the sounds of the skin are.
+  stars and pp, and the same plays on 23. On the other 4 two notes stand in one place, and there osu! depends on the
+  scroll speed and on how long the sounds of the skin are: with another speed or skin it agrees with itself on 21 to 23
+  of the 27 maps. In Bloosu every press takes one note, whatever the settings, as in osu! without those sounds: 25 maps
+  were the same there, as many as between two scroll speeds of osu!.
 - **Hidden, Fade In, Cover and Flashlight in mania** hide what they hide in osu!: the numbers come from its code, and the
   pictures were not compared side by side.
 - **Taiko and catch** were checked against the code of osu! 2026.1231: every taiko and catch map of one library and 48
