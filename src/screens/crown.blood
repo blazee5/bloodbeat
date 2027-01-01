@@ -44,8 +44,9 @@ fn App.may_rule(a: App) -> bool { a.screen is .Menu | .Select }
 
 fn clock_wide(face: Watch) -> f32 {
     match face {
-        .Full => 122.0,
-        .Running | .Digital => 95.0,
+        .Full => 142.0,
+        .Running => 115.0,
+        .Digital => 97.0,
         .Analog => DIAL * 2.0 + 26.0,
     }
 }

@@ -13,6 +13,10 @@ folder and never writes to it.
 > to browse maps, to look for a new version and, if you sign in, to read your profile and the rankings of maps. Blood
 > itself is pre-alpha.
 
+> [!WARNING]
+> The whole project is made with AI, so there may be bugs. If you find one, please
+> [open an issue](https://github.com/blazee5/bloosu/issues).
+
 ## Run
 
 [Download Bloosu](https://github.com/blazee5/bloosu/releases/latest) for your system and unpack it.
