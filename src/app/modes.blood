@@ -41,5 +41,6 @@ fn App.turn_mode(mut a: App, mode: u64) needs { Mac, std.sys.Fs } {
     a.enter_mode(mode)
     a.keep()
     a.resift()
+    a.peek()
     if a.shelves.is_empty() { a.say("no ${MODE_NAMES[a.mode()]} maps here") }
 }
