@@ -117,6 +117,7 @@ pub struct App {
     slid: Drift = Drift {}
     tuning: bool = false
     tuned: Drift = Drift {}
+    sunk: Drift = Drift {}
     typing: Option<u64> = .None
     facts: Facts = Facts {}
     warm: Vec<f32> = Vec.filled(WARMS, 0.0)
@@ -790,6 +791,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.stack.flow(a.passed)
     a.slid.flow(a.passed)
     a.tuned.flow(a.passed)
+    a.sunk.flow(a.passed)
     a.tick_meters()
     a.tell_still()
     if a.screen is .Select { a.dress(c.room) }

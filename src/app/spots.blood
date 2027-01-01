@@ -28,15 +28,15 @@ const SPOT_TAB: u64 = 134
 const SPOT_HALT: u64 = 142
 const SPOT_SKIP: u64 = 146
 const SPOT_GROUP: u64 = 147
-const SPOT_PACE: u64 = 150
-const SPOT_END: u64 = 151
-const SPOT_RUN: u64 = 152
-const SPOT_STOP: u64 = 153
-const SPOT_REEL: u64 = 154
-const SPOT_MORE: u64 = 155
-const SPOT_SAVE: u64 = 156
-const SPOT_RELEASE: u64 = 157
-const WARMS: u64 = 158
+const SPOT_PACE: u64 = 151
+const SPOT_END: u64 = 152
+const SPOT_RUN: u64 = 153
+const SPOT_STOP: u64 = 154
+const SPOT_REEL: u64 = 155
+const SPOT_MORE: u64 = 156
+const SPOT_SAVE: u64 = 157
+const SPOT_RELEASE: u64 = 158
+const WARMS: u64 = 159
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 

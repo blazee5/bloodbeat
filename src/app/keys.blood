@@ -49,6 +49,12 @@ fn App.touch_keys(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
         a.toggle_sorting()
         return true
     }
+    if with == CTRL && t.code == KEY_H && a.screen is .Play && a.watches() && !a.retro() {
+        a.settings.side_panel = !a.settings.side_panel
+        a.say("replay settings: ${if a.settings.side_panel { "shown" } else { "hidden" }}")
+        a.keep()
+        return true
+    }
     if t.code == F10 {
         a.settings.clicks = !a.settings.clicks
         a.say("mouse buttons ${if a.settings.clicks { "hit notes" } else { "do nothing in play" }}")

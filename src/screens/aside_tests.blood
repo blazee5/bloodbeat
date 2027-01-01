@@ -65,6 +65,21 @@ test "the settings beside a loading map fit the smallest screen and never overla
     assert all.len() == 3 && y <= ROOM.h
 }
 
+test "a replay adds the analysis, and all of the panel can be reached with the wheel" {
+    let a = loading()
+    a.screen = .Play
+    a.play.reel = .Some(Reel { frames: [] })
+    a.advice = advice(hits(60, 12.0, 4.0), 0.0)
+    a.flow.aside = 1.0
+    let all = a.groups(ROOM)
+    assert all.len() == 4 && all[3].title == "ANALYSIS SETTINGS" && all[3].sides.len() == 5
+    a.sunk.jump(a.aside_over(ROOM))
+    let last = a.groups(ROOM)[3].area
+    assert last.y + last.h <= ROOM.h
+    a.settings.side_panel = false
+    assert a.groups(ROOM).is_empty()
+}
+
 test "the last play is offered for calibration only on its own map and only when it changes something" {
     let a = loading()
     assert a.goal_shift().is_none()

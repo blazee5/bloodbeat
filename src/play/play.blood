@@ -782,7 +782,7 @@ pub fn Play.draw_pointer(p: Play, mut c: Paint, l: Look, s: Settings, place: P, 
 }
 
 pub fn Play.draw_cursor(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) {
-    if p.game.map.mods.has(.Cinema) || p.game.map.lanes > 0 { return }
+    if p.game.map.mods.has(.Cinema) || p.game.map.lanes > 0 || (s.no_cursor && s.style == 0 && p.reel is .Some(_)) { return }
     let f = p.field(c.room, at)
     let size = p.pointer_size(s)
     c.veil = p.ghost
@@ -830,6 +830,7 @@ fn Play.draw_field(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f6
         p.draw_approach(mut c, l, f, i, at)
     }
     p.draw_marks(mut c, l, f, at)
+    p.draw_traces(mut c, s, f, at)
     p.draw_bubbles(mut c, f, at)
     p.draw_blinds(mut c, f, at)
     if g.map.mods.has(.Flashlight) {
