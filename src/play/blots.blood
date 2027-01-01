@@ -13,6 +13,7 @@ pub fn stains(events: [Event]) -> Vec<Blot> { [Blot { at: e.at, verdict: e.verdi
 pub fn Beatmap.blots(move m: Beatmap, reel: Reel) -> Vec<Blot> {
     let r = reel.timed(m.version)
     let g = Game.new(move m)
+    g.walks = g.map.walks_by(r.exact)
     g.follow(mut r, std.f64.INFINITY)
     stains(g.events)
 }
@@ -32,4 +33,39 @@ fn App.last_blots(a: App) -> Vec<Blot> needs { std.sys.Fs } {
     let (reel, mods) = a.fetch(past) catch { std.sys.IoError { .. } | BadReplay.Truncated | BadReplay.Malformed | Broken.NoReplay | Broken.NoMaps | Broken.NoScreen | Broken.NoPicture => return [] }
     let map = a.read_map(mods) catch { std.sys.IoError { .. } | std.Malformed { .. } | BadMap.NotMap | BadMap.Line { .. } => return [] }
     map.blots(reel)
+}
+
+const RUNUP: f64 = 1500.0
+const AFRESH: f64 = 700.0
+const KEY_M: u32 = 46
+
+pub fn falls(blots: [Blot]) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for b in blots { if b.verdict.slips_up() && (out.is_empty() || b.at - out[out.len() - 1] >= RUNUP) { out.push(b.at) } }
+    out
+}
+
+pub fn beside_fall(stops: [f64], at: f64, ahead: bool, slack: f64) -> Option<f64> {
+    let best: Option<f64> = .None
+    for s in stops {
+        if ahead && s > at + 1.0 { return .Some(s) }
+        if !ahead && s < at - slack { best = .Some(s) }
+    }
+    best
+}
+
+fn App.own_blots(a: App) -> Vec<Blot> needs { std.sys.Fs } {
+    let .Some(reel) = a.watching else { return [] }
+    let map = a.read_map(a.watched) catch { std.sys.IoError { .. } | std.Malformed { .. } | BadMap.NotMap | BadMap.Line { .. } => return [] }
+    map.blots(reel)
+}
+
+fn App.to_fall(mut a: App, ahead: bool) needs { Mac, std.sys.Fs } {
+    let run = RUNUP * a.rate()
+    let stops = [s - run for s in falls(a.blots)]
+    let .Some(to) = beside_fall(stops, a.place(), ahead, if a.halt is .Still { 1.0 } else { AFRESH * a.rate() * a.quick }) else {
+        a.say(if stops.is_empty() { "this play has no misses" } else if ahead { "no misses after this" } else { "no misses before this" })
+        return
+    }
+    a.seek(to)
 }

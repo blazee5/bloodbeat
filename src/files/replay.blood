@@ -197,6 +197,8 @@ fn Game.repeat(mut g: Game, mut r: Reel, to: f64) {
 
 pub fn Replay.reel(r: Replay) -> Reel { Reel { frames: r.frames.clone(), pauses: r.pauses.clone(), pressed: r.version >= LAZER_REPLAY } }
 
+pub fn Beatmap.walks_by(m: Beatmap, exact: bool) -> bool { m.mode == CATCH && !m.mods.has(.Relax) && exact }
+
 pub fn Game.follow(mut g: Game, mut r: Reel, to: f64) {
     if r.pressed { g.relaxed = false }
     if r.exact {

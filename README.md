@@ -212,6 +212,8 @@ Mac and takes the blood from `host/host_mac.m`.
 - your own scores with their replays, kept apart from osu!
 - replays from `.osr` files, and any replay saved as one that osu!lazer opens
 - pause, speed and going back in a replay, and its analysis: clicks, frames, the way of the cursor, or no cursor at all
+- misses of a replay marked on its bar, with a button to go from one to the next, and notes hidden by Hidden, Flashlight
+  and other mods shown when you want to see them
 - statistics of a play: the parts of its pp, where the hits landed, the average error and the unstable rate
 - a button to skip an intro or the rest of a storyboard, and the time that is left in a break
 - an audio offset for each map, with advice after a play, or set by itself
@@ -329,6 +331,8 @@ select ← and → without Ctrl or Alt still choose maps.
 | in a replay: Space, then , and . | pause, then one frame back or forward; the speed is in the panel on the right |
 | in a replay, in the look of osu!stable: F, 5, 6 to 9 | next speed, pause, speed from 1x to 4x |
 | in a replay: Shift, held | twice as fast |
+| in a replay: M, Shift+M | to the next miss, to the one before |
+| in a replay: H | show or hide again the notes that Hidden, Flashlight and other mods hide |
 | in a replay: Ctrl+H | show or hide the panel on the right |
 | on the results: Enter, or a click on the card | the statistics of the play, in the lazer look |
 | on the results: ` or Space | play again |

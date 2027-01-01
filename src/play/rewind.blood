@@ -92,6 +92,11 @@ fn App.touch_replay(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         SPACE | MOUSE_MIDDLE => a.freeze(),
         COMMA => a.step(false),
         DOT => a.step(true),
+        KEY_M => a.to_fall(t.with() != SHIFT),
+        KEY_H if a.play.game.map.mods.veiled() => {
+            a.bare()
+            a.say("hidden notes: ${if a.settings.bared { "shown" } else { "as in the play" }}")
+        }
         _ => {}
     }
 }
@@ -106,6 +111,12 @@ fn App.draw_seek(a: App, mut c: Paint, at: f64) needs { Mac } {
     let h: f32 = if near { 7.0 } else { 2.5 }
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h }, 0.0, 0x40FFFFFF)
     c.plate(Area { x: 0.0, y: 0.0, w: r.w * part, h }, 0.0, if near { ROSE } else { faded(WHITE, 0.75) })
+    for b in a.blots {
+        let slip = b.verdict.slips_up()
+        if !slip && !near { continue }
+        let tall = if slip { h + 5.0 } else { h }
+        c.plate(Area { x: r.w * part_of(b.at, first, (last - first).max(1.0)) - 1.0, y: 0.0, w: 2.0, h: tall }, 0.0, faded(b.verdict.stain(), if slip { 1.0 } else { 0.5 }))
+    }
     if !near { return }
     let x = (r.w * part).clamp(8.0, r.w - 8.0)
     c.disc(P { x, y: h / 2.0 + 2.0 }, 8.0, WHITE)

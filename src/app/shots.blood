@@ -85,6 +85,14 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.shoot_lobby(mut c, "$out/load.png")?
     a.screen = .Play
     a.shoot_play(mut c, "$out/play", times)?
+    a.flow.aside = 1.0
+    a.pointer = P { x: c.room.w * 0.4, y: 4.0 }
+    c.start()
+    a.play.draw(mut c, a.play.album.look, a.settings, a.play.game.now)
+    a.draw_seek(mut c, a.play.game.now)
+    a.draw_aside(mut c)
+    shoot(c, "$out/replay.png")?
+    a.pointer = P {}
     a.halt = .Menu
     a.passed = 10.0
     a.move_on()

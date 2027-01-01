@@ -118,3 +118,30 @@ test "the buttons of the playback row never overlap" {
     for i in 1..LEAPS.len() { assert leap_area(row, i).x >= leap_area(row, i - 1).x + leap_area(row, i - 1).w }
     assert leap_area(row, 6).x + 30.0 <= row.w
 }
+
+test "a replay with hidden notes can show them, and only then is there such a switch" {
+    let a = loading()
+    a.screen = .Play
+    a.play.reel = .Some(Reel { frames: [] })
+    a.flow.aside = 1.0
+    assert !a.play.veils(.Hidden) && !a.groups(ROOM)[3].sides.any { s => s.handle is .Bared }
+    a.play.game.map.mods = Mods {}.toggled(.Hidden)
+    assert a.play.veils(.Hidden) && a.play.hides() && a.groups(ROOM)[3].sides.any { s => s.handle is .Bared }
+    a.play.bared = true
+    assert !a.play.veils(.Hidden) && !a.play.hides() && a.play.game.map.mods.has(.Hidden)
+    a.play.game.map.lanes = 4
+    assert a.groups(ROOM).len() == 4 && a.groups(ROOM)[3].sides.len() == 1
+}
+
+test "the buttons of misses are there only when something was lost, and do not overlap" {
+    let a = loading()
+    a.screen = .Play
+    a.play.reel = .Some(Reel { frames: [] })
+    a.flow.aside = 1.0
+    a.blots = [Blot { at: 10.0, verdict: .Ok }]
+    assert !a.groups(ROOM)[0].sides.any { s => s.handle is .Falls }
+    a.blots = [Blot { at: 10.0, verdict: .Miss }]
+    let row = a.groups(ROOM)[0].sides[2]
+    assert row.handle is .Falls
+    assert fall_area(row.area, 0).x + 30.0 <= fall_area(row.area, 1).x && fall_area(row.area, 1).x + 30.0 <= row.area.x + row.area.w
+}

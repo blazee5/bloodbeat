@@ -85,7 +85,7 @@ fn Mods.turned_stern(m: Mods) -> Mods {
 fn App.practise(mut a: App) needs { Mac, std.sys.Fs } {
     let d = a.play.game.map.drill(a.play.game.now)
     d.mods = d.mods.lasting()
-    d.blots = a.play.blots.clone()
+    d.blots = if a.watches() { a.blots.clone() } else { a.play.blots.clone() }
     a.drill = .Some(move d)
     a.watching = .None
     a.watched = Mods {}

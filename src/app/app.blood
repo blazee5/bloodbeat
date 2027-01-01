@@ -25,6 +25,7 @@ pub struct App {
     mods: Mods = Mods {}
     watching: Option<Reel> = .None
     drill: Option<Drill> = .None
+    blots: Vec<Blot> = []
     watched: Mods = Mods {}
     halt: Halt = .None
     row: u64 = 0
@@ -387,7 +388,8 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
         play.game.cursor = a.play.game.cursor
         if mods.has(.Autopilot) { play.path = play.game.map.perform().frames }
     }
-    play.game.walks = play.game.map.mode == CATCH && !mods.has(.Relax) && (if play.reel is .Some(r) { r.exact } else { true })
+    play.game.walks = play.game.map.walks_by(if play.reel is .Some(r) { r.exact } else { true })
+    play.bared = a.settings.bared && play.reel is .Some(_)
     play.game.gentle = a.settings.first_ring
     if (a.drill is .Some(_) && !mods.strict()) || a.tries() { play.game.health.lives = std.u64.MAX }
     if a.drill is .Some(d) && d.moved {
@@ -466,6 +468,7 @@ fn App.launch(mut a: App) needs { Mac, std.sys.Fs } {
         from = from.min(a.play.board.start)
         if !a.watches() { a.count_play() }
     }
+    a.blots = a.own_blots()
     a.gather_rivals()
     a.play_song(from, a.play.game.map.mods, a.rate())
     a.parting = .None

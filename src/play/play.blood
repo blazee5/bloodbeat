@@ -72,6 +72,7 @@ pub struct Play {
     spun_at: f64 = -1000000.0
     aims: Vec<Shot> = []
     blots: Vec<Blot> = []
+    bared: bool = false
 }
 
 const COLOURS: [u32; 4] = [0xFFC000, 0x00CA00, 0x127CFF, 0xF21839]
@@ -342,7 +343,7 @@ fn draw_piece(mut c: Paint, l: Look, base: Vec<Pic>, over: Vec<Pic>, at: P, k: f
 }
 
 fn Play.draw_circle(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u64, at: f64) needs { Mac } {
-    if p.game.map.mods.has(.Traceable) && !p.spared(i) { return }
+    if p.veils(.Traceable) && !p.spared(i) { return }
     let stance = p.tumbled(i, p.game.head(i, at))
     let even = stance.x == stance.y && stance.turn == 0.0
     let middle = f.on(stance.at)
@@ -356,7 +357,7 @@ fn Play.draw_circle(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
 fn Play.draw_note(p: Play, mut c: Paint, l: Look, s: Settings, unit: f32, i: u64, at: f64, middle: P, size: f32) needs { Mac } {
     let o = p.game.map.objects[i]
     let fate = p.game.fates[i]
-    let alpha = p.dawn(i, at, if p.game.map.mods.has(.Hidden) { o.preempt * 0.4 } else { o.fade }) * p.shade(i, at)
+    let alpha = p.dawn(i, at, if p.veils(.Hidden) { o.preempt * 0.4 } else { o.fade }) * p.shade(i, at)
     let r = p.game.map.radius() * unit * size
     let k = p.game.map.scale * unit * size
     let tint = p.tones[i].0
@@ -424,7 +425,7 @@ fn Play.draw_slider(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
     let r = m.radius() * f.k * stance.x
     let size = m.scale * f.k * stance.x
     let hidden = p.hides()
-    let bare = m.mods.has(.Traceable) && !p.spared(i)
+    let bare = p.veils(.Traceable) && !p.spared(i)
     let (tint, last) = p.tones[i]
     let come = at - o.start + o.preempt
     let alpha = p.dawn(i, at, o.fade) * (if fate.done { 1.0 - part_of(at, fate.done_at, FLASH) } else { 1.0 }) * (1.0 - 1.6 * p.fall).max(0.0)
@@ -549,7 +550,7 @@ fn Play.draw_disc(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f64, alp
         if !l.spin_middle.is_empty() { c.picture(l.spin_middle[0], middle, grown, turn, white, false) }
         if !l.spin_nut.is_empty() { c.picture(l.spin_nut[0], middle, grown, 0.0, white, false) }
     }
-    if !l.spin_ring.is_empty() && !p.game.map.mods.has(.Hidden) { c.picture(l.spin_ring[0], middle, k * (1.86 - 1.76 * part_of(at, o.start, (o.end - o.start).max(1.0))), 0.0, white, false) }
+    if !l.spin_ring.is_empty() && !p.veils(.Hidden) { c.picture(l.spin_ring[0], middle, k * (1.86 - 1.76 * part_of(at, o.start, (o.end - o.start).max(1.0))), 0.0, white, false) }
     p.draw_spin_words(mut c, l, f, i, at, alpha)
 }
 
@@ -824,7 +825,7 @@ fn Play.draw_field(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f6
     while until < g.map.objects.len() && g.map.objects[until].start - g.map.objects[until].preempt - 800.0 <= at { until += 1 }
     let from = g.next
     while from > 0 && g.next - from < 24 && at - g.fates[from - 1].done_at < FLASH { from -= 1 }
-    if l.circle.is_empty() && s.bursts && !p.hides() && !g.map.mods.has(.Traceable) { p.draw_gore(mut c, f, at) }
+    if l.circle.is_empty() && s.bursts && !p.hides() && !p.veils(.Traceable) { p.draw_gore(mut c, f, at) }
     if s.path { for i in from..until { p.draw_path(mut c, l, f, i, at) } }
     let i = until
     while i > from {
@@ -845,7 +846,7 @@ fn Play.draw_field(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f6
     p.draw_traces(mut c, s, f, at)
     p.draw_bubbles(mut c, f, at)
     p.draw_blinds(mut c, f, at)
-    if g.map.mods.has(.Flashlight) {
+    if p.veils(.Flashlight) {
         let dim: f32 = if g.next < g.fates.len() && g.map.objects[g.next].kind is .Slider && g.fates[g.next].tracking && at >= g.map.objects[g.next].start { 0.8 } else { 0.0 }
         c.torch(f.on(p.torch), p.beam * f.k, dim)
     }

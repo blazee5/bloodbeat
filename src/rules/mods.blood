@@ -435,6 +435,8 @@ pub fn Mods.keys(m: Mods) -> Option<u64> {
 
 pub fn Mods.watched(m: Mods) -> bool { m.has(.Auto) || m.has(.Cinema) }
 
+pub fn Mods.veiled(m: Mods) -> bool { m.has(.Hidden) || m.has(.Flashlight) || m.has(.Traceable) || m.has(.Blinds) || m.has(.FadeIn) || m.has(.Cover) }
+
 pub fn Mods.live(m: Mods) -> bool { m.has(.WindUp) || m.has(.WindDown) || m.has(.AdaptiveSpeed) }
 
 pub fn Mods.rate(m: Mods) -> f64 {

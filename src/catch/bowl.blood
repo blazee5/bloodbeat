@@ -97,7 +97,7 @@ fn Play.fruit_tone(p: Play, i: u64) -> u32 {
 
 fn Play.runs(p: Play) -> bool { (p.game.keys & DASHES != 0) != p.game.map.mods.has(.MovingFast) }
 
-fn Play.piles(p: Play) -> bool { !p.game.map.mods.has(.Hidden) && !p.game.map.mods.has(.RottenFruits) }
+fn Play.piles(p: Play) -> bool { !p.veils(.Hidden) && !p.game.map.mods.has(.RottenFruits) }
 
 fn Play.shade_off(mut p: Play, mood: u64, wake: Wake) { p.bowl.shades.push(Shade { at: p.game.now, x: p.game.cursor.x, faces: p.game.faces, mood, wake }) }
 
@@ -209,7 +209,7 @@ fn Play.draw_falling(p: Play, mut c: Paint, h: Crate, g: Grove, i: u64, at: f64)
             turn += (luck(o.start, 4) * 100.0 - 50.0) * sprung / DEGREES
         }
     }
-    if m.has(.Hidden) { alpha *= 1.0 - part_of(at, o.start - o.preempt * 0.6, o.preempt * 0.16) }
+    if p.veils(.Hidden) { alpha *= 1.0 - part_of(at, o.start - o.preempt * 0.6, o.preempt * 0.16) }
     if alpha <= 0.0 { return }
     let hub = g.at(o.at.x, RIM_AT - (RIM_AT - FALLS_FROM) * ((o.start - at) / o.preempt).to_f32())
     let (veil, slide) = (c.veil, c.slide)
@@ -337,7 +337,7 @@ fn Play.draw_plate(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f6
     c.veil = p.ghost * p.dash_seen(s, at)
     if s.combo { p.draw_count(mut c, l, g, at) }
     c.veil = 1.0
-    if game.map.mods.has(.Flashlight) { c.torch(g.at(x, RIM_AT), p.beam / BEAM * CATCH_BEAM * c.room.h / TALLEST, 0.0) }
+    if p.veils(.Flashlight) { c.torch(g.at(x, RIM_AT), p.beam / BEAM * CATCH_BEAM * c.room.h / TALLEST, 0.0) }
 }
 
 fn Play.names_combo(p: Play) -> bool { p.game.map.lanes == 0 && p.game.map.mode != CATCH }

@@ -207,7 +207,7 @@ fn Play.draw_rack(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { 
     let g = p.album.rig
     let all = [p.deck(c.room, s, side) for side in 0..g.stages]
     for d in all { p.draw_shelf(mut c, d, g, l, s, at) }
-    if p.game.map.mods.has(.Flashlight) { p.draw_slot(mut c) }
+    if p.veils(.Flashlight) { p.draw_slot(mut c) }
     if s.combo { p.draw_tally(mut c, all[0], g, l, at) }
 }
 
