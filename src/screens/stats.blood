@@ -66,7 +66,10 @@ fn App.draw_stats(a: App, mut c: Paint, from: P, wide: f32, gone: f64) needs { M
     let most = p.strength.pay(map, p.strength.flawless(map))
     let parts = pay_parts(got, most, falls)
     let grown = arrives(gone, 0.15, 0.9)
-    let tall: f32 = 52.0 + std.num.max(parts.len(), 2).to_f32() * 20.0
+    let sums: Vec<(str, f64, u32)> = [("Achieved PP", p.pp, MINT)]
+    if p.unbroken_pp() is .Some(pp) { sums.push(("With a full combo", pp, WHITE)) }
+    sums.push(("Maximum", most.whole, 0xFFB3B3B3))
+    let tall: f32 = 52.0 + std.num.max(parts.len(), sums.len()).to_f32() * 20.0
     c.come(arrives(gone, 0.0, 0.5))
     let top = Area { x: from.x - 16.0 - (tall - 68.0) / 2.0 * SLANT, y: from.y, w: wide, h: tall }
     c.slab(top, 9.0, faded(BASE, 0.94))
@@ -80,7 +83,8 @@ fn App.draw_stats(a: App, mut c: Paint, from: P, wide: f32, gone: f64) needs { M
         c.write("${fixed(parts[i].1 * 100.0, 0)}%", P { x: top.x + 366.0, y }, 13.0, .Bold, WHITE, 1.0)
     }
     let right = top.x + wide - 28.0
-    for (i, name, value, tone) in [(0u64, "Achieved PP", p.pp, MINT), (1, "Maximum", most.whole, 0xFFB3B3B3u32)] {
+    for i in 0..sums.len() {
+        let (name, value, tone) = sums[i]
         let y = top.y + 44.0 + i.to_f32() * 20.0
         c.write(name, P { x: top.x + 410.0, y }, 13.0, .Plain, tone, 0.0)
         c.write(fixed(value, 0), P { x: right, y }, 13.0, .Plain, tone, 1.0)

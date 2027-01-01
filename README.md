@@ -215,6 +215,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - misses of a replay marked on its bar, with a button to go from one to the next, and notes hidden by Hidden, Flashlight
   and other mods shown when you want to see them
 - statistics of a play: the parts of its pp, where the hits landed, the average error and the unstable rate
+- the pp the same play would be worth with a full combo, next to its own pp in the results
 - a button to skip an intro or the rest of a storyboard, and the time that is left in a break
 - an audio offset for each map, with advice after a play, or set by itself
 - the visual settings beside a map that is loading or paused

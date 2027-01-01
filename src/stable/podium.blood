@@ -125,6 +125,8 @@ fn App.draw_life(a: App, mut c: Paint, area: Area, thick: f32, good: u32, shown:
 fn App.told_play(a: App) -> str needs { Mac } {
     let out = "Played by ${if a.player.is_empty() { "you" } else { a.player.clone() }} on ${old_day(a.dated)} ${std.time.format_civil(std.time.at_offset(std.time.Timestamp { ns: a.dated * 1000000000 }, Mac.zone()), "%H:%M")}, ${fixed(a.play.pp, 0)} pp"
     if a.record && !a.watches() { out.push(", new best") }
+    out.push(", ${fixed(a.play.pp, 0)} pp")
+    if a.play.unbroken_pp() is .Some(pp) { out.push(", ${fixed(pp, 0)} with a full combo") }
     out
 }
 
