@@ -6,7 +6,7 @@ Package {
     ffi: Ffi {
         symbols: ["bc_*"]
         macos: Link {
-            c_sources: ["host/host_mac.m"]
+            c_sources: ["host/host_mac.m", "host/pipe.c"]
             c_flags: ["-fobjc-arc"]
             include_dirs: ["build/ffmpeg/include"]
             lib_dirs: ["build/ffmpeg/lib"]
@@ -14,7 +14,7 @@ Package {
             frameworks: ["AppKit", "AudioToolbox", "CoreAudio", "CoreGraphics", "CoreText", "GameController", "ImageIO", "Metal", "MetalPerformanceShaders", "QuartzCore", "UniformTypeIdentifiers"]
         }
         linux: Link {
-            c_sources: ["host/host_pc.c"]
+            c_sources: ["host/host_pc.c", "host/pipe.c"]
             include_dirs: ["build/ffmpeg/include"]
             c_flags: ["-std=gnu23"]
             lib_dirs: ["build/ffmpeg/lib"]
@@ -22,7 +22,7 @@ Package {
             ld_flags: ["-L/usr/local/lib"]
         }
         windows: Link {
-            c_sources: ["host/host_pc.c"]
+            c_sources: ["host/host_pc.c", "host/pipe.c"]
             include_dirs: ["build/sdl/include", "build/ffmpeg/include"]
             c_flags: ["-std=gnu23"]
             lib_dirs: ["build/sdl/lib/x64", "build/ffmpeg/bin"]

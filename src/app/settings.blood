@@ -69,6 +69,7 @@ namespace bloosu
     soft: bool = true
     style: u64 = 0
     news: bool = true
+    discord: bool = true
     folder: str = ""
     sort: u64 = 0
     group: u64 = 0
@@ -125,7 +126,7 @@ namespace bloosu
     converts: bool = true
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Snapped, Four, Five, Six, Seven, Eight, Nine, Ten, PairFour, PairFive, PairSix, PairSeven, PairEight, PairNine, PairTen, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Faint, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, SelfShift, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, SafeHealth, Total, OldScore, Share, Combo, Pp, Progress, Marks, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Crew, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Confine, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, HoldPause, HoldMs, HoldButton, Hide, Smoke, ModKeys, ModSearch, DrumKeys, PlateKeys, Full, Small, Frames, Cap, StillKind, StillHand, Style, Lean, LeanTo, Soft, Hand, HandSize, HandTurns, News, Intro, Tips, Snow, Folder, Lottery, Native, Converts }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Snapped, Four, Five, Six, Seven, Eight, Nine, Ten, PairFour, PairFive, PairSix, PairSeven, PairEight, PairNine, PairTen, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Faint, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, SelfShift, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, SafeHealth, Total, OldScore, Share, Combo, Pp, Progress, Marks, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Crew, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Confine, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, HoldPause, HoldMs, HoldButton, Hide, Smoke, ModKeys, ModSearch, DrumKeys, PlateKeys, Full, Small, Frames, Cap, StillKind, StillHand, Style, Lean, LeanTo, Soft, Hand, HandSize, HandTurns, News, Discord, Intro, Tips, Snow, Folder, Lottery, Native, Converts }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth, Fps }
 
@@ -148,7 +149,7 @@ const OWN_LIMIT: u64 = 7
 const LIMITER: u64 = if std.os.target() is .MacOs { SCREEN_LIMIT } else { SCREEN_LIMIT + 1 }
 const OLD_BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 119] = [
+const KNOBS: [Knob; 120] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -261,6 +262,7 @@ const KNOBS: [Knob; 119] = [
     Knob { part: 8, id: .HandSize, name: "Size of the cursor in the menus, lazer look", dial: .Slide(0.5, 2.0, 0.01, .Times) },
     Knob { part: 8, id: .HandTurns, name: "Turn the cursor when dragging, lazer look", dial: .Flag },
     Knob { part: 8, id: .News, name: "Download new versions of Bloosu", dial: .Flag },
+    Knob { part: 8, id: .Discord, name: "Show in Discord what you play", dial: .Flag },
     Knob { part: 8, id: .Intro, name: "Intro", dial: .Words("by the look|triangles|welcome|random") },
     Knob { part: 8, id: .Tips, name: "Tips in the menu", dial: .Flag },
     Knob { part: 8, id: .Snow, name: "Snow in the menu", dial: .Flag },
@@ -408,6 +410,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .LeanTo => s.lean_to.to_f64(),
         .Soft => bit(s.soft),
         .News => bit(s.news),
+        .Discord => bit(s.discord),
         .Even => s.even,
         .Lights => bit(s.lights),
         .Fountains => bit(s.fountains),
@@ -516,6 +519,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .LeanTo => { s.lean_to = v.to_u64() }
         .Soft => { s.soft = on }
         .News => { s.news = on }
+        .Discord => { s.discord = on }
         .Even => { s.even = v }
         .Lights => { s.lights = on }
         .Fountains => { s.fountains = on }

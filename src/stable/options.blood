@@ -1,9 +1,10 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 112] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 113] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Updates", .News, "Download new versions of Bloosu"),
+    (0, "Integration", .Discord, "Discord Rich Presence"),
     (0, "Song select", .Lottery, "Random algorithm"),
     (0, "Song select", .Native, "Prefer metadata in original language"),
     (0, "Interface", .Style, "Look"),

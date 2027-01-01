@@ -184,6 +184,7 @@ pub struct App {
     loud: Loud = Loud {}
     fresh: Fresh = Fresh {}
     herald: Herald = Herald {}
+    lapel: Lapel = Lapel {}
     hidden: Vec<str> = []
     sure: Deed = .Cancel
     doubt: str = ""
@@ -1175,7 +1176,7 @@ fn report() -> str needs { Mac } {
 
 fn App.stir(mut a: App, now: f64) { a.awake = a.awake.max(now + 0.7) }
 
-pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>, brought: Vec<str>, watched: str, measured: bool) needs { Mac, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { Broken } {
+pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>, brought: Vec<str>, watched: str, measured: bool) needs { Mac, Pipe, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { Broken } {
     if Mac.open(1280.0, 800.0) == 0 { fail .NoScreen }
     if Mac.audio_open() == 0 { std.sys.Stdio.eprintln("no sound device, playing without sound") }
     load_sounds()
@@ -1207,11 +1208,14 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
         }
     }
     a.remember_me(me)
+    a.lapel.since = now_in_seconds() * 1000
     let (swift, heavy, news) = (std.sync.Channel.new<Chore>(0), std.sync.Channel.new<Chore>(0), std.sync.Channel.new<News>(0))
+    let (badges, doors, pid) = (std.sync.Channel.new<Option<Badge>>(0), discord_doors(), std.sys.Process.pid())
     scope {
         let hands = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
         for _ in 0..SWIFT { hands.push_linear(fork { w.serve(swift, news) }) }
         for _ in 0..HEAVY { hands.push_linear(fork { w.serve(heavy, news) }) }
+        hands.push_linear(fork { show_badges(badges, doors, pid) })
         loop {
             let flags = Mac.wait()
             if flags & CLOSED != 0 && !a.holds_work() { a.say_bye() }
@@ -1230,15 +1234,18 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
             if a.gate.proof.is_empty() { a.gate.proof = fresh_proof() }
             w.turn.store(a.gate.turn, .Release)
             a.pass_on(swift, heavy, news)
+            a.pin_badge(badges)
         }
         w.stop.store(true, .Release)
         swift.close()
         heavy.close()
+        badges.close()
         Vec.drain_with(move hands) { move hand => hand.join_ok() }
     }
     swift.release()
     heavy.release()
     news.release()
+    badges.release()
     a.keep_last()
     Mac.audio_close()
     if measured { std.sys.Stdio.eprintln(report()) }

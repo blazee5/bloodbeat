@@ -1,0 +1,165 @@
+namespace bloosu
+
+const DISCORD: str = "1588557745588535408"
+const FRAME_HELLO: u32 = 0
+const FRAME_WORD: u32 = 1
+const FRAME_BYE: u32 = 2
+const FRAME_PING: u32 = 3
+const FRAME_PONG: u32 = 4
+const FRAME_HEAD: u64 = 8
+const MOUTHFUL: u64 = 4096
+const BADGE_LONG: u64 = 128
+const BADGE_BEAT: u64 = 1_000_000_000
+const BADGE_GAP: f64 = 1.0
+const KNOCK_AGAIN: u64 = 15
+const NO_PIPE: i64 = -1
+const DOING: [str; 4] = ["Clicking circles", "Bashing drums", "Catching fruit", "Smashing keys"]
+
+pub shareable extern service Pipe {
+    fn open(path: [u8]) -> i64 = "bc_pipe_open";
+    fn write(pipe: i64, data: [u8]) -> u32 = "bc_pipe_write";
+    fn read(pipe: i64, mut out: [u8]) -> i64 = "bc_pipe_read";
+    fn close(pipe: i64) = "bc_pipe_close";
+}
+
+@derive(std.Json) struct Hello { v: u64, client_id: str }
+
+@derive(Copy, Eq, std.Json) pub struct Since { start: i64 }
+
+@derive(Eq, std.Json) pub struct Badge { state: str, @std.Json(omit_empty) details: str = "", timestamps: Since }
+
+@derive(std.Json) struct Wearing { pid: u32, activity: Badge }
+
+@derive(std.Json) struct Plea { cmd: str, args: Wearing, nonce: str }
+
+pub struct Lapel { at: f64 = 0.0, since: i64 = 0, badge: Option<Badge> = .None }
+
+pub struct Clasp { pipe: i64 = NO_PIPE, ready: bool = false, worn: Option<Badge> = .None, rest: u64 = 0, heard: Vec<u8> = [] }
+
+pub fn discord_doors() -> Vec<str> needs { std.sys.Env } {
+    if std.os.target() is .Windows { return ["\\\\?\\pipe\\discord-ipc-$i" for i in 0..10u64] }
+    let root = std.sys.Env.var("XDG_RUNTIME_DIR") ?? std.sys.Env.var("TMPDIR") ?? "/tmp"
+    let out: Vec<str> = []
+    for place in ["", "app/com.discordapp.Discord/", "snap.discord/"] { for i in 0..10u64 { out.push("$root/${place}discord-ipc-$i") } }
+    out
+}
+
+pub fn frame(kind: u32, text: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_u32_le(kind)
+    out.push_u32_le(text.len().to_u32())
+    out.push_bytes(text)
+    std.bytes.Bytes.into_vec(move out)
+}
+
+fn number_at(bytes: [u8], at: u64) -> u32 { bytes[at].to_u32() | (bytes[at + 1].to_u32() << 8) | (bytes[at + 2].to_u32() << 16) | (bytes[at + 3].to_u32() << 24) }
+
+pub fn next_frame(mut heard: Vec<u8>) -> Option<(u32, Vec<u8>)> {
+    if heard.len() < FRAME_HEAD { return .None }
+    let end = FRAME_HEAD + number_at(heard, 4).to_u64()
+    if heard.len() < end { return .None }
+    let out = (number_at(heard, 0), heard.slice(FRAME_HEAD, end))
+    heard = heard.slice(end, heard.len())
+    .Some(out)
+}
+
+pub fn clipped(text: str) -> str { if text.len() <= BADGE_LONG { text.clone() } else { "${text[..text.floor_char_boundary(BADGE_LONG - 3)]}…" } }
+
+fn Clasp.undo(mut c: Clasp) needs { Pipe } {
+    if c.pipe != NO_PIPE { Pipe.close(c.pipe) }
+    c = Clasp { rest: c.rest }
+}
+
+fn Clasp.send(mut c: Clasp, kind: u32, text: [u8]) needs { Pipe } { if Pipe.write(c.pipe, frame(kind, text)) == 0 { c.undo() } }
+
+fn Clasp.knock(mut c: Clasp, doors: [str]) needs { Pipe } {
+    for door in doors {
+        c.pipe = Pipe.open(door)
+        if c.pipe == NO_PIPE { continue }
+        c.send(FRAME_HELLO, std.json.encode(Hello { v: 1, client_id: DISCORD }))
+        return
+    }
+}
+
+fn Clasp.listen(mut c: Clasp) needs { Pipe } {
+    let some: Vec<u8> = Vec.filled(MOUTHFUL, 0)
+    loop {
+        let n = Pipe.read(c.pipe, mut some)
+        if n < 0 { return c.undo() }
+        if n == 0 { break }
+        for b in some[..n.to_u64()] { c.heard.push(b) }
+    }
+    while next_frame(mut c.heard) is .Some(one) {
+        match one.0 {
+            FRAME_WORD => { c.ready = true }
+            FRAME_PING => c.send(FRAME_PONG, one.1)
+            FRAME_BYE => return c.undo()
+            _ => {}
+        }
+    }
+}
+
+pub fn Clasp.turn(mut c: Clasp, badge: Option<Badge>, doors: [str], pid: u32) needs { Pipe } {
+    let .Some(next) = badge else {
+        c.undo()
+        c.rest = 0
+        return
+    }
+    if c.pipe == NO_PIPE {
+        if c.rest > 0 {
+            c.rest -= 1
+            return
+        }
+        c.rest = KNOCK_AGAIN
+        c.knock(doors)
+        return
+    }
+    c.listen()
+    if !c.ready || badge == c.worn { return }
+    c.worn = badge.clone()
+    c.send(FRAME_WORD, std.json.encode(Plea { cmd: "SET_ACTIVITY", args: Wearing { pid, activity: next.clone() }, nonce: "badge" }))
+}
+
+pub fn show_badges(badges: std.sync.Channel<Option<Badge>>, doors: Vec<str>, pid: u32) needs { Pipe } {
+    let c = Clasp {}
+    let badge: Option<Badge> = .None
+    loop {
+        match badges.recv_timeout(BADGE_BEAT) {
+            .Ok(next) => { badge = next.clone() }
+            .Err(.Timeout) => {}
+            .Err(.Closed) => break
+        }
+        c.turn(badge, doors, pid)
+    }
+    c.undo()
+}
+
+fn App.doing(a: App) -> str {
+    if a.screen is .Results { return "Looking at the results" }
+    if !a.watches() { return DOING[a.play.game.map.mode].clone() }
+    if a.player.is_empty() { "Watching a replay" } else { clipped("Watching ${a.player}'s replay") }
+}
+
+pub fn App.badge(a: App) -> Option<Badge> {
+    if !a.settings.discord { return .None }
+    let timestamps = Since { start: a.lapel.since }
+    match a.screen {
+        .Intro | .Menu => .Some(Badge { state: "Idle", timestamps }),
+        .Select => .Some(Badge { state: "Choosing a beatmap", timestamps }),
+        .Edit => .Some(Badge { state: "Editing a beatmap", timestamps }),
+        .Play if a.tries() => .Some(Badge { state: "Testing a beatmap", timestamps }),
+        .Load | .Play | .Results => {
+            let song = a.library.songs[a.song]
+            .Some(Badge { state: a.doing(), details: clipped("${song.artist} - ${song.title} [${song.charts[a.chart].name}]"), timestamps })
+        }
+    }
+}
+
+fn App.pin_badge(mut a: App, badges: std.sync.Channel<Option<Badge>>) {
+    if a.now < a.lapel.at { return }
+    a.lapel.at = a.now + BADGE_GAP
+    let next = a.badge()
+    if next == a.lapel.badge { return }
+    a.lapel.badge = next.clone()
+    let _ = badges.try_send(move next)
+}

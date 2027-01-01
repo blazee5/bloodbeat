@@ -1,0 +1,200 @@
+namespace bloosu
+
+const READY: str = "{\"cmd\":\"DISPATCH\",\"evt\":\"READY\",\"data\":{\"v\":1}}"
+
+fn playing(mode: u64) -> App {
+    let chart = Chart { name: "Insane", stars: 1.0, length: 0.0, bpm: 0.0, hash: "one", md5: "one" }
+    let a = App { home: "", play: Play.new(Beatmap { mode }), screen: .Play, library: Library { songs: [Song { title: "Blue Zenith", artist: "xi", mapper: "", back: "", charts: [chart] }] } }
+    a.lapel.since = 7
+    a
+}
+
+fn App.shown_state(a: App) -> str { if a.badge() is .Some(b) { b.state.clone() } else { "" } }
+
+fn badge(state: str) -> Option<Badge> { .Some(Badge { state: state.clone(), timestamps: Since { start: 7 } }) }
+
+fn received(guest: std.os.Fd) -> str needs { std.sys.Net } {
+    let got = std.bytes.Bytes.new()
+    loop {
+        let n = std.sys.Net.recv_upto(guest, mut got, MOUTHFUL) catch { std.sys.IoError { .. } => break }
+        if n == 0 { return "gone" }
+    }
+    let (heard, out) = (std.bytes.Bytes.into_vec(move got), "")
+    while next_frame(mut heard) is .Some(one) { out.push("${one.0} ${one.1.to_str() ?? "?"};") }
+    out
+}
+
+fn hand(guest: std.os.Fd, kind: u32, text: str) needs { std.sys.Net } fails { std.sys.IoError } { std.sys.Net.send(guest, frame(kind, std.bytes.of_str(text)))? }
+
+fn guest_at(door: std.os.Fd) -> std.os.Fd needs { std.sys.Net } fails { std.sys.IoError } {
+    std.sys.Net.accept_nonblocking(door)?
+}
+
+test "a badge says what is done in every mode, and which map it is" {
+    for (mode, doing) in [(0u64, "Clicking circles"), (TAIKO, "Bashing drums"), (CATCH, "Catching fruit"), (MANIA, "Smashing keys")] {
+        let .Some(b) = playing(mode).badge() else { assert false }
+        assert b.state == doing && b.details == "xi - Blue Zenith [Insane]" && b.timestamps.start == 7
+    }
+}
+
+test "a badge tells a play from a replay, the menu and the results" {
+    let a = playing(0)
+    a.play.reel = .Some(Reel { frames: [] })
+    assert a.shown_state() == "Watching a replay"
+    a.player = "cookiezi"
+    assert a.shown_state() == "Watching cookiezi's replay"
+    a.screen = .Results
+    assert a.shown_state() == "Looking at the results"
+    a.screen = .Select
+    assert a.badge() == badge("Choosing a beatmap")
+    a.screen = .Menu
+    assert a.badge() == badge("Idle")
+    a.settings.discord = false
+    assert a.badge() == .None
+}
+
+test "a badge does not name the map that is edited or tested" {
+    let a = playing(0)
+    a.screen = .Edit
+    assert a.badge() == badge("Editing a beatmap")
+    a.screen = .Play
+    a.edit.tests = .Some(1000.0)
+    assert a.badge() == badge("Testing a beatmap")
+}
+
+test "a long title is cut between letters to what Discord takes" {
+    let short = "a".repeat(128)
+    assert clipped(short) == short
+    let cut = clipped("ы".repeat(100))
+    assert cut.len() <= 128 && cut == "${"ы".repeat(62)}…"
+}
+
+test "a frame is taken only when all of it is there" {
+    let whole = frame(FRAME_PING, std.bytes.of_str("hello"))
+    assert whole == [3, 0, 0, 0, 5, 0, 0, 0, 104, 101, 108, 108, 111]
+    for n in 0..whole.len() {
+        let part = whole.slice(0, n)
+        assert next_frame(mut part) == .None && part.len() == n
+    }
+    whole.push(9)
+    assert next_frame(mut whole) == .Some((FRAME_PING, std.bytes.of_str("hello")))
+    assert whole == [9]
+}
+
+fn first_visit(mut c: Clasp, doors: [str], door: std.os.Fd) needs { Pipe, std.sys.Net } fails { std.sys.IoError } {
+    let guest = guest_at(door)?
+    defer { std.sys.Net.close_quiet(move guest) }
+    assert received(guest) == "0 {\"v\":1,\"client_id\":\"$DISCORD\"};"
+    c.turn(badge("Idle"), doors, 5)
+    assert received(guest) == ""
+
+    hand(guest, FRAME_WORD, READY)?
+    c.turn(badge("Idle"), doors, 5)
+    assert received(guest) == "1 {\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":5,\"activity\":{\"state\":\"Idle\",\"timestamps\":{\"start\":7}}},\"nonce\":\"badge\"};"
+    hand(guest, FRAME_PING, "{\"n\":1}")?
+    c.turn(badge("Idle"), doors, 5)
+    assert received(guest) == "4 {\"n\":1};"
+    c.turn(badge("Choosing a beatmap"), doors, 5)
+    assert received(guest).contains("\"state\":\"Choosing a beatmap\"")
+
+    c.turn(.None, doors, 5)
+    assert received(guest) == "gone"
+}
+
+fn visit_cut_short(mut c: Clasp, doors: [str], door: std.os.Fd) needs { Pipe, std.sys.Net } fails { std.sys.IoError } {
+    let guest = guest_at(door)?
+    defer { std.sys.Net.close_quiet(move guest) }
+    assert received(guest).starts_with("0 ")
+    hand(guest, FRAME_WORD, READY)?
+    c.turn(badge("Idle"), doors, 5)
+    assert received(guest).contains("\"state\":\"Idle\"")
+}
+
+fn visit_refused(mut c: Clasp, doors: [str], door: std.os.Fd) needs { Pipe, std.sys.Net } fails { std.sys.IoError } {
+    let guest = guest_at(door)?
+    defer { std.sys.Net.close_quiet(move guest) }
+    assert received(guest).starts_with("0 ")
+    hand(guest, FRAME_BYE, "{\"code\":4000,\"message\":\"Invalid Client ID\"}")?
+    c.turn(badge("Idle"), doors, 5)
+    assert c.pipe == NO_PIPE && received(guest) == "gone"
+}
+
+fn come_and_go(dir: str) needs { Pipe, std.os.Libc, std.sys.Net } fails { std.os.Errno, std.sys.IoError } {
+    let doors = ["$dir/discord-ipc-0", "$dir/discord-ipc-1"]
+    let c = Clasp {}
+    c.turn(badge("Idle"), doors, 5)
+    assert c.pipe == NO_PIPE
+
+    let door = std.os.unix_listen(doors[1], 4)?
+    defer { std.sys.Net.close_quiet(move door) }
+    for _ in 0..KNOCK_AGAIN { c.turn(badge("Idle"), doors, 5) }
+    assert c.pipe == NO_PIPE
+    c.turn(badge("Idle"), doors, 5)
+    first_visit(mut c, doors, door)?
+    c.turn(badge("Idle"), doors, 5)
+    visit_cut_short(mut c, doors, door)?
+    for _ in 0..KNOCK_AGAIN + 2 { c.turn(badge("Idle"), doors, 5) }
+    visit_refused(mut c, doors, door)?
+}
+
+test "Discord is greeted, gets each badge once, is left when the setting is off and found again" {
+    if std.os.target() is .Windows { return }
+    provide { std.sys.Host, std.os.Libc, Pipe } {
+        let dir = "/tmp/bloosu-${std.sys.Process.pid()}-a"
+        std.sys.Fs.make_dir_all(dir)?
+        let end: Option<()> = try come_and_go(dir)
+        std.sys.Fs.remove_tree(dir)?
+        assert end.is_some()
+    }
+}
+
+fn watched_by_discord(dir: str) -> str needs { Pipe, std.os.Libc, std.sys.Net, std.tasks.Tasks } fails { std.os.Errno } {
+    let doors: Vec<str> = ["$dir/discord-ipc-0"]
+    let door = std.os.unix_listen(doors[0], 4)?
+    defer { std.sys.Net.close_quiet(move door) }
+    let badges = std.sync.Channel.new<Option<Badge>>(0)
+    defer { badges.release() }
+    let out = ""
+    scope {
+        let hand = fork { show_badges(badges, doors, 5) }
+        let _ = badges.try_send(badge("Idle"))
+        out = seen_through(door) catch { std.sys.IoError { .. } => "failed" }
+        badges.close()
+        let _ = hand.join()
+    }
+    out
+}
+
+fn seen_through(door: std.os.Fd) -> str needs { std.sys.Net, std.tasks.Tasks } fails { std.sys.IoError } {
+    for _ in 0..50u64 {
+        let guest = guest_at(door) catch {
+            std.sys.IoError { .. } => {
+                nap()
+                continue
+            }
+        }
+        defer { std.sys.Net.close_quiet(move guest) }
+        hand(guest, FRAME_WORD, READY)?
+        let out = ""
+        for _ in 0..50u64 {
+            out.push(received(guest))
+            if out.contains("SET_ACTIVITY") { return out }
+            nap()
+        }
+        return out
+    }
+    ""
+}
+
+test "the task in the background brings a badge to Discord and ends with the game" {
+    if std.os.target() is .Windows { return }
+    provide { std.sys.Host, std.os.Libc, std.tasks.PoolTasks, Pipe } {
+        let dir = "/tmp/bloosu-${std.sys.Process.pid()}-b"
+        std.sys.Fs.make_dir_all(dir)?
+        let seen = watched_by_discord(dir) catch { std.os.Errno { code } => "the socket failed with $code" }
+        std.sys.Fs.remove_tree(dir)?
+        assert seen.contains("\"state\":\"Idle\"")
+    }
+}
+
+test "Discord knows Bloosu by the number of its application" { assert DISCORD.len() >= 17 && [c for c in DISCORD.chars() if c < '0' || c > '9'].is_empty() }

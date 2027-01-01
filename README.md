@@ -128,7 +128,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - `src/catch`: the catch mode: its maps, rules, stars and drawing
 - `src/files`: reading the libraries of osu!, `.osz` files and replays
 - `src/edit`: the editor: reading and writing `.osu` and `.osb` files, the field, the timeline, timing, setup and storyboards
-- `src/net`: the map mirror, signing in to osu! and downloads
+- `src/net`: the map mirror, signing in to osu!, downloads and the status in Discord
 - `host`: the window, graphics, sound and video of each system in C and Objective-C, with fonts and sounds
 - `server`: the Cloudflare Worker that keeps the secret of the shared OAuth application
 - `tools`: scripts that build FFmpeg, the apps, the icon, the icon font and the Blood skin for osu!
@@ -151,7 +151,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down; the screens of a play melt into each other
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 119 settings with a search and a way back to the default for each one
+- 120 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, and up to 18 on two stages, with its own hit windows, long notes, health, stars, pp and scroll
   speed; notes can fall down or go up
@@ -217,6 +217,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - unstable rate, and frames per second with the delay from a press to the screen
 - volume with the mouse wheel, in the look of osu!stable on its three circles; it goes down while the window is not active
 - a cursor in the menus as in osu!, or the one of your system, and the mouse kept in the window while you play
+- your status in Discord, as in osu!lazer: what you do, which map you play and for how long Bloosu is open
 - tips in the menu
 - screenshots with F12, in JPG or PNG
 - updates by a click: a new version is downloaded in the background, and a click at the bottom of the menu restarts the game with it
@@ -393,6 +394,11 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   the background. Nothing is replaced until you click, and your scores and settings stay. Nothing about you or your maps
   is sent, but GitHub sees your IP address, as with any page. Settings → Menus → Download new versions of Bloosu turns
   it off. Besides that, Bloosu goes online only to browse maps and, if you sign in, to ask osu!.
+- **Discord** gets your status from Bloosu only if its app runs on the same computer: that you are in the menu, choose a map,
+  play one or watch a replay, with the artist, the title and the difficulty of the map, the name of the player of the replay
+  and the time Bloosu was started. In the editor it says only that you edit or test a map, not which one. Discord shows it
+  to others by its own privacy settings. Your name and rank in osu! are not sent. Settings → Menus → Show in Discord what
+  you play turns it off.
 - **Trust in updates**: every release has `update.txt`, made by `tools/sign.blood`, with the size and SHA-256 of each
   download and an Ed25519 signature. The game knows only the public half of the key, so a file that was not signed by
   the author is refused even if it lies on the release page. The new version has to start once before it takes the place
