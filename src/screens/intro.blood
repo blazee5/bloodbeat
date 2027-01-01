@@ -1,6 +1,6 @@
-namespace bloosu
+namespace bloodbeat
 
-const HELLO: [(f64, str); 4] = [(0.2, "wel"), (0.4, "welcome"), (0.7, "welcome to"), (0.9, "welcome to bloosu!")]
+const HELLO: [(f64, str); 4] = [(0.2, "wel"), (0.4, "welcome"), (0.7, "welcome to"), (0.9, "welcome to bloodbeat!")]
 const GLITCHING: (f64, f64) = (1.06, 1.45)
 const GLITCH_STEP: f64 = 0.022
 const GLITCH_LASTS: f64 = 0.12
@@ -147,7 +147,7 @@ fn App.draw_welcome(a: App, mut c: Paint, mid: P, at: f64) needs { Mac } {
     a.draw_bars(mut c, mid, 240.0 * a.grow, DEEP_BLUE)
     c.disc(mid, 240.0 * a.grow, 0xFF000000)
     c.warp = .Some(Stance { at: mid, x: size, y: size * (1.0 - shut * shut) })
-    c.write(HELLO[3].1, mid, 54.0 * a.grow, .Plain, WHITE, 0.5)
+    c.write(HELLO[3].1, mid, 40.0 * a.grow, .Plain, WHITE, 0.5)
     c.warp = .None
     c.veil = 1.0
 }

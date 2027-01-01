@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn landed(x: f32, y: f32) -> Shot { Shot { at: 0.0, off: P {}, turned: P { x, y } } }
 

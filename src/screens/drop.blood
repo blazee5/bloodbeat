@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const CHOICE: f32 = 28.0
 const MOST_CHOICES: u64 = 7

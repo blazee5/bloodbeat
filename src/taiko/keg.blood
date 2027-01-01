@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const VEIN: u32 = 0xFF2B63DC
 const BRUISE: u32 = 0xFF8A35C8

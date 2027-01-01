@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn row(n: u64) -> Who { Who { breed: .Row, one: n } }
 

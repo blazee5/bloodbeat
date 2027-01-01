@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn after_play(kinds: Vec<u32>, solid: u64, screen: Screen) -> App {
     let a = App { home: "", play: Play.new(Beatmap {}), screen: .Play, now: 10.0 }

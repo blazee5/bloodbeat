@@ -1,19 +1,19 @@
-namespace bloosu
+namespace bloodbeat
 
-const TRIAL_KEY: str = "d55daa060fcc16697ef4d1141c729dda414d25e772c8f3bf02408f46be04ebf6"
+const TRIAL_KEY: str = "483a04ac7cd751efa85140b235bb4e5816f32d652e3ecb9f7e714e87e0c96955"
 const TRIAL_LIST: str = """
-bloosu 0.11.0
-6818342 0000000000000000000000000000000000000000000000000000000000000001 Bloosu-0.11.0-linux-x64.tar.gz
-5158018 0000000000000000000000000000000000000000000000000000000000000002 Bloosu-0.11.0-macos-arm64.dmg
-7575045 0000000000000000000000000000000000000000000000000000000000000003 Bloosu-0.11.0-windows-x64.zip
+bloodbeat 0.11.0
+6818342 0000000000000000000000000000000000000000000000000000000000000001 Bloodbeat-0.11.0-linux-x64.tar.gz
+5158018 0000000000000000000000000000000000000000000000000000000000000002 Bloodbeat-0.11.0-macos-arm64.dmg
+7575045 0000000000000000000000000000000000000000000000000000000000000003 Bloodbeat-0.11.0-windows-x64.zip
 
 """
-const TRIAL_SEAL: str = "4e4d33a052529b22d84a47c1dee8a3481d1b15025f1636b7e13abcb2809a90a8d93eee7633dcb7388c93877143af5b7adb1e322dc02f30a40494f01ebb20ae04"
+const TRIAL_SEAL: str = "ea66c75c38a414cb2e5b611a37fe1579cf8345e34307bd061e07ebec539f1bcd41c1ceb7f536b8ae498117d8f33efc13d9cc3e7ce0a6f501d613e87cbe731600"
 
 fn trial_list() -> str { "${TRIAL_LIST.trim()}\nsigned $TRIAL_SEAL\n" }
 
 test "a list signed with our key names the file of each system" {
-    for (os, name, size) in [(std.os.Os.Linux, "Bloosu-0.11.0-linux-x64.tar.gz", 6818342u64), (std.os.Os.MacOs, "Bloosu-0.11.0-macos-arm64.dmg", 5158018), (std.os.Os.Windows, "Bloosu-0.11.0-windows-x64.zip", 7575045)] {
+    for (os, name, size) in [(std.os.Os.Linux, "Bloodbeat-0.11.0-linux-x64.tar.gz", 6818342u64), (std.os.Os.MacOs, "Bloodbeat-0.11.0-macos-arm64.dmg", 5158018), (std.os.Os.Windows, "Bloodbeat-0.11.0-windows-x64.zip", 7575045)] {
         let .Some(p) = read_parcel(trial_list(), TRIAL_KEY, ending_for(os)) else { assert false }
         assert p.version == "0.11.0" && p.name == name && p.size == size && p.hash.len() == 64
     }
@@ -33,18 +33,18 @@ test "a list that was changed, cut or signed by someone else is refused" {
 }
 
 test "what is replaced is the app on a Mac and the program elsewhere" {
-    assert replaced_by("/Applications/Bloosu.app/Contents/MacOS/bloosu", .MacOs) == .Some("/Applications/Bloosu.app")
-    assert replaced_by("/work/build/bloosu", .MacOs) is .None
-    assert replaced_by("/Volumes/Bloosu/Bloosu.app/Contents/MacOS/bloosu", .MacOs) is .None
-    assert replaced_by("/home/me/bloosu-linux-x64/bloosu", .Linux) == .Some("/home/me/bloosu-linux-x64/bloosu")
-    assert replaced_by("/nix/store/abc-bloosu-0.11.0/bin/bloosu", .Linux) is .None
-    assert replaced_by("/usr/bin/bloosu", .Linux) is .None
-    assert replaced_by("C:\\Games\\bloosu.exe", .Windows) == .Some("C:\\Games\\bloosu.exe")
+    assert replaced_by("/Applications/Bloodbeat.app/Contents/MacOS/bloodbeat", .MacOs) == .Some("/Applications/Bloodbeat.app")
+    assert replaced_by("/work/build/bloodbeat", .MacOs) is .None
+    assert replaced_by("/Volumes/Bloodbeat/Bloodbeat.app/Contents/MacOS/bloodbeat", .MacOs) is .None
+    assert replaced_by("/home/me/bloodbeat-linux-x64/bloodbeat", .Linux) == .Some("/home/me/bloodbeat-linux-x64/bloodbeat")
+    assert replaced_by("/nix/store/abc-bloodbeat-0.11.0/bin/bloodbeat", .Linux) is .None
+    assert replaced_by("/usr/bin/bloodbeat", .Linux) is .None
+    assert replaced_by("C:\\Games\\bloodbeat.exe", .Windows) == .Some("C:\\Games\\bloodbeat.exe")
 }
 
 test "on Windows the libraries go into the folder of the game" {
-    assert beside("D:\\my games\\bloosu-windows-x64\\bloosu.exe", "SDL3.dll") == "D:/my games/bloosu-windows-x64/SDL3.dll"
-    assert beside("C:/Games/bloosu.exe", "SDL3.dll") == "C:/Games/SDL3.dll"
+    assert beside("D:\\my games\\bloodbeat-windows-x64\\bloodbeat.exe", "SDL3.dll") == "D:/my games/bloodbeat-windows-x64/SDL3.dll"
+    assert beside("C:/Games/bloodbeat.exe", "SDL3.dll") == "C:/Games/SDL3.dll"
 }
 
 test "the next start gets the chosen library and no opened files" {

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const SHIFTING: f64 = 0.072
 const SHOWING: f64 = 0.4

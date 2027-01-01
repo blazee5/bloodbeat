@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const BLANK_TALE: str = "[Events]
 //Background and Video events

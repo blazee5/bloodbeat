@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn bodies(look: Look) -> Vec<Inst> needs { Mac } fails { BadMap } {
     let map = Beatmap.modded("${HEAD}100,100,1000,2,0,L|300:100,1,200\n", Mods {})?

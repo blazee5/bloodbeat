@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const WORK: f64 = 0.002
 const BATCH: u64 = 24

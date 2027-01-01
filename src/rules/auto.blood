@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const SMOOTH: f64 = 8.0
 const TAPPED: f64 = 60.0

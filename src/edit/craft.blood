@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const EOL: str = "\r\n"
 const BLANK_MAP: str = "osu file format v14

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy, Eq, Show) pub enum Mood { Idle, Clear, Kiai, Fail }
 

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const TALLY_Y: f32 = 58.0
 const TALLY_H: f32 = 46.9

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) pub struct Sheet { k: f32, w: f32, h: f32 }
 

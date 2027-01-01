@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy, Eq) pub enum Gem { Health, Total, Share, Progress, Combo, Pp, Unstable, Marks, Keys, Errors, Rivals, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones }
 
@@ -329,4 +329,4 @@ fn App.draw_plaques(a: App, mut c: Paint, box: Area, at: f64) needs { Mac } {
     }
 }
 
-fn App.rider(a: App) -> str { if a.play.reel is .None { "You" } else if a.player.is_empty() { "osu!" } else { a.player.clone() } }
+fn App.rider(a: App) -> str { if a.play.reel is .None { "You" } else if a.player.is_empty() { "Autoplay" } else { a.player.clone() } }

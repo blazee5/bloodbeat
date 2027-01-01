@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const SPIKE: f64 = 0.02
 const PACE_HALF: f64 = 0.1

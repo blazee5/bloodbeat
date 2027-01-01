@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const REDS: [u32; 3] = [0xE3142E, 0x8A0A20, 0xFF4148]
 const CLOTTED: u32 = 0xFF4A0712

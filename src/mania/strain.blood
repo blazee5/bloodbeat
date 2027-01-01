@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) struct Fall { lane: u64, start: f64, end: f64, delta: f64 }
 

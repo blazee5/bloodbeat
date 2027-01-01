@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn seen_mods(a: App) -> str { std.text.join([MODS[i].short.clone() for i in 0..MODS.len() if a.offers(i)], " ") }
 

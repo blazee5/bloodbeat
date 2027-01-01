@@ -1,6 +1,6 @@
-namespace bloosu
+namespace bloodbeat
 
-const USAGE: str = "bloosu [MAP.osz...] [--library DIR] [--measure] [--watch REPLAY | --verify | --shots DIR REPLAY SECOND...]"
+const USAGE: str = "bloodbeat [MAP.osz...] [--library DIR] [--measure] [--watch REPLAY | --verify | --shots DIR REPLAY SECOND...]"
 
 fn give_up(text: str, shown: bool) -> u8 needs { Mac, std.sys.Stdio } {
     std.sys.Stdio.eprintln(text)
@@ -11,11 +11,12 @@ fn give_up(text: str, shown: bool) -> u8 needs { Mac, std.sys.Stdio } {
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks, Mac, Pipe } {
         if std.os.args().contains("--version") {
-            std.sys.Stdio.write_out("bloosu $VERSION\n") catch { std.sys.IoError { .. } => {} }
+            std.sys.Stdio.write_out("bloodbeat $VERSION\n") catch { std.sys.IoError { .. } => {} }
             return 0
         }
         let homes = data_homes()
         let home = homes[0].clone()
+        move_in(home) catch { std.sys.IoError { .. } => return give_up("cannot move ${old_folder(home)} to ${folder(home)}: close the game and try again", true) }
         let roots: Vec<str> = []
         if find_osu(homes) is .Some(root) { roots.push(root) }
         let name: Vec<u8> = Vec.filled(LONG_PATH, 0)

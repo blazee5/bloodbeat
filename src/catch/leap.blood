@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const EVEN_HALF: f32 = 41.0
 const MISPLACED: f32 = 16.0

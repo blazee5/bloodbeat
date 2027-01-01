@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const READY: str = "{\"cmd\":\"DISPATCH\",\"evt\":\"READY\",\"data\":{\"v\":1}}"
 
@@ -140,7 +140,7 @@ fn come_and_go(dir: str) needs { Pipe, std.os.Libc, std.sys.Net } fails { std.os
 test "Discord is greeted, gets each badge once, is left when the setting is off and found again" {
     if std.os.target() is .Windows { return }
     provide { std.sys.Host, std.os.Libc, Pipe } {
-        let dir = "/tmp/bloosu-${std.sys.Process.pid()}-a"
+        let dir = "/tmp/bloodbeat-${std.sys.Process.pid()}-a"
         std.sys.Fs.make_dir_all(dir)?
         let end: Option<()> = try come_and_go(dir)
         std.sys.Fs.remove_tree(dir)?
@@ -189,7 +189,7 @@ fn seen_through(door: std.os.Fd) -> str needs { std.sys.Net, std.tasks.Tasks } f
 test "the task in the background brings a badge to Discord and ends with the game" {
     if std.os.target() is .Windows { return }
     provide { std.sys.Host, std.os.Libc, std.tasks.PoolTasks, Pipe } {
-        let dir = "/tmp/bloosu-${std.sys.Process.pid()}-b"
+        let dir = "/tmp/bloodbeat-${std.sys.Process.pid()}-b"
         std.sys.Fs.make_dir_all(dir)?
         let seen = watched_by_discord(dir) catch { std.os.Errno { code } => "the socket failed with $code" }
         std.sys.Fs.remove_tree(dir)?
@@ -197,4 +197,4 @@ test "the task in the background brings a badge to Discord and ends with the gam
     }
 }
 
-test "Discord knows Bloosu by the number of its application" { assert DISCORD.len() >= 17 && [c for c in DISCORD.chars() if c < '0' || c > '9'].is_empty() }
+test "Discord knows Bloodbeat by the number of its application" { assert DISCORD.len() >= 17 && [c for c in DISCORD.chars() if c < '0' || c > '9'].is_empty() }

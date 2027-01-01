@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const TAPPING: f64 = 0.084375
 const RHYTHM_PART: f64 = 0.770 * TAPPING

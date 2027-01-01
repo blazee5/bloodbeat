@@ -1,4 +1,4 @@
-namespace bloosu.sign
+namespace bloodbeat.sign
 
 const ENDINGS: [str; 3] = ["linux-x64.tar.gz", "macos-arm64.dmg", "windows-x64.zip"]
 
@@ -8,9 +8,9 @@ fn seal(version: str, dir: str, key: str) needs { std.sys.Fs, std.sys.Stdio } fa
         std.sys.Stdio.eprintln("$key is not a key of 32 bytes")
         return
     }
-    let list = "bloosu $version\n"
+    let list = "bloodbeat $version\n"
     for ending in ENDINGS {
-        let name = "Bloosu-$version-$ending"
+        let name = "Bloodbeat-$version-$ending"
         let bytes = std.sys.Fs.read("$dir/$name")?
         list.push("${bytes.len()} ${std.enc.hex_str(std.crypto.sha256(bytes))} $name\n")
     }

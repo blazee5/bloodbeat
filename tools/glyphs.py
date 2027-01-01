@@ -159,7 +159,7 @@ builder.setupCharacterMap({0xE000 + i: name for i, name in enumerate(ICONS)} | {
 builder.setupGlyf(glyphs)
 builder.setupHorizontalMetrics({name: (UNITS, builder.font["glyf"][name].xMin if name != ".notdef" else 0) for name in order})
 builder.setupHorizontalHeader(ascent=900, descent=-200)
-builder.setupNameTable({"familyName": "Bloosu Icons", "styleName": "Regular"})
+builder.setupNameTable({"familyName": "Bloodbeat Icons", "styleName": "Regular"})
 builder.setupOS2(sTypoAscender=900, sTypoDescender=-200, usWinAscent=900, usWinDescent=200)
 builder.setupPost(keepGlyphNames=False)
 builder.save(sys.argv[1])

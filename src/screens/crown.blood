@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const SHELF: f32 = 40.0
 const CROWN_PAD: f32 = 3.0
@@ -7,7 +7,7 @@ const CROWN_DEEP: u32 = 0xFF231B1D
 const CROWN_SHADE: f32 = 80.0
 const CHOSEN_RULE: u32 = 0xFF00FFAA
 const DIAL: f32 = 11.0
-const RULES: [str; 4] = ["osu!", "osu!taiko", "osu!catch", "osu!mania"]
+const RULES: [str; 4] = ["Standard", "Taiko", "Catch", "Mania"]
 
 @derive(Copy, Eq) enum Watch { Full, Running, Digital, Analog }
 
@@ -116,11 +116,11 @@ fn App.shade_crown(mut a: App) {
 
 fn told_spot(id: u64) -> (str, str, str) {
     match id {
-        SPOT_GEAR => ("settings", "change the way Bloosu behaves", "Ctrl+O"),
+        SPOT_GEAR => ("settings", "change the way Bloodbeat behaves", "Ctrl+O"),
         SPOT_HOME => ("home", "return to the main menu", "Alt+Home"),
         SPOT_NOTE => ("now playing", "manage the currently playing track", "F6"),
         SPOT_CLOCK | SPOT_FACE => ("", "", ""),
-        _ => (RULES[id - SPOT_RULE].clone(), "play some ${RULES[id - SPOT_RULE]}", "Ctrl+${id - SPOT_RULE + 1}"),
+        _ => (MODE_NAMES[id - SPOT_RULE].clone(), "play ${MODE_NAMES[id - SPOT_RULE]} maps", "Ctrl+${id - SPOT_RULE + 1}"),
     }
 }
 

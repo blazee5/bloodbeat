@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub struct Drill { mods: Mods, starts: Vec<f64>, fresh: Vec<bool>, end: f64, from: u64, to: u64, moved: bool = false, posts: Vec<u64> = [], blots: Vec<Blot> = [] }
 

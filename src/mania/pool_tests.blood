@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const FRAME: f64 = 8.0
 

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) struct Mist { near: f32 = -1000000.0, far: f32 = -1000000.0, ahead: bool = false }
 

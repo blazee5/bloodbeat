@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) pub struct Mote { at: f64, place: P, speed: P, life: f64, turn: (f32, f32), size: f32 }
 

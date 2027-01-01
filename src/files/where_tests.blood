@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 test "the osu! folder is found where osu! moved it" {
     assert set_in("FullPath = D:\\Games\\osu\r\n", "FullPath") == .Some("D:\\Games\\osu")

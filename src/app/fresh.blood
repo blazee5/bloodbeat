@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const LOOKS: f64 = 1.5
 const PATIENCE: f64 = 20.0

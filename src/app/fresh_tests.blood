@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 test "a library is read again only after its file has changed and then stayed the same" {
     let f = Fresh {}

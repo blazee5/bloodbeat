@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const HAUNTS: f64 = 0.35
 

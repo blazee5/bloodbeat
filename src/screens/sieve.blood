@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy, Eq) enum Sign { Is, Not, Under, UpTo, Over, From }
 

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const DISCORD: str = "1588557745588535408"
 const FRAME_HELLO: u32 = 0

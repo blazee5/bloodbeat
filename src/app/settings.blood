@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(std.Json) pub struct Settings {
     offset: f64 = 0.0
@@ -213,7 +213,7 @@ const KNOBS: [Knob; 124] = [
     Knob { part: 4, id: .Lights, name: "Glow under the notes that were hit", dial: .Flag },
     Knob { part: 4, id: .Fountains, name: "Star fountains", dial: .Flag },
     Knob { part: 4, id: .Feast, name: "Celebrate a full combo", dial: .Flag },
-    Knob { part: 4, id: .Crew, name: "Combo bursts in the look of osu!stable", dial: .Flag },
+    Knob { part: 4, id: .Crew, name: "Combo bursts, stable look", dial: .Flag },
     Knob { part: 4, id: .Path, name: "Dots between the notes", dial: .Flag },
     Knob { part: 4, id: .FirstRing, name: "Hidden shows the first approach circle", dial: .Flag },
     Knob { part: 4, id: .Trail, name: "Cursor trail", dial: .Flag },
@@ -239,7 +239,7 @@ const KNOBS: [Knob; 124] = [
     Knob { part: 5, id: .Hide, name: "Leaderboard, with Shift the interface", dial: .Key },
     Knob { part: 5, id: .Smoke, name: "Smoke", dial: .Key },
     Knob { part: 5, id: .Post, name: "Checkpoint in practice", dial: .Key },
-    Knob { part: 5, id: .ModKeys, name: "Keys on the mod screen", dial: .Words("by place|as in osu!stable") },
+    Knob { part: 5, id: .ModKeys, name: "Keys on the mod screen", dial: .Words("by place|as in stable") },
     Knob { part: 5, id: .ModSearch, name: "Type to search the mod screen, lazer look", dial: .Flag },
     Knob { part: 6, id: .Fall, name: "Scroll speed", dial: .Slide(1.0, 40.0, 0.1, .Tenth) },
     Knob { part: 6, id: .Upward, name: "Notes move", dial: .Words("down|up") },
@@ -264,14 +264,14 @@ const KNOBS: [Knob; 124] = [
     Knob { part: 7, id: .Cap, name: "Own frame limit", dial: .Slide(FEWEST_FRAMES, FASTEST_FRAMES, 1.0, .Fps) },
     Knob { part: 7, id: .StillKind, name: "Screenshot format", dial: .Words("jpg|png") },
     Knob { part: 7, id: .StillHand, name: "Show menu cursor in screenshots, lazer look", dial: .Flag },
-    Knob { part: 8, id: .Style, name: "Look, as in osu!", dial: .Words("lazer|stable|stable in red") },
+    Knob { part: 8, id: .Style, name: "Look", dial: .Words("lazer|stable|stable in red") },
     Knob { part: 8, id: .Lean, name: "Background parallax", dial: .Slide(0.0, 2.0, 0.01, .Percent) },
     Knob { part: 8, id: .LeanTo, name: "Direction of the parallax", dial: .Words("against the mouse|with the mouse") },
     Knob { part: 8, id: .Soft, name: "Blur in song select, lazer look", dial: .Flag },
-    Knob { part: 8, id: .Hand, name: "Cursor in the menus", dial: .Words("as in osu!|of the system") },
+    Knob { part: 8, id: .Hand, name: "Cursor in the menus", dial: .Words("of the game|of the system") },
     Knob { part: 8, id: .HandSize, name: "Size of the cursor in the menus, lazer look", dial: .Slide(0.5, 2.0, 0.01, .Times) },
     Knob { part: 8, id: .HandTurns, name: "Turn the cursor when dragging, lazer look", dial: .Flag },
-    Knob { part: 8, id: .News, name: "Download new versions of Bloosu", dial: .Flag },
+    Knob { part: 8, id: .News, name: "Download new versions of Bloodbeat", dial: .Flag },
     Knob { part: 8, id: .Discord, name: "Show in Discord what you play", dial: .Flag },
     Knob { part: 8, id: .Intro, name: "Intro", dial: .Words("by the look|triangles|welcome|random") },
     Knob { part: 8, id: .Tips, name: "Tips in the menu", dial: .Flag },

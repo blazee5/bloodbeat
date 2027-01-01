@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const GOING: (f64, f64) = (3.0, 1.2)
 const HUSHES: f64 = 0.2

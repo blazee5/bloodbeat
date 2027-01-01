@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const ACTOR: str = "Sprite,Foreground,Centre,\"sb\\dot.png\",320,240"
 

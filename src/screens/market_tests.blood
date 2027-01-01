@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn some_offer(id: u64, md5: str) -> Offer { Offer { id, title: "song $id", artist: "a", mapper: "m", status: "ranked", bpm: 120.0, plays: 1, likes: 1, date: 0, film: false, story: false, rungs: [Rung { name: "Hard", mode: 0, stars: 3.0, md5: md5.clone(), length: 60000.0, size: 4.0, approach: 9.0, hard: 8.0, drain: 5.0, notes: 100 }] } }
 
@@ -118,7 +118,7 @@ test "buttons of the browse panel are where they are drawn in every look" {
     }
 }
 
-test "an open list of osu!direct covers the maps under it" {
+test "an open list of Browse maps covers the maps under it" {
     let (a, _) = browsing()
     a.settings.style = 1
     let r = Room { w: 1280.0, h: 800.0, scale: 2.0 }

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 test "a piece of the interface is moved by parts of the screen and grows from its middle" {
     let s = Settings {}

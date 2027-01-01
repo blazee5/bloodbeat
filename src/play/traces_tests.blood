@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn reel() -> Reel {
     let keys: [u8; 7] = [0, LEFT, LEFT | HELD, LEFT | RIGHT | SMOKE, IDLE_KEYS, RIGHT, LEFT]

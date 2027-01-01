@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const BINS: u64 = 200
 const WINDOW: u64 = 512

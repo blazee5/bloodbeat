@@ -636,7 +636,7 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloosu", "0.13.0", "io.github.blazee5.bloosu");
+    SDL_SetAppMetadata("Bloodbeat", "0.13.0", "io.github.blazee5.bloodbeat");
     if (!SDL_Init(SDL_INIT_VIDEO)) return false;
 #ifdef __linux__
     if (!SDL_strcmp(SDL_GetCurrentVideoDriver(), "x11")) {
@@ -665,7 +665,7 @@ static bool prepare(float w, float h, SDL_WindowFlags more) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
-    g.window = SDL_CreateWindow("Bloosu", (int)w, (int)h, SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY | more);
+    g.window = SDL_CreateWindow("Bloodbeat", (int)w, (int)h, SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY | more);
     if (!g.window || !(g.context = SDL_GL_CreateContext(g.window))) return false;
 #define X(back, name, args) \
     if (!(gl.name = (back(APIENTRY *) args)SDL_GL_GetProcAddress("gl" #name))) return SDL_SetError("OpenGL 3.3 is not available: no gl" #name);
@@ -764,7 +764,7 @@ uint32_t bc_open_offscreen(uint32_t w, uint32_t h, float scale) {
 void bc_alert(const uint8_t *text, size_t len) {
     if (isatty(2)) return;
     char *words = text_of(text, len);
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Bloosu cannot start", words, NULL);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Bloodbeat cannot start", words, NULL);
     free(words);
 }
 
@@ -825,7 +825,7 @@ static void SDLCALL chosen(void *ctx, const char *const *files, int filter) {
 }
 
 void bc_pick(uint32_t folder) {
-    static const SDL_DialogFileFilter kinds[] = { { "osu! maps, skins and replays, songs and pictures", "osz;osk;osr;mp3;ogg;wav;jpg;jpeg;png" } };
+    static const SDL_DialogFileFilter kinds[] = { { "Maps, skins and replays, songs and pictures", "osz;osk;osr;mp3;ogg;wav;jpg;jpeg;png" } };
     if (!g.picked) g.picked = SDL_RegisterEvents(1);
     if (folder) {
         SDL_ShowOpenFolderDialog(chosen, NULL, g.window, NULL, false);

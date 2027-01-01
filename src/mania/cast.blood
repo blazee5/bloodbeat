@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const ROW_STACKS: u64 = 1
 const ROW_APART: u64 = 2

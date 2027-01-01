@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const MODES: [u64; 4] = [0, MANIA, TAIKO, CATCH]
 const ROUND: [u64; 4] = [TAIKO, CATCH, MANIA, 0]

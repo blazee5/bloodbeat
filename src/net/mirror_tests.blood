@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const ANSWER: str = r#"[
  {"id":39804,"title":"FREEDOM DiVE","title_unicode":"FREEDOM DiVE↓","artist":"xi","creator":"Nakagawa-Kanon","status":"approved","bpm":222.22,"play_count":1000,"favourite_count":7,"video":false,"storyboard":true,"nsfw":false,"hype":null,"ranked_date":"2012-06-23T17:21:29Z","last_updated":"2012-06-20T00:00:00Z","covers":{"card":"https://example.com/a.jpg"},

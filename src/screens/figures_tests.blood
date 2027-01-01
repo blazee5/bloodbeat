@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn figures_app(style: u64) -> App {
     let a = App { home: "h", play: Play.new(Beatmap {}), panel: .Options, now: 10.0, height: 900.0 }

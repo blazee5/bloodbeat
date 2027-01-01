@@ -1,4 +1,4 @@
-Bloosu contains these works by other people. The Mac version uses only stb_vorbis, FFmpeg, Montserrat, Material Design Icons and osu!.
+Bloodbeat contains these works by other people. The Mac version uses only stb_vorbis, FFmpeg, Montserrat, Material Design Icons and osu!.
 
 stb_image, stb_image_write, stb_truetype and stb_vorbis by Sean Barrett and dr_mp3 by David Reid are in the public domain. Their files say
 so in full: https://github.com/nothings/stb, https://github.com/mackron/dr_libs
@@ -8,8 +8,8 @@ so in full: https://github.com/nothings/stb, https://github.com/mackron/dr_libs
 FFmpeg 9.0.3, https://ffmpeg.org
 
 This software uses libraries from the FFmpeg project under the LGPLv2.1. The FFmpeg source is attached to the release at
-https://github.com/blazee5/bloosu/releases. It is not changed. ffmpeg.sh in https://github.com/blazee5/bloosu builds it,
-and the bundle scripts there build Bloosu with it, so you can use your own FFmpeg.
+https://github.com/blazee5/bloodbeat/releases. It is not changed. ffmpeg.sh in https://github.com/blazee5/bloodbeat builds it,
+and the bundle scripts there build Bloodbeat with it, so you can use your own FFmpeg.
 
                   GNU LESSER GENERAL PUBLIC LICENSE
                        Version 2.1, February 1999

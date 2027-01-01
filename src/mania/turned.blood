@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub fn Beatmap.stages(m: Beatmap) -> u64 { if m.twin { 2 } else { 1 } }
 

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy, Eq) pub enum Fold { None, Sort, Group, Pile, Rank }
 

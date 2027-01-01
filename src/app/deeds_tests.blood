@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 test "a hidden difficulty goes away and a song with nothing left goes with it" {
     let songs = [easy_and_hard("Alpha", 1.0), easy_and_hard("beta", 2.0)]
@@ -7,9 +7,9 @@ test "a hidden difficulty goes away and a song with nothing left goes with it" {
     assert left[0].charts.len() == 1 && left[0].charts[0].name == "Hard"
 }
 
-test "only folders of Bloosu itself can be deleted" {
-    assert is_ours("/home", "/home/Bloosu/Songs/12 a - b")
-    for dir in ["", "/home/osu!/Songs/12 a - b", "/home/Bloosu/Songs/", "/home/Bloosu/Songs", "/home/Bloosu/Songs/..", "/home/Bloosu/Songs/a/b", "/home/Bloosu/Songs/../x"] { assert !is_ours("/home", dir) }
+test "only folders of Bloodbeat itself can be deleted" {
+    assert is_ours("/home", "/home/Bloodbeat/Songs/12 a - b")
+    for dir in ["", "/home/osu!/Songs/12 a - b", "/home/Bloodbeat/Songs/", "/home/Bloodbeat/Songs", "/home/Bloodbeat/Songs/..", "/home/Bloodbeat/Songs/a/b", "/home/Bloodbeat/Songs/../x"] { assert !is_ours("/home", dir) }
 }
 
 test "hidden maps are kept between starts" {

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const KEY_S: u32 = 1
 const GROWS: f64 = 0.05

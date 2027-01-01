@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const DEED_WIDE: f32 = 265.0
 const DEED_TALL: f32 = 40.0

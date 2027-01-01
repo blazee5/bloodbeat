@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-app=build/bloosu-linux-x64
+app=build/bloodbeat-linux-x64
 mkdir -p "$app"
-blood build bloosu.main -o "$app/bloosu"
-strip "$app/bloosu"
+blood build bloodbeat.main -o "$app/bloodbeat"
+strip "$app/bloodbeat"
 du -sh "$app"

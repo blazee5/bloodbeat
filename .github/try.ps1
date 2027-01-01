@@ -38,8 +38,8 @@ function Click([double]$x, [double]$y) {
     [Hand]::Button($false); Start-Sleep -Milliseconds 50; [Hand]::Button($true); Start-Sleep -Milliseconds 400
 }
 function Open-Game($name, $arguments) {
-    $script:game = Start-Process "$App\bloosu.exe" -ArgumentList $arguments -PassThru -RedirectStandardError "$Out\$name.txt" -RedirectStandardOutput "$Out\out.txt"
-    foreach ($n in 1..60) { Start-Sleep -Milliseconds 100; $told = Get-Content "$env:APPDATA\Bloosu\latest.txt" -ErrorAction SilentlyContinue | Select-String "^location:"; if ($told) { $script:newest = $told } }
+    $script:game = Start-Process "$App\bloodbeat.exe" -ArgumentList $arguments -PassThru -RedirectStandardError "$Out\$name.txt" -RedirectStandardOutput "$Out\out.txt"
+    foreach ($n in 1..60) { Start-Sleep -Milliseconds 100; $told = Get-Content "$env:APPDATA\Bloodbeat\latest.txt" -ErrorAction SilentlyContinue | Select-String "^location:"; if ($told) { $script:newest = $told } }
     $game.Refresh(); $script:window = $game.MainWindowHandle
     "window $window, exited $($game.HasExited)"
     [void][Hand]::SetForegroundWindow($window); Start-Sleep -Milliseconds 500
@@ -65,8 +65,8 @@ Picture "5-hand"
 Press 0x01; Press 0x1C; [Hand]::Move(120, -60); Start-Sleep -Milliseconds 300; Picture "5-resume"; Press 0x01
 Press 0x57; Start-Sleep 1; Picture "6-full"; Press 0x57
 Press 0x58; Start-Sleep 2; Picture "6-still"
-if (-not (Get-ChildItem "$env:APPDATA\Bloosu\screenshots\*.jpg")) { "no screenshot"; exit 1 }
-Copy-Item "$env:APPDATA\Bloosu\screenshots\*.jpg" "$Out\6-f12.jpg"
+if (-not (Get-ChildItem "$env:APPDATA\Bloodbeat\screenshots\*.jpg")) { "no screenshot"; exit 1 }
+Copy-Item "$env:APPDATA\Bloodbeat\screenshots\*.jpg" "$Out\6-f12.jpg"
 Close-Game "log"
 
 New-Item "HKCU:\Software\Classes\osustable.File.osz\shell\open\command" -Force | Set-Item -Value "`"$Stable\osu!.exe`" `"%1`""
@@ -99,7 +99,7 @@ Plate "mania-key1" 60 120 "DimGray"; Plate "mania-key1D" 60 120 "Gold"; Plate "m
 Plate "mania-note1" 60 20 "White"; Plate "mania-note2" 60 40 "DeepSkyBlue"; Plate "mania-stage-left" 12 768 "Gold"; Plate "mania-stage-light" 60 300 "SeaGreen"; Plate "mania-hit0" 120 40 "Red"
 Set-Content "$skin\skin.ini" "[General]", "Version: 2.5", "[Mania]", "Keys: 4", "ColumnWidth: 45,60,60,45", "Colour1: 60,0,0,255"
 foreach ($look in "lanes", "Blood (built in)") {
-    $settings = "$env:APPDATA\Bloosu\settings.json"
+    $settings = "$env:APPDATA\Bloodbeat\settings.json"
     $told = [IO.File]::ReadAllText($settings) -replace '"skin":"(\\.|[^"\\])*"', "`"skin`":`"$look`"" -replace '"style":\d', '"style":1'
     if (-not $told.Contains("`"skin`":`"$look`"")) { "no skin in the settings"; exit 1 }
     [IO.File]::WriteAllText($settings, $told)
@@ -111,30 +111,30 @@ foreach ($look in "lanes", "Blood (built in)") {
 }
 $hub = Start-Process python -PassThru -WindowStyle Hidden -ArgumentList "$PSScriptRoot\hub.py", "$Renew\hub", "9.0.1"
 foreach ($n in 1..60) { try { if ((Invoke-WebRequest "http://127.0.0.1:8123/releases/download/v9.0.1/update.txt" -TimeoutSec 2).StatusCode -eq 200) { break } } catch { Start-Sleep -Milliseconds 500 } }
-Copy-Item -Recurse $App "$Renew\my app"; $App = "$Renew\my app"; Copy-Item "$Renew\9.0.0.exe" "$App\bloosu.exe"
-$settings = "$env:APPDATA\Bloosu\settings.json"
+Copy-Item -Recurse $App "$Renew\my app"; $App = "$Renew\my app"; Copy-Item "$Renew\9.0.0.exe" "$App\bloodbeat.exe"
+$settings = "$env:APPDATA\Bloodbeat\settings.json"
 [IO.File]::WriteAllText($settings, ([IO.File]::ReadAllText($settings) -replace '"style":\d', '"style":0'))
-function Get-Told { (& "$App\bloosu.exe" --version | Out-String).Trim() }
+function Get-Told { (& "$App\bloodbeat.exe" --version | Out-String).Trim() }
 function Get-Spare { Get-ChildItem $App | Where-Object { $_.Name -match '\.(old|new)$' } }
-function Get-Behind { Get-ChildItem "$Renew\bloosu-windows-x64" | Where-Object { (Get-FileHash $_.FullName).Hash -ne (Get-FileHash "$App\$($_.Name)" -ErrorAction SilentlyContinue).Hash } | ForEach-Object Name }
-function Give-Up { Get-Process bloosu -ErrorAction SilentlyContinue | Stop-Process -Force; $hub.Kill(); Start-Sleep 1; exit 1 }
+function Get-Behind { Get-ChildItem "$Renew\bloodbeat-windows-x64" | Where-Object { (Get-FileHash $_.FullName).Hash -ne (Get-FileHash "$App\$($_.Name)" -ErrorAction SilentlyContinue).Hash } | ForEach-Object Name }
+function Give-Up { Get-Process bloodbeat -ErrorAction SilentlyContinue | Stop-Process -Force; $hub.Kill(); Start-Sleep 1; exit 1 }
 function Click-Notice { $r = New-Object Hand+Rect; [void][Hand]::GetClientRect($window, [ref]$r); $k = [Math]::Min($r.r / 1280, $r.b / 800); Click 0 ($r.b / 2 / $k - 34) }
 "before: $(Get-Told)"
 Open-Game "log6" "--library", $Library; Start-Sleep 3; Picture "14-ready"
 $busy = [IO.File]::Open("$App\swscale-10.dll", "Open", "Read", "Read")
 Click-Notice; Start-Sleep 5; Picture "14-busy"
-$tried = Test-Path "$env:APPDATA\Bloosu\update\fresh\*\bloosu-windows-x64\bloosu.exe"
+$tried = Test-Path "$env:APPDATA\Bloodbeat\update\fresh\*\bloodbeat-windows-x64\bloodbeat.exe"
 "with a busy file: $(Get-Told), tried $tried, exited $($game.HasExited), spare files: $(Get-Spare), still old: $(Get-Behind)"
 $busy.Close()
-if (-not $tried -or $game.HasExited -or (Get-Told) -ne "bloosu 9.0.0" -or (Get-Spare)) { Give-Up }
+if (-not $tried -or $game.HasExited -or (Get-Told) -ne "bloodbeat 9.0.0" -or (Get-Spare)) { Give-Up }
 Close-Game "log6"
 Open-Game "log7" "--library", $Library; Start-Sleep 3; Click-Notice
 foreach ($n in 1..40) { if ($game.HasExited) { break }; Start-Sleep -Milliseconds 250 }
 Start-Sleep 5; Picture "15-renewed"
-$next = Get-Process bloosu -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $game.Id }
-"after: $(Get-Told), exited $($game.HasExited), code $($game.ExitCode), running again: $($next.Path), spare files: $(Get-Spare), still old: $(Get-Behind), left: $(Get-ChildItem "$env:APPDATA\Bloosu\update" -ErrorAction SilentlyContinue), in front: $([Hand]::GetForegroundWindow() -eq $next.MainWindowHandle)"
-if (-not $next -or (Get-Told) -ne "bloosu 9.0.1" -or (Get-Spare) -or (Get-Behind)) { Give-Up }
+$next = Get-Process bloodbeat -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $game.Id }
+"after: $(Get-Told), exited $($game.HasExited), code $($game.ExitCode), running again: $($next.Path), spare files: $(Get-Spare), still old: $(Get-Behind), left: $(Get-ChildItem "$env:APPDATA\Bloodbeat\update" -ErrorAction SilentlyContinue), in front: $([Hand]::GetForegroundWindow() -eq $next.MainWindowHandle)"
+if (-not $next -or (Get-Told) -ne "bloodbeat 9.0.1" -or (Get-Spare) -or (Get-Behind)) { Give-Up }
 $game = $next; $window = $next.MainWindowHandle
 [void][Hand]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 6; "closed $($next.HasExited)"
 $hub.Kill()
-Get-ChildItem -Recurse "$env:APPDATA\Bloosu" -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
+Get-ChildItem -Recurse "$env:APPDATA\Bloodbeat" -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200

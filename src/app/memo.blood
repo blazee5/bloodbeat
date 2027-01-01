@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(std.Json) pub struct Memo { chart: str = "", plays: u64 = 0, last: i64 = 0, stars: f64 = 0.0, shift: Option<f64> = .None, unseen: i64 = 0 }
 

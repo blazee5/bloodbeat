@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn menu_of(style: u64) -> App {
     let a = App { home: "", play: Play.new(Beatmap {}), screen: .Menu, now: 10.0 }

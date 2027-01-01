@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const WIDE: f32 = 512.0
 const TALL: f32 = 384.0

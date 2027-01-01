@@ -1,4 +1,4 @@
-namespace bloosu.lzma
+namespace bloodbeat.lzma
 
 @derive(Eq, Show, Copy) pub enum Error { Truncated, Malformed }
 

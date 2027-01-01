@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const HERE: u64 = 0
 const LAND: u64 = 1

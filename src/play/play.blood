@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) pub struct Field { x: f32, y: f32, k: f32, turn: f32 = 0.0 }
 

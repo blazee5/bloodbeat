@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub struct Palm { held: bool = false, at: f64 = -10.0, from: P = P {}, spins: bool = false, turn: f32 = 0.0, left: f32 = 0.0, veil: f32 = 0.0, stirred: f64 = 0.0, wake: Vec<(P, f64)> = [], hides: bool = false, hemmed: bool = false }
 

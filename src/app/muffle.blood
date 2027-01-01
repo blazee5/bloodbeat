@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const FADES_OUT: f64 = 0.3
 const OPEN_EAR: f64 = 22049.0

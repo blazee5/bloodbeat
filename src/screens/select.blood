@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const SONG_H: f32 = 72.0
 const CHART_H: f32 = 45.0

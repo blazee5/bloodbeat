@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) struct Caught { i: u64, x: f32, y: f32 }
 

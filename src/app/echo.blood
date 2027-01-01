@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const HUSH: f64 = 0.03
 

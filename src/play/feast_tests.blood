@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn played(mods: Mods, lost: bool) -> Play needs { Mac } fails { BadMap } {
     let p = Play.new(long_map(mods)?)

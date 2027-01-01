@@ -1,4 +1,4 @@
-namespace bloosu.realm
+namespace bloodbeat.realm
 
 @derive(Eq, Show, Copy) pub enum Error { NotRealm, Damaged { at: u64 }, NoTable, NoColumn }
 

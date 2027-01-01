@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const BIG_ROOM: Room = Room { w: 1366.0, h: 768.0 }
 

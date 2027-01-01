@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const KNOCK: u64 = 4096
 const LISTENS: u64 = 3000
@@ -40,15 +40,15 @@ fn fresh_proof() -> str needs { std.sys.Random } {
 }
 
 fn page(status: str, text: str) -> str {
-    let body = "<!doctype html><meta charset=\"utf-8\"><title>Bloosu</title><style>body{background:#1b1315;color:#fff;font:20px system-ui;display:grid;place-items:center;height:100vh;margin:0}</style><p>$text</p>"
+    let body = "<!doctype html><meta charset=\"utf-8\"><title>Bloodbeat</title><style>body{background:#1b1315;color:#fff;font:20px system-ui;display:grid;place-items:center;height:100vh;margin:0}</style><p>$text</p>"
     "HTTP/1.1 $status\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.len()}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n$body"
 }
 
 fn Knock.reply(k: Knock) -> str {
     match k {
-        .Code(_) => page("200 OK", "Done. You can close this page and go back to Bloosu."),
-        .Denied => page("200 OK", "Bloosu was not let in. You can close this page."),
-        .Stranger => page("400 Bad Request", "This page is not from the sign-in Bloosu waits for. Start it again in the game."),
+        .Code(_) => page("200 OK", "Done. You can close this page and go back to Bloodbeat."),
+        .Denied => page("200 OK", "Bloodbeat was not let in. You can close this page."),
+        .Stranger => page("400 Bad Request", "This page is not from the sign-in Bloodbeat waits for. Start it again in the game."),
         .Lost => page("404 Not Found", "Nothing here."),
     }
 }

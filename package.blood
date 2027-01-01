@@ -1,7 +1,7 @@
 Package {
-    name: "bloosu"
+    name: "bloodbeat"
     version: "0.13.0"
-    entry: "bloosu.main"
+    entry: "bloodbeat.main"
     deps: [Dep { name: "zip", source: .Blood }]
     ffi: Ffi {
         symbols: ["bc_*"]

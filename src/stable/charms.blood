@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 struct Row { name: str, tone: u32, charms: Vec<Vec<u64>> }
 

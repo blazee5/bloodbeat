@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const PLANKS: [[(str, u32); 4]; 2] = [[("Play", ICON_CIRCLE), ("Edit", ICON_BRUSH), ("Options", ICON_TICKS), ("Exit", ICON_DOOR)], [("Solo", ICON_RING), ("Random", ICON_RANDOM), ("Add map", ICON_FOLDER), ("Back", ICON_LEFT)]]
 const PLANK_ENDS: [(f32, f32); 4] = [(392.0, -0.25), (411.0, -0.1), (411.0, 0.1), (392.0, 0.25)]
@@ -14,7 +14,7 @@ const TIPS: [str; 20] = [
     "Drop an .osz file on this window to add a map.",
     "Press F1 in song select to choose mods.",
     "Press F2 in song select to pick a random song.",
-    "Press F5 in song select to change between osu! and osu!mania.",
+    "Press F5 in song select to change between standard, taiko, catch and mania.",
     "Type in song select to search. stars>5, ar=9 and length<120 work too.",
     "Click a score in song select to see its results and watch the replay.",
     "Press + and - while playing to change the offset of this beatmap.",
@@ -23,13 +23,13 @@ const TIPS: [str; 20] = [
     "Press Ctrl-O in any menu to open the options.",
     "Press Ctrl-Shift-R for a random skin. Ctrl-Shift-E and Ctrl-Shift-T go through them in order.",
     "Press Ctrl-Shift-S in play to move and resize every part of the interface.",
-    "Press Ctrl-Enter in song select to watch the beatmap played by osu!.",
+    "Press Ctrl-Enter in song select to watch the beatmap played by Autoplay.",
     "Right click a beatmap in song select to hide it or to put it in a collection.",
     "Right click a score to take its mods, to watch its replay or to delete it.",
     "Seek in replays by dragging the progress bar or with the left and right arrows.",
     "Press Ctrl and the up or down arrow in song select to change the speed of the song.",
     "Many mods have settings of their own. Press Customise on the mods screen to see them.",
-    "Press F12 to take a screenshot. They are kept in the folder of Bloosu.",
+    "Press F12 to take a screenshot. They are kept in the folder of Bloodbeat.",
     "Hold the smoke key, C at first, to draw with smoke while you play.",
 ]
 
@@ -117,7 +117,7 @@ fn App.draw_direct_tab(a: App, mut c: Paint, s: Sheet) needs { Mac } {
     c.shadow(tab, 5.0 * s.k, 8.0 * s.k, 0x80000000, 0.0)
     c.plate(tab, 5.0 * s.k, mixed(lit(a.dye().feet[0], a.warm[SPOT_DIRECT]), WHITE, 0.4 * a.heat(SPOT_DIRECT).flash))
     c.warp = .Some(Stance { at, x: 1.0, y: 1.0, turn: -std.f32.PI / 2.0 })
-    c.write("osu!direct", at, s.letter(24.0), .Plain, WHITE, 0.5)
+    c.write("Browse maps", at, s.letter(24.0), .Plain, WHITE, 0.5)
     c.warp = .None
 }
 
@@ -150,7 +150,7 @@ fn App.draw_news(a: App, mut c: Paint, s: Sheet) needs { Mac } {
     let maps: u64 = 0
     for one in a.library.songs { maps += one.charts.len() }
     c.words(s, if maps == 0 { "You have no beatmaps yet." } else { "You have $maps ${if maps == 1 { "beatmap" } else { "beatmaps" }} available!" }, 339.0, 12.0, 17.0, .Plain, WHITE, 0.0)
-    c.words(s, "bloosu has been running for ${if gone < 60 { "$gone ${if gone == 1 { "second" } else { "seconds" }}" } else if gone < 3600 { "${two(gone / 60)}:${two(gone % 60)}" } else { "${gone / 3600}:${two(gone / 60 % 60)}:${two(gone % 60)}" }}.", 339.0, 34.0, 17.0, .Plain, WHITE, 0.0)
+    c.words(s, "bloodbeat has been running for ${if gone < 60 { "$gone ${if gone == 1 { "second" } else { "seconds" }}" } else if gone < 3600 { "${two(gone / 60)}:${two(gone % 60)}" } else { "${gone / 3600}:${two(gone / 60 % 60)}:${two(gone % 60)}" }}.", 339.0, 34.0, 17.0, .Plain, WHITE, 0.0)
     c.words(s, "It is currently ${two(day / 3600)}:${two(day / 60 % 60)}.", 339.0, 56.0, 17.0, .Plain, WHITE, 0.0)
 }
 
@@ -228,12 +228,12 @@ fn App.draw_foyer(a: App, mut c: Paint) needs { Mac } {
     a.draw_direct_tab(mut c, s)
     a.draw_news(mut c, s)
     if !a.library.songs.is_empty() { a.draw_juke(mut c, s) }
-    let tip = if !a.settings.tips { "" } else if a.library.songs.is_empty() { "Open osu!direct on the right to find beatmaps, or drop an .osz file here. If you have osu!, choose its folder in Options." } else { TIPS[(Mac.wall() / TIP_LASTS).to_u64() % TIPS.len()] }
+    let tip = if !a.settings.tips { "" } else if a.library.songs.is_empty() { "Open Browse maps on the right to find beatmaps, or drop an .osz file here. If you have osu!, choose its folder in Options." } else { TIPS[(Mac.wall() / TIP_LASTS).to_u64() % TIPS.len()] }
     let size = s.letter(20.0)
     c.write(fitted(tip, size, .Plain, r.w - 24.0 * s.k), s.at(s.w / 2.0, s.h - 68.0), size, .Plain, WHITE, 0.5)
     c.mark(s.at(24.0, s.h - 22.0), 16.0 * s.k, 1.0, true)
     c.words(s, a.signature(), 48.0, s.h - 29.0, 13.0, .Bold, WHITE, 0.0)
-    c.words(s, "github.com/blazee5/bloosu", 48.0, s.h - 14.0, 11.0, .Plain, faded(WHITE, 0.85), 0.0)
+    c.words(s, "github.com/blazee5/bloodbeat", 48.0, s.h - 14.0, 11.0, .Plain, faded(WHITE, 0.85), 0.0)
     a.draw_notice(mut c)
     c.veil = 1.0
 }

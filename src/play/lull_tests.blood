@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn waiting(extra: str, mods: Mods) -> App fails { BadMap } {
     let a = App { home: "", play: Play.new(Beatmap {}), screen: .Play }

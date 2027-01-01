@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const SONG_ENDS: [str; 3] = [".mp3", ".ogg", ".wav"]
 const BACK_ENDS: [str; 3] = [".jpg", ".jpeg", ".png"]

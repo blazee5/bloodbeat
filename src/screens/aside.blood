@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy, Eq) enum Handle { Set(Tweak), Scenery, Clicks, Shift, Past, Fit, Moves, Pace, ClickMarks, FrameMarks, AimPath, NoCursor, MarkLength, Falls, Bared }
 

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 test "the shape of a mod has a flat top and bottom, a tip on each side and no holes" {
     for a in [Area { x: 10.0, y: 20.0, w: 60.0, h: 42.0 }, Area { x: 0.0, y: 0.0, w: 130.0, h: 24.0 }] {

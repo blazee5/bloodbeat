@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy, Eq, Show) pub enum Mod { Easy, NoFail, HalfTime, Daycore, HardRock, SuddenDeath, Perfect, DoubleTime, Nightcore, Hidden, Traceable, Flashlight, Blinds, StrictTracking, AccuracyChallenge, TargetPractice, DifficultyAdjust, Classic, Random, Mirror, Alternate, SingleTap, Auto, Cinema, Relax, Autopilot, SpunOut, Transform, Wiggle, SpinIn, Grow, Deflate, WindUp, WindDown, BarrelRoll, ApproachDifferent, Muted, NoScope, Magnetised, Repel, AdaptiveSpeed, FreezeFrame, Bubbles, Synesthesia, Depth, Bloom, SimplifiedRhythm, Swap, ConstantSpeed, RottenFruits, OneKey, TwoKeys, ThreeKeys, FourKeys, FiveKeys, SixKeys, SevenKeys, EightKeys, NineKeys, TenKeys, FloatingFruits, MovingFast, NoRelease, FadeIn, Cover, DualStages, Invert, HoldOff }
 

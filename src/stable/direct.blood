@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const DIRECT_BACK: u64 = 7040
 const DIRECT_FOLD: u64 = 7050
@@ -160,7 +160,7 @@ fn App.draw_direct_side(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
 fn App.draw_direct_head(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     c.plate(s.area(0.0, 0.0, s.w, DIRECT_HEAD), 0.0, d.top)
     c.plate(s.area(0.0, DIRECT_HEAD - THREAD, s.w, THREAD), 0.0, d.line)
-    c.words(s, "osu!direct", 16.0, 26.0, 30.0, .Plain, WHITE, 0.0)
+    c.words(s, "Browse maps", 16.0, 26.0, 30.0, .Plain, WHITE, 0.0)
     let names = [RULES[a.market.wish.mode % RULES.len()], SHOWN[a.market.wish.rank % SHOWN.len()]]
     for (i, title) in [(0u64, "Mode"), (1, "Display")] {
         let area = direct_combo(s, i)

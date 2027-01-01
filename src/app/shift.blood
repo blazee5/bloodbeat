@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub struct Advice { chart: str, slips: Vec<Slip>, windows: Windows, shift: f64, to: Option<f64> }
 

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn counting(general: str) -> App fails { BadMap } {
     let a = old_waiting("[General]\n$general\n[TimingPoints]\n0,500,4,1,0,100,1,0")?

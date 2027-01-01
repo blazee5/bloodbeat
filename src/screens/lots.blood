@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const LOVED_INK: u32 = 0xFF1B1315
 const OWNED_TONE: u32 = 0xFF6FB53A

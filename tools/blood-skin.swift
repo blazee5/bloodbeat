@@ -2,7 +2,7 @@ import AppKit
 import Metal
 
 let args = CommandLine.arguments
-guard args.count == 2 else { fatalError("osu-skin.swift <folder to draw into>") }
+guard args.count == 2 else { fatalError("blood-skin.swift <folder to draw into>") }
 let out = args[1]
 let host = try! String(contentsOfFile: "host/host_mac.m", encoding: .utf8).components(separatedBy: "\n")
 
@@ -433,8 +433,8 @@ draw("fruit-catcher-fail", 306, 128, [dish(0, 0.4, old, clot)], whole: true)
 func colour(_ ink: Ink) -> String { [ink.x, ink.y, ink.z].map { String(Int(($0 * 255).rounded())) }.joined(separator: ",") }
 var ini = """
 [General]
-Name: Bloosu Blood
-Author: blazee5, github.com/blazee5/bloosu
+Name: Bloodbeat Blood
+Author: blazee5, github.com/blazee5/bloodbeat
 Version: 2.7
 AnimationFramerate: 30
 AllowSliderBallTint: 0

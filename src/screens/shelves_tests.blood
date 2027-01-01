@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn easy_and_hard(move title: str, stars: f64) -> Song { Song { title: title.clone(), artist: "${title}ist", mapper: "someone", back: "", charts: [Chart { name: "Easy", stars, length: 50000.0, bpm: 120.0, hash: "$title 1", md5: "$title 1" }, Chart { name: "Hard", stars: stars + 2.0, length: 90000.0, bpm: 180.0, hash: "$title 2", md5: "$title 2" }] } }
 

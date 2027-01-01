@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const KEYS: [str; 51] = ["A", "S", "D", "F", "H", "G", "Z", "X", "C", "V", "§", "B", "Q", "W", "E", "R", "Y", "T", "1", "2", "3", "4", "6", "5", "=", "9", "7", "-", "8", "0", "]", "O", "U", "[", "I", "P", "Return", "L", "J", "'", "K", ";", "\\", ",", "/", "N", "M", ".", "Tab", "Space", "`"]
 const MORE_KEYS: [(u32, str); 56] = [(56, "Left shift"), (60, "Right shift"), (59, "Left ctrl"), (62, "Right ctrl"), (58, "Left alt"), (61, "Right alt"), (425, "Left shift"), (429, "Right shift"), (424, "Left ctrl"), (428, "Right ctrl"), (426, "Left alt"), (430, "Right alt"), (51, "Backspace"), (76, "Keypad Enter"), (122, "F1"), (120, "F2"), (99, "F3"), (118, "F4"), (96, "F5"), (97, "F6"), (98, "F7"), (100, "F8"), (101, "F9"), (109, "F10"), (103, "F11"), (111, "F12"), (123, "Left arrow"), (124, "Right arrow"), (125, "Down arrow"), (126, "Up arrow"), (115, "Home"), (119, "End"), (116, "Page up"), (121, "Page down"), (117, "Delete"), (82, "Keypad 0"), (83, "Keypad 1"), (84, "Keypad 2"), (85, "Keypad 3"), (86, "Keypad 4"), (87, "Keypad 5"), (88, "Keypad 6"), (89, "Keypad 7"), (91, "Keypad 8"), (92, "Keypad 9"), (65, "Keypad ."), (67, "Keypad *"), (69, "Keypad +"), (75, "Keypad /"), (78, "Keypad -"), (81, "Keypad ="), (71, "Num lock"), (105, "F13"), (107, "F14"), (113, "F15"), (114, "Insert")]
@@ -570,7 +570,7 @@ fn App.draw_options(a: App, mut c: Paint) needs { Mac } {
     c.plate(Area { x: RAIL, y: 0.0, w: PANEL - RAIL, h: ROWS - 14.0 }, 0.0, BASE)
     c.ramp(Area { x: RAIL, y: ROWS - 14.0, w: PANEL - RAIL, h: 22.0 }, 0.0, BASE, faded(BASE, 0.0), false, 0.0)
     c.write("Settings", P { x: RAIL + 28.0, y: 42.0 }, 27.0, .Bold, WHITE, 0.0)
-    c.write("Change the way Bloosu behaves", P { x: RAIL + 28.0, y: 68.0 }, 13.0, .Plain, ROSE, 0.0)
+    c.write("Change the way Bloodbeat behaves", P { x: RAIL + 28.0, y: 68.0 }, 13.0, .Plain, ROSE, 0.0)
     let box = Area { x: RAIL + 28.0, y: 88.0, w: PANEL - RAIL - 42.0, h: 34.0 }
     c.plate(box, 8.0, DEEP)
     a.draw_text(mut c, .Hunt, "type to search", P { x: box.x + 14.0, y: box.y + 17.0 }, Typeface { size: 14.0, weight: .Bold, faint: faded(WHITE, 0.45), mark: faded(ROSE, 0.55) }, box.w - 60.0)

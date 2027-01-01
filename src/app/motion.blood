@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const SWING: f64 = 41.9
 const SETTLE: f64 = 13.9

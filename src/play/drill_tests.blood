@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn long_map(mods: Mods) -> Beatmap fails { BadMap } {
     let text = HEAD.clone()

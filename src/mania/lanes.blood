@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub const MANIA: u64 = 3
 pub const MOST_LANES: u64 = 18

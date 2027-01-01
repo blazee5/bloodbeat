@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const KEY_G: u32 = 5
 const KEY_K: u32 = 40

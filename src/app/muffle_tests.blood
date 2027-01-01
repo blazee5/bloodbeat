@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn heard_as(a: (f64, f64), low: f64, high: f64) -> bool { (a.0 - low).abs() < 0.1 && (a.1 - high).abs() < 0.1 }
 

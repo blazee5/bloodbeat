@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy, Eq, Show) pub enum BadMap { NotMap, Line { at: u64 } }
 

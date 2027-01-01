@@ -1,34 +1,34 @@
-# Bloosu
+# Bloodbeat
 
-A small osu! client for Windows, Linux and Mac, written in [Blood](https://github.com/anomalyco/blood). It plays the
-standard, taiko, catch and mania maps you already have in osu!, with your skins, and the `.osz`, `.osk` and `.osr` files you give it. It only
-reads the osu! folder and never writes to it.
+A small rhythm game for Windows, Linux and Mac, written in [Blood](https://github.com/anomalyco/blood). It plays
+standard, taiko, catch and mania maps: `.osz` files, and the maps and skins you already have in osu!. It only reads the osu!
+folder and never writes to it.
 
-![The main menu of Bloosu](docs/menu.png)
+![The main menu of Bloodbeat](docs/menu.png)
 
-![Bloosu playing a map with Autoplay](docs/play.png)
+![Bloodbeat playing a map with Autoplay](docs/play.png)
 
 > [!NOTE]
-> Bloosu is a fan project. It is not affiliated with osu! or ppy Pty Ltd and does not submit scores. It goes online only
+> Bloodbeat is a fan project. It is not affiliated with osu! or ppy Pty Ltd and does not submit scores. It goes online only
 > to browse maps, to look for a new version and, if you sign in, to read your profile and the rankings of maps. Blood
 > itself is pre-alpha.
 
 > [!WARNING]
 > The whole project is made with AI, so there may be bugs. If you find one, please
-> [open an issue](https://github.com/blazee5/bloosu/issues).
+> [open an issue](https://github.com/blazee5/bloodbeat/issues).
 
 ## Run
 
-[Download Bloosu](https://github.com/blazee5/bloosu/releases/latest) for your system and unpack it.
+[Download Bloodbeat](https://github.com/blazee5/bloodbeat/releases/latest) for your system and unpack it.
 
-**Windows** 10 or 11, 64-bit: open `bloosu.exe`. It is not signed, so Windows may say that it protected your PC: click
+**Windows** 10 or 11, 64-bit: open `bloodbeat.exe`. It is not signed, so Windows may say that it protected your PC: click
 More info → Run anyway.
 
-**Linux** on a 64-bit PC with glibc 2.35 or later: run `bloosu-linux-x64/bloosu`.
+**Linux** on a 64-bit PC with glibc 2.35 or later: run `bloodbeat-linux-x64/bloodbeat`.
 
-**NixOS** on a 64-bit PC: `nix run github:blazee5/bloosu`.
+**NixOS** on a 64-bit PC: `nix run github:blazee5/bloodbeat`.
 
-**Mac** with Apple silicon and macOS 15 or later: open the `.dmg` and drag Bloosu to Applications. It is not notarized
+**Mac** with Apple silicon and macOS 15 or later: open the `.dmg` and drag Bloodbeat to Applications. It is not notarized
 by Apple, so macOS blocks the first launch: open System Settings → Privacy & Security and click Open Anyway.
 
 Windows and Linux need a graphics card with OpenGL 3.3. These two versions are new and were mostly tried on
@@ -36,19 +36,19 @@ virtual machines, so please open an issue if something is wrong.
 
 ### Maps
 
-Bloosu finds the maps and skins of osu!lazer and osu!stable by itself. If you have both, a map is listed once. If your
+Bloodbeat finds the maps and skins of osu!lazer and osu!stable by itself. If you have both, a map is listed once. If your
 osu! folder is not in the usual place, drop it on the window or choose it in Settings → Maps.
 
 Press browse in the menu to search for maps, listen to them and download them. The maps come from
 [osu.direct](https://osu.direct), a mirror that needs no account, and from [Mino](https://catboy.best) when the first one
 does not answer. You can also drop an `.osz` file on the window, press
-open a file in the same place, or open the file with Bloosu. Maps are unpacked into the `Songs` folder next to your settings.
+open a file in the same place, or open the file with Bloodbeat. Maps are unpacked into the `Songs` folder next to your settings.
 
 On Linux this needs `curl`, which Windows and macOS already have.
 
 ### Editor
 
-Bloosu makes and changes maps of all four modes. Press edit in the menu and choose a map, or right click a map in song select
+Bloodbeat makes and changes maps of all four modes. Press edit in the menu and choose a map, or right click a map in song select
 and choose Edit. For a new map, drop an `.mp3`, `.ogg` or `.wav` file on the menu or on song select.
 
 1. **Setup**: the names, the mode, the difficulty numbers, the combo colours and the preview point. New difficulties start empty
@@ -74,7 +74,7 @@ osu! and for other players.
 ### Account
 
 Signing in is optional. It shows your name, avatar, rank and pp, and opens the online rankings in song select. Click Guest at
-the top right of the menu, press sign in and then Authorize in the browser. Bloosu never sees your password.
+the top right of the menu, press sign in and then Authorize in the browser. Bloodbeat never sees your password.
 
 osu! lets a program in only with an OAuth application, and its secret cannot be shipped with an open program. So a small
 server keeps it: [`server/login.js`](server/login.js) adds the secret when a token is given out or renewed, about once a
@@ -85,17 +85,17 @@ To sign in without that server, make an application of your own:
 1. Press use an OAuth application of my own and open the osu! settings from there.
 2. Under OAuth press New OAuth Application. Any name will do. The Application Callback URL has to be
    `http://localhost:42870`.
-3. Copy the Client ID and the Client Secret into Bloosu, press sign in and then Authorize in the browser.
+3. Copy the Client ID and the Client Secret into Bloodbeat, press sign in and then Authorize in the browser.
 
 The tokens, and the secret of your own application, are kept in `account.json` next to your settings, not encrypted and
 readable only by you, so do not share that file. Signing out revokes the token and deletes the file.
 
 Skins (`.osk`) and replays (`.osr`) are opened the same way. A skin is put on at once. A replay of osu!lazer, osu!stable or
-Bloosu opens with its results; you need to have its map.
+Bloodbeat opens with its results; you need to have its map.
 
 ### The Blood skin in osu!
 
-[Bloosu-Blood.osk](https://github.com/blazee5/bloosu/releases/latest/download/Bloosu-Blood.osk) is the skin of Bloosu made for
+[Bloodbeat-Blood.osk](https://github.com/blazee5/bloodbeat/releases/latest/download/Bloodbeat-Blood.osk) is the skin of Bloodbeat made for
 osu! itself: open the file with osu!. It has all four modes, mania from 1 to 10 keys. Menus, ranks and sounds stay as they
 are in osu!. A skin is only pictures, so there the sliders do not fill up, the pool in mania and the drum in taiko do not
 follow your health, and the dish in catch is always full. The red and the blue of taiko are the ones of osu!.
@@ -113,7 +113,7 @@ Every system needs [Blood](https://github.com/anomalyco/blood) 0.0.28.
 
 On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the downloads are.
 
-`tools/osu-skin.sh` draws the Blood skin for osu!, `build/Bloosu-Blood.osk`, which is attached to every release. It needs a
+`tools/blood-skin.sh` draws the Blood skin for osu!, `build/Bloodbeat-Blood.osk`, which is attached to every release. It needs a
 Mac and takes the blood from `host/host_mac.m`.
 
 ### Files
@@ -156,13 +156,13 @@ Mac and takes the blood from `host/host_mac.m`.
   missed last time
 - 124 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
-- osu!mania from 1 to 10 keys, and up to 18 on two stages, with its own hit windows, long notes, health, stars, pp and scroll
+- mania from 1 to 10 keys, and up to 18 on two stages, with its own hit windows, long notes, health, stars, pp and scroll
   speed; notes can fall down or go up
-- osu!taiko with big notes, drum rolls and swells, and osu!catch with hyperdashes, droplets and bananas; both with their own hit
+- taiko with big notes, drum rolls and swells, and catch with hyperdashes, droplets and bananas; both with their own hit
   windows, health, stars, pp, sounds and results
-- a drummer above the taiko lane, from your skin or the one of Bloosu: it keeps the beat, cheers at every 50 hits in a row and
+- a drummer above the taiko lane, from your skin or the one of Bloodbeat: it keeps the beat, cheers at every 50 hits in a row and
   after a swell, and is sad after a miss
-- the picture that runs behind the drummer, from your skin or the one of Bloosu: it changes after a miss and comes back with the
+- the picture that runs behind the drummer, from your skin or the one of Bloodbeat: it changes after a miss and comes back with the
   next hit; as in osu!, maps with many pictures in the storyboard do not have it
 - standard maps turned into taiko, catch and mania maps; this can be turned off in Settings → Maps
 - all 46 mods of osu!lazer for standard with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
@@ -181,12 +181,12 @@ Mac and takes the blood from `host/host_mac.m`.
 - hit lighting, smoke, star fountains, and the spinner with its speed and bonus
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
 - storyboards with their animations, triggers and sounds
-- maps from osu!lazer, osu!stable and `.osz` files; maps you get in osu! while Bloosu is open appear by themselves
+- maps from osu!lazer, osu!stable and `.osz` files; maps you get in osu! while Bloodbeat is open appear by themselves
 - an editor of maps for all four modes: circles, sliders of lines, arcs and Bézier curves, spinners, hits, drum rolls, swells,
   mania notes and holds, breaks, hit sounds for each edge of a slider, timing, difficulties, combo colours, bookmarks,
   storyboards, undo, a test from any place, and export to `.osz`
-- delete maps you added, hide any map or difficulty, and clear the scores made in Bloosu
-- a search for maps online, with previews and downloads; in the look of osu!stable it is osu!direct
+- delete maps you added, hide any map or difficulty, and clear the scores made in Bloodbeat
+- a search for maps online, with previews and downloads; in the look of osu!stable it is Browse maps on the right
 - your osu! profile in the menu, and in song select in the look of osu!stable
 - online rankings of a map in song select: global, global with the chosen mods, country and friends, with your best score
   under them; they are also the scoreboard in play. osu! gives the country and friends rankings
@@ -207,7 +207,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - search with the filters of osu!lazer, all its ways to sort, sorts and groups by your accuracy, a star range, and a random song that does not repeat
 - songs in groups: by artist, mapper, stars, BPM, length, rank, last play, source, ranked status, collection and more
 - advice on what to play, in the group "Advice": maps where your best play was 1, 2 or 3 misses from a full combo, maps less than 1%
-  from the next rank, and new maps at your level. A broken slider counts as a miss. Plays made in Bloosu before this version do not
+  from the next rank, and new maps at your level. A broken slider counts as a miss. Plays made in Bloodbeat before this version do not
   have their misses saved, so they count only by accuracy
 - your progress in song select, in the look of osu!lazer: graphs of your accuracy on the map and in the last 100 plays of the mode
 - the source, the dates and the tags of a map, a mark on the difficulties you have played, and titles in the original language
@@ -215,7 +215,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - your collections from osu!, and your own: make, rename and delete them, add and remove maps
 - star rating and pp counted as in osu!lazer, with the mods you chose, in song select, in the game and in the results
 - a count of plays for each map, from the moment it starts
-- sounds for buttons, lists and switches, made for Bloosu, wood or water
+- sounds for buttons, lists and switches, made for Bloodbeat, wood or water
 - your scores of osu!lazer and osu!stable next to each map, in every mode, and replays you can watch; scores of osu!stable
   are counted again by the rules of osu!lazer
 - your own scores with their replays, kept apart from osu!
@@ -233,7 +233,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - unstable rate, and frames per second with the delay from a press to the screen
 - volume with the mouse wheel, in the look of osu!stable on its three circles; it goes down while the window is not active
 - a cursor in the menus as in osu!, or the one of your system, and the mouse kept in the window while you play
-- your status in Discord, as in osu!lazer: what you do, which map you play and for how long Bloosu is open
+- your status in Discord, as in osu!lazer: what you do, which map you play and for how long Bloodbeat is open
 - tips in the menu
 - screenshots with F12, in JPG or PNG
 - updates by a click: a new version is downloaded in the background, and a click at the bottom of the menu restarts the game with it
@@ -391,19 +391,19 @@ select ← and → without Ctrl or Alt still choose maps.
 The keys for hitting, smoke, the intro, pause, restart, checkpoints and the leaderboard can be changed in the settings, and hitting can have
 two keys on each side. Mania has its own keys for 4 to 10 lanes and for two stages of 4 to 10 lanes, in Settings → Mania, and the keys of taiko and catch are in Settings → Input. The mod screen can use the keys of osu!stable instead.
 
-Settings, scores, replays, skins and maps you added, and the `exports` and `screenshots` folders are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
-`~/Library/Application Support/Bloosu` on Mac.
+Settings, scores, replays, skins and maps you added, and the `exports` and `screenshots` folders are in `%APPDATA%\Bloodbeat` on Windows, `~/.local/share/Bloodbeat` on Linux and
+`~/Library/Application Support/Bloodbeat` on Mac.
 
 ## Check
 
 ```sh
 blood test
-build/Bloosu.app/Contents/MacOS/bloosu --verify
+build/Bloodbeat.app/Contents/MacOS/bloodbeat --verify
 ```
 
-`--verify` plays every replay in your library through Bloosu and compares hits, combo and score with what osu! recorded.
+`--verify` plays every replay in your library through Bloodbeat and compares hits, combo and score with what osu! recorded.
 Then it plays every map with Autoplay and expects a perfect score.
-On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, or the text is not shown.
+On Linux run `bloodbeat --verify`, on Windows `.\bloodbeat.exe --verify 2>&1 | more`, or the text is not shown.
 
 `--watch REPLAY` shows a replay, where REPLAY is the start of its file name in `osu/files`.
 `--measure` prints frame time and delays when the game closes.
@@ -412,13 +412,13 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 ## Decisions
 
-- **New versions**: when Bloosu starts, it asks GitHub once which release is the latest and downloads a newer one in
+- **New versions**: when Bloodbeat starts, it asks GitHub once which release is the latest and downloads a newer one in
   the background. Nothing is replaced until you click, and your scores and settings stay. Nothing about you or your maps
-  is sent, but GitHub sees your IP address, as with any page. Settings → Menus → Download new versions of Bloosu turns
-  it off. Besides that, Bloosu goes online only to browse maps and, if you sign in, to ask osu!.
-- **Discord** gets your status from Bloosu only if its app runs on the same computer: that you are in the menu, choose a map,
+  is sent, but GitHub sees your IP address, as with any page. Settings → Menus → Download new versions of Bloodbeat turns
+  it off. Besides that, Bloodbeat goes online only to browse maps and, if you sign in, to ask osu!.
+- **Discord** gets your status from Bloodbeat only if its app runs on the same computer: that you are in the menu, choose a map,
   play one or watch a replay, with the artist, the title and the difficulty of the map, the name of the player of the replay
-  and the time Bloosu was started. In the editor it says only that you edit or test a map, not which one. Discord shows it
+  and the time Bloodbeat was started. In the editor it says only that you edit or test a map, not which one. Discord shows it
   to others by its own privacy settings. Your name and rank in osu! are not sent. Settings → Menus → Show in Discord what
   you play turns it off.
 - **Trust in updates**: every release has `update.txt`, made by `tools/sign.blood`, with the size and SHA-256 of each
@@ -438,8 +438,8 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **MP3 without an encoder delay** gets 529 samples of silence in front. macOS cuts them off and osu! does not,
   so the music would run 12 ms ahead of the notes.
 - **Slider ends** count from 36 ms before the end, as in osu!, but their sound waits for the end.
-- **Collections** of osu! are only read. The first change to one in Bloosu makes a copy next to your settings, and from
-  then on Bloosu shows the copy.
+- **Collections** of osu! are only read. The first change to one in Bloodbeat makes a copy next to your settings, and from
+  then on Bloodbeat shows the copy.
 - **Presses** are judged by the time of the key event, not by the frame they were seen in.
 - **Score** may differ from osu! on some replays. They store the cursor about 60 times a second, which is not enough
   to repeat every spinner turn and slider end. Hits always match.
@@ -447,14 +447,14 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   up to 8 ms, 1 ms on average. Wind Up, Wind Down and Adaptive Speed do the same while the song plays. Nightcore and
   normal speed are exact.
 - **Windows and Linux** draw with OpenGL 3.3 and get the window, input and sound from SDL. SDL gives raw mouse moves
-  under X11 a wrong time, so Bloosu takes the time when it reads them.
+  under X11 a wrong time, so Bloodbeat takes the time when it reads them.
 - **Sound on Linux** may be asked for in bunches when the sound server uses a big buffer. The song clock follows only the
   first request of a bunch, or it would jump and hit sounds would come before the notes.
 - **Requests** are made by `curl` in the background, because the TLS of Blood is not audited yet. Addresses, tokens and
   the secret go to it through its input, so other programs cannot see them in the list of processes.
 - **Maps** come from a mirror, because osu! gives downloads only to its own client. A search waits until you stop typing,
   and at most two maps download at once.
-- **`flake.nix`** wraps the Linux download instead of building Bloosu, because Blood is not in nixpkgs.
+- **`flake.nix`** wraps the Linux download instead of building Bloodbeat, because Blood is not in nixpkgs.
 - **Videos** are read by a small build of FFmpeg on every system, because the players in macOS and Windows cannot open
   the `.avi` and `.flv` files that many maps have. A frame is shown by its own time stamp, as in osu!lazer.
 - **Storyboards** follow osu!lazer where it differs from osu!stable. All pictures are read on the loading screen, so
@@ -463,7 +463,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   always those of the replay. This takes about 15 ms.
 - **Mods** follow the code of osu!lazer. Most of them were checked by playing the same maps with the same input in both.
 - **Mania** was checked the same way: 352 plays with many sets of mods gave the same verdicts, score and combo in
-  osu! 2026.1204 and in Bloosu. Standard maps turned into mania were checked against the code of osu! 2026.1231: 276 maps
+  osu! 2026.1204 and in Bloodbeat. Standard maps turned into mania were checked against the code of osu! 2026.1231: 276 maps
   of one library gave the same notes, lanes and sounds with and without 1K to 10K, the same stars and pp with 6 sets of
   mods, and 40 of them the same verdicts, score, combo and health with the same input and 8 sets of mods. The mods that
   change the notes or their end, Invert, Hold Off, No Release and Dual Stages, gave the same notes, stars and pp on those
@@ -471,17 +471,17 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   Maps for 11 to 18 keys were checked on 27 mania maps widened by a script, because the library had none: the same notes,
   stars and pp, and the same plays on 23. On the other 4 two notes stand in one place, and there osu! depends on the
   scroll speed and on how long the sounds of the skin are: with another speed or skin it agrees with itself on 21 to 23
-  of the 27 maps. In Bloosu every press takes one note, whatever the settings, as in osu! without those sounds: 25 maps
+  of the 27 maps. In Bloodbeat every press takes one note, whatever the settings, as in osu! without those sounds: 25 maps
   were the same there, as many as between two scroll speeds of osu!.
 - **Hidden, Fade In, Cover and Flashlight in mania** hide what they hide in osu!: the numbers come from its code, and the
   pictures were not compared side by side.
 - **Taiko and catch** were checked against the code of osu! 2026.1231: every taiko and catch map of one library and 48
   standard maps turned into each mode, with the same input and several mods, gave the same notes, verdicts, score, combo,
   stars and pp.
-- **A map's skin** replaces your skin piece by piece, as in osu!lazer. A piece that neither has is taken from Blood, the skin of Bloosu.
-- **Star ratings** come from osu! first. Bloosu then counts them again by the rules of osu!lazer, with your mods, and
+- **A map's skin** replaces your skin piece by piece, as in osu!lazer. A piece that neither has is taken from Blood, the skin of Bloodbeat.
+- **Star ratings** come from osu! first. Bloodbeat then counts them again by the rules of osu!lazer, with your mods, and
   does the same for maps from `.osz` files.
-- **Online rankings** are found by the checksum of the map, so a map that was changed has none. Bloosu asks only after
+- **Online rankings** are found by the checksum of the map, so a map that was changed has none. Bloodbeat asks only after
   you stop on a map, keeps an answer for ten minutes and asks for at most 25 rankings a minute, because osu! wants
   programs to stay under 60 requests a minute.
 - **The editor** keeps every line of a file that it does not show, such as the sounds of a storyboard and the colour of the

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn App.told_by(a: App) -> f64 { a.said_at + (a.said.len().to_f64() * 0.04).max(1.4) }
 

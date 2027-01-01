@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const RELEASE_KEY: str = "71cf541087a46b23f08cdf296ab00991bee802274c9684f74eb69b7c01d235b6"
 const SEAL: str = "signed "
@@ -30,10 +30,10 @@ pub fn read_parcel(list: str, key: str, ending: str) -> Option<Parcel> {
     if !(std.crypto.ed25519_verify_bytes(public, std.bytes.of_str(list[..cut]), seal) is .Valid) { return .None }
     let lines = list[..cut].lines()
     let first = lines[0].split(" ")
-    if first.len() != 2 || first[0] != "bloosu" || parts_of(first[1]).is_empty() { return .None }
+    if first.len() != 2 || first[0] != "bloodbeat" || parts_of(first[1]).is_empty() { return .None }
     for line in lines {
         let cells = line.split(" ")
-        if cells.len() != 3 || cells[2] != "Bloosu-${first[1]}-$ending" { continue }
+        if cells.len() != 3 || cells[2] != "Bloodbeat-${first[1]}-$ending" { continue }
         let size = std.num.parse_u64(cells[0]) catch { std.Malformed { .. } | std.Overflow => return .None }
         return .Some(Parcel { version: first[1].clone(), name: cells[2].clone(), size, hash: cells[1].clone() })
     }
@@ -93,19 +93,19 @@ fn open_box(file: str, dir: str, target: str) -> Vec<(str, str)> needs { std.sys
             std.sys.Fs.make_dir_all(mount)?
             run_within("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-noautoopen", "-readonly", "-mountpoint", mount.clone(), file.clone()])?
             defer { let _: Option<()> = try run_within("/usr/bin/hdiutil", ["detach", "-quiet", mount.clone()]) }
-            run_within("/bin/cp", ["-R", "$mount/Bloosu.app", fresh.clone()])?
-            run_within("$fresh/Bloosu.app/Contents/MacOS/bloosu", ["--version"])?
-            [("$fresh/Bloosu.app", target.clone())]
+            run_within("/bin/cp", ["-R", "$mount/Bloodbeat.app", fresh.clone()])?
+            run_within("$fresh/Bloodbeat.app/Contents/MacOS/bloodbeat", ["--version"])?
+            [("$fresh/Bloodbeat.app", target.clone())]
         }
         .Windows => {
-            let box = "${unpack(file, fresh)?}/bloosu-windows-x64"
-            run_within("$box/bloosu.exe", ["--version"])?
-            [("$box/${e.name}", if e.name == "bloosu.exe" { target.clone() } else { beside(target, e.name) }) for e in std.sys.Fs.list(box)?]
+            let box = "${unpack(file, fresh)?}/bloodbeat-windows-x64"
+            run_within("$box/bloodbeat.exe", ["--version"])?
+            [("$box/${e.name}", if e.name == "bloodbeat.exe" { target.clone() } else { beside(target, e.name) }) for e in std.sys.Fs.list(box)?]
         }
         _ => {
             run_within("tar", ["-xzf", file.clone(), "-C", fresh.clone()])?
-            run_within("$fresh/bloosu-linux-x64/bloosu", ["--version"])?
-            [("$fresh/bloosu-linux-x64/bloosu", target.clone())]
+            run_within("$fresh/bloodbeat-linux-x64/bloodbeat", ["--version"])?
+            [("$fresh/bloodbeat-linux-x64/bloodbeat", target.clone())]
         }
     }
 }

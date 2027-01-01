@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 test "what cannot be seen is not drawn" {
     let c = Paint {}

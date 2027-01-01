@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const OSU_MAP: str = "osu file format v14\n[General]\nAudioFilename: Song.mp3\nMode: 0\n[Metadata]\nTitle:What: is/it\nArtist:Me\nCreator:you\nVersion:Hard\nBeatmapID:77\nBeatmapSetID:55\n[Events]\n0,0,\"bg.jpg\",0,0\n[TimingPoints]\n0,500,4,1,0,70,1,0\n100,-50,4,1,0,70,0,0\n[HitObjects]\n100,100,1000,5,2,0:0:0:0:\n"
 
@@ -15,13 +15,13 @@ test "a map from osu! is saved as a copy beside its song and the old files stay 
         c.notes[0].place.x = 50.0
         c.detach()
         let (dir, file) = copy_song("/home", song, c)?
-        assert dir == "/home/Bloosu/Songs/Me - What isit"
+        assert dir == "/home/Bloodbeat/Songs/Me - What isit"
         assert std.sys.Fs.read_text("$dir/Song.mp3")? == "sound" && std.sys.Fs.read_text("$dir/sb/x.png")? == "dot"
         assert std.sys.Fs.read_text("/osu/Songs/1 a/hard.osu")? == OSU_MAP
         let ours = read_folder(dir, true)
         assert ours.len() == 1 && ours[0].charts.len() == 1 && ours[0].charts[0].file == file
         assert std.sys.Fs.read_text(file)?.contains("BeatmapID:0\r\nBeatmapSetID:-1\r\n")
-        assert copy_song("/home", song, c)?.0 == "/home/Bloosu/Songs/Me - What isit (2)"
+        assert copy_song("/home", song, c)?.0 == "/home/Bloodbeat/Songs/Me - What isit (2)"
         assert own_twin("/home", ours[0].charts[0].md5) == .Some((dir, file))
         assert own_twin("/home", "x").is_none()
     }
@@ -32,7 +32,7 @@ test "a song becomes a blank map that stays in the library until it gets notes" 
         std.sys.Fs.make_dir_all("/music")?
         std.sys.Fs.write_atomic("/music/Some One - The Song.MP3", bytes("sound"))?
         let (dir, file) = plant("/home", "/music/Some One - The Song.MP3", "me")?
-        assert dir == "/home/Bloosu/Songs/Some One - The Song"
+        assert dir == "/home/Bloodbeat/Songs/Some One - The Song"
         let song = read_folder(dir, true)[0].clone()
         assert song.title == "The Song" && song.artist == "Some One" && song.mapper == "me"
         assert song.charts[0].file == file && song.sound(0) == "$dir/audio.mp3" && song.charts[0].length == 0.0
@@ -56,11 +56,11 @@ test "a new difficulty keeps the beat and drops the notes, a copy keeps all" {
 
 test "a packed map can be unpacked again" {
     provide { std.sys.MemFs } {
-        std.sys.Fs.make_dir_all("/home/Bloosu/Songs/One/sb")?
-        std.sys.Fs.write_atomic("/home/Bloosu/Songs/One/a.osu", bytes(OSU_MAP))?
-        std.sys.Fs.write_atomic("/home/Bloosu/Songs/One/sb/b.png", bytes("dot"))?
-        let out = pack_song("/home", "/home/Bloosu/Songs/One")?
-        assert out == "/home/Bloosu/exports/One.osz"
+        std.sys.Fs.make_dir_all("/home/Bloodbeat/Songs/One/sb")?
+        std.sys.Fs.write_atomic("/home/Bloodbeat/Songs/One/a.osu", bytes(OSU_MAP))?
+        std.sys.Fs.write_atomic("/home/Bloodbeat/Songs/One/sb/b.png", bytes("dot"))?
+        let out = pack_song("/home", "/home/Bloodbeat/Songs/One")?
+        assert out == "/home/Bloodbeat/exports/One.osz"
         let dir = unpack(out, "/else")?
         assert std.sys.Fs.read_text("$dir/a.osu")? == OSU_MAP && std.sys.Fs.read_text("$dir/sb/b.png")? == "dot"
     }

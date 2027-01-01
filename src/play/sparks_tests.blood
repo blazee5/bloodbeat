@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn smoking(until: f64) -> Play fails { BadMap } {
     let p = Play.new(Beatmap.modded("$HEAD$CIRCLE\n300,300,9000,1,0\n", Mods {})?)

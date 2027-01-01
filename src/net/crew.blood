@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const SWIFT: u64 = 3
 const HEAVY: u64 = 2
@@ -55,7 +55,7 @@ pub fn Wire.new(home: str, larder: str) -> Wire { Wire { stop: std.sync.Atomic.n
 
 pub fn larder_of() -> str needs { std.sys.Env } {
     let home = std.sys.Env.var("HOME") ?? ""
-    if std.os.target() is .MacOs { "$home/Library/Caches/Bloosu" } else { "${std.sys.cache_dir() ?? std.sys.temp_dir()}/bloosu" }
+    if std.os.target() is .MacOs { "$home/Library/Caches/Bloodbeat" } else { "${std.sys.cache_dir() ?? std.sys.temp_dir()}/bloodbeat" }
 }
 
 pub fn cover_file(larder: str, id: u64) -> str { "$larder/$id.jpg" }
@@ -78,7 +78,7 @@ fn Wire.gather(w: Wire, pairs: Vec<(str, str)>) needs { std.sys.Fs, std.sys.Proc
     if pairs.len() == 1 { let _ = end? }
 }
 
-fn calling_card() -> str { "Bloosu/$VERSION (+$RELEASES)" }
+fn calling_card() -> str { "Bloodbeat/$VERSION (+$RELEASES)" }
 
 fn Wire.call(w: Wire, main: Letter, spare: Letter, patience: u64) -> str needs { std.sys.Process } fails { Snag } {
     let tired = w.tired.load(.Acquire)

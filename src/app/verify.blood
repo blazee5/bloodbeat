@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const REBALANCED: u32 = 30_000_017
 

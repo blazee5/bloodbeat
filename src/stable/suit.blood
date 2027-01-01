@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) struct Leaf { id: u32, shrink: f32, pic: Pic = Pic {} }
 

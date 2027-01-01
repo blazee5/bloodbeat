@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const FULL: f64 = 300.0
 const LADDER: f64 = 4.0

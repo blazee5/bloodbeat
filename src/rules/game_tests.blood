@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const HEAD: str = "osu file format v14\n\n[General]\nStackLeniency: 0.7\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:5\nApproachRate:5\nSliderMultiplier:1\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n"
 const CIRCLE: str = "100,100,2000,1,0"
@@ -358,6 +358,22 @@ test "own scores are kept next to the old ones and osu! scores are left out" {
         let back = read_own("/me")?
         assert back.len() == 2 && back[0].total == 7 && back[1].total == 9
         assert read_play("/me", "one")?.frames.len() == 1
+    }
+}
+
+test "the folder of the old name is taken over once, with everything in it" {
+    provide { std.sys.MemFs } {
+        move_in("/me")?
+        assert !std.sys.Fs.exists(folder("/me"))?
+        keep_own("/old", [], Past { chart: "abc", total: 7, replay: "one", own: true }, [Frame { at: 1.0, spot: CENTRE, keys: 1 }])?
+        std.sys.Fs.make_dir_all("/me/Bloosu/plays")?
+        for name in ["scores.json", "plays/one"] { std.sys.Fs.write("/me/Bloosu/$name", std.sys.Fs.read("${folder("/old")}/$name")?)? }
+        move_in("/me")?
+        assert read_own("/me")?[0].total == 7 && read_play("/me", "one")?.frames.len() == 1
+        assert !std.sys.Fs.exists("/me/Bloosu")?
+        std.sys.Fs.make_dir_all("/me/Bloosu")?
+        move_in("/me")?
+        assert read_own("/me")?.len() == 1 && std.sys.Fs.exists("/me/Bloosu")?
     }
 }
 

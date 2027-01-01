@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn under_bar() -> App {
     let a = stocked()

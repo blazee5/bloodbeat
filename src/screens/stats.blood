@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const MINT: u32 = 0xFF66FFCC
 const HEAT_DOTS: u64 = 33

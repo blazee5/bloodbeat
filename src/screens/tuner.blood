@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) struct Turn { at: u64, y: f32, h: f32, opens: bool }
 

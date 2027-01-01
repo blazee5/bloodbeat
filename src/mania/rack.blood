@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const LONG_BODY: f32 = 32800.0
 const DULLED: u32 = 0xFFA9A9A9

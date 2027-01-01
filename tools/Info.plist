@@ -3,18 +3,18 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>bloosu</string>
+    <string>bloodbeat</string>
     <key>CFBundleIconFile</key>
-    <string>Bloosu</string>
+    <string>Bloodbeat</string>
     <key>CFBundleIdentifier</key>
-    <string>io.github.blazee5.bloosu</string>
+    <string>io.github.blazee5.bloodbeat</string>
     <key>CFBundleName</key>
-    <string>Bloosu</string>
+    <string>Bloodbeat</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
             <key>CFBundleTypeName</key>
-            <string>osu! map</string>
+            <string>Beatmap</string>
             <key>CFBundleTypeExtensions</key>
             <array>
                 <string>osz</string>
@@ -26,7 +26,7 @@
         </dict>
         <dict>
             <key>CFBundleTypeName</key>
-            <string>osu! skin</string>
+            <string>Beatmap skin</string>
             <key>CFBundleTypeExtensions</key>
             <array>
                 <string>osk</string>
@@ -38,7 +38,7 @@
         </dict>
         <dict>
             <key>CFBundleTypeName</key>
-            <string>osu! replay</string>
+            <string>Beatmap replay</string>
             <key>CFBundleTypeExtensions</key>
             <array>
                 <string>osr</string>

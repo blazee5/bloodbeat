@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 test "the hits that were lost are known with their times before the replay is watched" {
     let map = long_map(Mods {})?

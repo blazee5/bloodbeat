@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const STRIP_PACE: f64 = 0.1
 const GLOOMS: f64 = 200.0

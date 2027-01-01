@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @repr(C) @derive(Copy) pub struct Inst {
     x: f32 = 0.0

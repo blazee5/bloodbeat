@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub const TAP: u32 = 0
 pub const WHISTLE: u32 = 1

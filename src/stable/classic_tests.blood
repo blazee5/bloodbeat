@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn old_waiting(extra: str) -> App fails { BadMap } {
     let a = waiting(extra, Mods {})?

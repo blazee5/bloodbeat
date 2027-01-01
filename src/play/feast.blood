@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const FEASTS: f64 = 1200.0
 const SPLATS: u64 = 16

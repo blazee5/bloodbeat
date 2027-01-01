@@ -1,5 +1,5 @@
 {
-  description = "A small osu! client written in Blood";
+  description = "A small rhythm game written in Blood";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -9,11 +9,11 @@
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
     in
     {
-      packages.x86_64-linux.default = pkgs.stdenv.mkDerivation (bloosu: {
-        pname = "bloosu";
+      packages.x86_64-linux.default = pkgs.stdenv.mkDerivation (bloodbeat: {
+        pname = "bloodbeat";
         version = "0.13.0";
         src = pkgs.fetchurl {
-          url = "https://github.com/blazee5/bloosu/releases/download/v${bloosu.version}/Bloosu-${bloosu.version}-linux-x64.tar.gz";
+          url = "https://github.com/blazee5/bloodbeat/releases/download/v${bloodbeat.version}/Bloodbeat-${bloodbeat.version}-linux-x64.tar.gz";
           hash = "sha256-dqMNFDvvFFZhUuvIakYjBbn4QwN306WRd4n9dwboqCw=";
         };
         nativeBuildInputs = [
@@ -49,15 +49,15 @@
         ];
         installPhase = ''
           runHook preInstall
-          install -Dm755 bloosu $out/bin/bloosu
-          wrapProgram $out/bin/bloosu --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.curl pkgs.xdg-utils ]}
-          install -Dm644 Licenses.txt $out/share/doc/bloosu/Licenses.txt
+          install -Dm755 bloodbeat $out/bin/bloodbeat
+          wrapProgram $out/bin/bloodbeat --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.curl pkgs.xdg-utils ]}
+          install -Dm644 Licenses.txt $out/share/doc/bloodbeat/Licenses.txt
           runHook postInstall
         '';
         meta = {
-          homepage = "https://github.com/blazee5/bloosu";
+          homepage = "https://github.com/blazee5/bloodbeat";
           license = pkgs.lib.licenses.mit;
-          mainProgram = "bloosu";
+          mainProgram = "bloodbeat";
           platforms = [ "x86_64-linux" ];
           sourceProvenance = [ pkgs.lib.sourceTypes.binaryNativeCode ];
         };

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn shoot(c: Paint, path: str) needs { Mac } fails { Broken } {
     Mac.draw(c.items, INK)

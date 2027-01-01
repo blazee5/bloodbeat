@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const HALT_BAR: (f32, f32, f32) = (441.0, 102.0, 18.0)
 const HALT_SPARE: (f32, f32, f32) = (240.0, 34.0, 42.0)

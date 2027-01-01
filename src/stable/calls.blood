@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const COUNTS: [(str, str, str, f64); 5] = [("ready", "readys", "Ready?", 6.0), ("count3", "count3s", "3", 4.0), ("count2", "count2s", "2", 3.0), ("count1", "count1s", "1", 2.0), ("go", "gos", "Go!", 1.0)]
 const BURST_LIFE: f64 = 960.0

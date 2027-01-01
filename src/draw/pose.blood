@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const SWAY: f64 = 100.0
 const SWAYED: f64 = 7.0

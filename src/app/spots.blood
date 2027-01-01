@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const WARM_MARK: u64 = 0
 const SPOT_GEAR: u64 = 1

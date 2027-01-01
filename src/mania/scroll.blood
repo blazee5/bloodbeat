@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const WHOLE_FALL: f64 = 11485.0
 const FALL_LENGTH: f64 = 658.0

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const RECENT: u64 = 8
 const RAMPED: f64 = 0.75

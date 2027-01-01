@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(std.Json) pub struct Preset { name: str = "", about: str = "", rules: str = "", mode: u64 = 0 }
 

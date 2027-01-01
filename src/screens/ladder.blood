@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const LADDER_LASTS: f64 = 600.0
 const MINUTE: f64 = 60.0

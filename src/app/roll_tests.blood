@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn long_board() -> (App, Room) {
     let a = App { home: "", play: Play.new(Beatmap {}), screen: .Select, map: .Some(Beatmap {}) }

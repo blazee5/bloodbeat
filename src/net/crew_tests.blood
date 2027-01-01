@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const FAKE_PORT: u16 = 42871
 const FAKE: str = "http://127.0.0.1:42871"
@@ -26,7 +26,7 @@ fn faked(ask: str, map: Vec<u8>) -> (str, Vec<u8>) {
     let path = ask.split(" ")[1].clone()
     let bearer = ask.contains("Authorization: Bearer fresh")
     let secret = ask.contains("client_id=77&client_secret=s%26%22e") || ask.contains("client_id=77&client_secret=s%26%22E")
-    let named = ask.contains("User-Agent: Bloosu/") || ask.contains("user-agent: Bloosu/")
+    let named = ask.contains("User-Agent: Bloodbeat/") || ask.contains("user-agent: Bloodbeat/")
     if path.starts_with("/spare/") && !named { return ("403 Forbidden", []) }
     if path.starts_with("/spare/api/v2/search?limit=30&offset=0&mode=0&query=xi&status=1&sort=ranked") { return ("200 OK", std.bytes.of_str(ANSWER)) }
     if path == "/spare/d/8" { return ("200 OK", map.clone()) }
@@ -165,7 +165,7 @@ fn stroll(w: Wire, swift: std.sync.Channel<Chore>, heavy: std.sync.Channel<Chore
 test "search, download, sign in, renew and sign out work against a server" {
     let map = map_file()?
     provide { std.sys.Host, std.tasks.PoolTasks } {
-        let dir = std.r#test.TempDir.with_prefix("bloosu")?
+        let dir = std.r#test.TempDir.with_prefix("bloodbeat")?
         let w = Wire.new("${dir.path()}/home", "${dir.path()}/larder")
         w.mirror = FAKE
         w.spare = "$FAKE/spare"

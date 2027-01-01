@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn metre(body: str) -> Beatmap fails { BadMap } { Beatmap.modded("osu file format v14\n[Difficulty]\nSliderMultiplier:1\nApproachRate:5\n[TimingPoints]\n100,400,4,1,0,70,1,0\n1300,-50,4,1,0,70,0,0\n2000,300,4,1,0,70,1,0\n[HitObjects]\n$body", Mods {})? }
 

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn walled(mode: u64) -> App {
     let a = three_songs()

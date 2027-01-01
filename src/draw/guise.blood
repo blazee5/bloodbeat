@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) pub struct Bubble { at: f64, place: P, tone: u32, hit: bool, most: f32 }
 

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub const CATCH: u64 = 2
 pub const DASHES: u8 = 1

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const COMBO: str = "256,192,1000,5,0\n256,192,1200,1,0\n256,192,1400,1,0\n256,192,2400,5,0"
 

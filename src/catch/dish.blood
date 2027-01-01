@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const DISH_LANES: u64 = 3
 const DISH_STEPS: u64 = 48

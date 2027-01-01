@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub struct Health {
     level: f64 = 1.0

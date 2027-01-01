@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const HEX_SHAPE: f32 = 131.0 / 92.0
 const HEX_TIP: f32 = 0.31

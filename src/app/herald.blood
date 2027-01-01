@@ -1,6 +1,6 @@
-namespace bloosu
+namespace bloodbeat
 
-const RELEASES: str = "https://github.com/blazee5/bloosu/releases"
+const RELEASES: str = "https://github.com/blazee5/bloodbeat/releases"
 const ASKS: f64 = 1.0
 
 const LIST_WAIT: f64 = 30.0
@@ -126,7 +126,7 @@ fn App.hear_parcel(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.point_to_page(mut a: App) needs { Mac } {
     a.herald.errand = .Page
-    a.say("Bloosu ${a.herald.newer} is out. Click the version at the bottom to get it.")
+    a.say("Bloodbeat ${a.herald.newer} is out. Click the version at the bottom to get it.")
 }
 
 fn App.upgrade(mut a: App) needs { Mac, std.sys.Fs, std.sys.Process } {
@@ -137,13 +137,13 @@ fn App.upgrade(mut a: App) needs { Mac, std.sys.Fs, std.sys.Process } {
         return
     }
     a.herald.errand = .Page
-    a.say("Bloosu cannot update itself here. Click the version at the bottom to get ${a.herald.newer}.")
+    a.say("Bloodbeat cannot update itself here. Click the version at the bottom to get ${a.herald.newer}.")
 }
 
 fn App.notice(a: App) -> str {
     match a.herald.errand {
-        .Parcel => "Downloading Bloosu ${a.herald.newer}, ${(a.herald.got.to_f64() / a.herald.parcel.size.to_f64().max(1.0) * 100.0).clamp(0.0, 100.0).to_u64()}%",
-        .Ready => "Bloosu ${a.herald.newer} is ready. Click here to restart!",
+        .Parcel => "Downloading Bloodbeat ${a.herald.newer}, ${(a.herald.got.to_f64() / a.herald.parcel.size.to_f64().max(1.0) * 100.0).clamp(0.0, 100.0).to_u64()}%",
+        .Ready => "Bloodbeat ${a.herald.newer} is ready. Click here to restart!",
         _ => "",
     }
 }
@@ -189,4 +189,4 @@ fn App.signature_area(a: App, r: Room) -> Area {
     if a.retro() { r.sheet().area(38.0, r.sheet().h - 38.0, wide, 32.0) } else { Area { x: (r.w - wide) / 2.0, y: r.h - 36.0, w: wide, h: 26.0 } }
 }
 
-fn App.signature(a: App) -> str { if a.herald.errand is .Page { "bloosu $VERSION, get ${a.herald.newer}" } else { "bloosu $VERSION" } }
+fn App.signature(a: App) -> str { if a.herald.errand is .Page { "bloodbeat $VERSION, get ${a.herald.newer}" } else { "bloodbeat $VERSION" } }

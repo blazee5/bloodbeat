@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const FALL_ZOOM: f32 = 2.0
 const CHUTE_LANE: f32 = 58.0

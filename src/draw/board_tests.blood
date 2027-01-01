@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn staged(events: str) -> Board { Board.of("[General]\nWidescreenStoryboard: 1\n\n[Events]\n$events\n", "", 14, "bg.jpg") }
 

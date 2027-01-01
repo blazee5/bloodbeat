@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub struct Probe { text: str = "", held: bool = false, whole: bool = false, mods: Vec<bool> = [] }
 

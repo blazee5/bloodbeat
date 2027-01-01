@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(std.Json) pub struct Pile { name: str = "", maps: Vec<str> = [], own: bool = false }
 

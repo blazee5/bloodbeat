@@ -1,8 +1,8 @@
-namespace bloosu
+namespace bloodbeat
 
 test "the greeting comes word by word and waits a moment first" {
     assert hello(0.1) == "" && hello(0.2) == "wel" && hello(0.5) == "welcome" && hello(0.8) == "welcome to"
-    assert hello(0.9) == "welcome to bloosu!" && hello(1.4) == "welcome to bloosu!"
+    assert hello(0.9) == "welcome to bloodbeat!" && hello(1.4) == "welcome to bloodbeat!"
 }
 
 test "triangles flicker only while the greeting glitches and stay in their field" {

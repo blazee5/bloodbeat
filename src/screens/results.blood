@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const HALT_TONES: [(u32, u32); 3] = [(0xFF88B300, ICON_PLAY), (0xFFE6A100, ICON_RETRY), (0xFFC02845, ICON_CLOSE)]
 const RANKS: [(f64, str); 6] = [(0.0, "D"), (0.7, "C"), (0.8, "B"), (0.9, "A"), (0.95, "S"), (1.0, "SS")]

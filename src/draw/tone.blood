@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const DEEP: u32 = 0xFF1B1315
 const BASE: u32 = 0xFF291E20

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const TALE_MAP: str = "osu file format v14
 
@@ -32,7 +32,7 @@ Sprite,Background,Centre,\"b.png\",400,300
  F,0,$$life,1
 //Storyboard Layer 4 (Overlay)
 "
-const TALE_PATH: str = "/home/Bloosu/Songs/mine/set.osb"
+const TALE_PATH: str = "/home/Bloodbeat/Songs/mine/set.osb"
 
 fn stage_of(dir: str) -> App needs { Mac, std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(dir)?
@@ -47,7 +47,7 @@ fn stage_of(dir: str) -> App needs { Mac, std.sys.Fs } fails { std.sys.IoError }
     a
 }
 
-fn our_stage() -> App needs { Mac, std.sys.Fs } fails { std.sys.IoError } { stage_of("/home/Bloosu/Songs/mine")? }
+fn our_stage() -> App needs { Mac, std.sys.Fs } fails { std.sys.IoError } { stage_of("/home/Bloodbeat/Songs/mine")? }
 
 fn stage_spot(x: f32, y: f32) -> P { theatre(BENCH_ROOM).seen(P { x, y }) }
 
@@ -214,7 +214,7 @@ test "the storyboard is saved into its own file, and the test plays it unsaved" 
         a.leave()
         assert a.edit.decors.len() == 3 && a.unsaved() && !std.sys.Fs.read_text(TALE_PATH)?.contains("420")
         assert a.save_bench() && !a.unsaved()
-        assert std.sys.Fs.read_text(TALE_PATH)?.contains("\"b.png\",420,300") && !std.sys.Fs.read_text("/home/Bloosu/Songs/mine/a.osu")?.contains("b.png")
+        assert std.sys.Fs.read_text(TALE_PATH)?.contains("\"b.png\",420,300") && !std.sys.Fs.read_text("/home/Bloodbeat/Songs/mine/a.osu")?.contains("b.png")
     }
 }
 
@@ -224,7 +224,7 @@ test "a storyboard of osu! stays as it is, the changes go into an own copy" {
         a.drag_it(stage_spot(400.0, 300.0), stage_spot(420.0, 300.0))
         assert a.save_bench()
         assert std.sys.Fs.read_text("/osu/Songs/1 a/set.osb")? == TALE_FILE
-        assert a.tale_told().contains("\"b.png\",420,300") && a.library.songs[a.song].folder.starts_with("/home/Bloosu/Songs/")
+        assert a.tale_told().contains("\"b.png\",420,300") && a.library.songs[a.song].folder.starts_with("/home/Bloodbeat/Songs/")
     }
 }
 
@@ -237,7 +237,7 @@ test "a dropped picture becomes a part of the storyboard, not the background" {
         a.move_to(1000.0)
         a.bring_to_bench("/pics/New, one.png")
         assert a.edit.craft.back() == "bg.jpg" && a.star_path() == "sb/new_ one.png"
-        assert std.sys.Fs.read_text("/home/Bloosu/Songs/mine/sb/New_ one.png")? == "new"
+        assert std.sys.Fs.read_text("/home/Bloodbeat/Songs/mine/sb/New_ one.png")? == "new"
         assert a.star_block() == ["Sprite,Background,Centre,\"sb/New_ one.png\",320,240", " F,0,1000,3000,1,1"]
         std.sys.Fs.write_atomic("/pics/New, one.png", bytes("other"))?
         a.bring_to_bench("/pics/New, one.png")

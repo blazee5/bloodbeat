@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn App.pass_on(mut a: App, swift: std.sync.Channel<Chore>, heavy: std.sync.Channel<Chore>, news: std.sync.Channel<News>) needs { Mac, std.sys.Fs } {
     let asks = std.mem.replace(mut a.asks, [])

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const HALF_GIB: u64 = 512 * 1024 * 1024
 const ROOMY: zip.Options = zip.Options { max_archive_bytes: HALF_GIB, max_entry_bytes: HALF_GIB, max_inflated_bytes: HALF_GIB * 2, max_inflate_bytes: HALF_GIB }

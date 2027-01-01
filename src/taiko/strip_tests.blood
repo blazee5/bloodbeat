@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn storied(looks: u64, layer: str) -> str {
     let out = "[Events]\n"

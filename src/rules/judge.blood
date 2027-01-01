@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) pub struct Windows { perfect: f64 = -1.0, great: f64, good: f64 = -1.0, ok: f64, meh: f64, miss: f64 = EARLIEST }
 

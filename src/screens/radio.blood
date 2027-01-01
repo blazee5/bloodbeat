@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const F6: u32 = 97
 const KEY_J: u32 = 38

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const LONG_REST: f64 = 2880.0
 const WARNED_REST: f64 = 4000.0
@@ -173,7 +173,7 @@ fn App.old_moves(a: App, r: Room) -> Vec<Button> { if a.retro() && a.watches() &
 
 fn App.watched_name(a: App) -> str {
     let song = a.library.songs[a.song]
-    "REPLAY MODE - Watching ${if !a.player.is_empty() { a.player.clone() } else if a.play.game.map.mods.watched() { "osu!" } else { GUEST }} play ${song.artist} - ${song.title} [${song.charts[a.chart].name}]"
+    "REPLAY MODE - Watching ${if !a.player.is_empty() { a.player.clone() } else if a.play.game.map.mods.watched() { "Autoplay" } else { GUEST }} play ${song.artist} - ${song.title} [${song.charts[a.chart].name}]"
 }
 
 fn App.draw_watching(a: App, mut c: Paint, now: f64) needs { Mac } {

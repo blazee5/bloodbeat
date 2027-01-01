@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const ZONES: [u32; 3] = [0xFFDAAE46, 0xFF57E313, 0xFF32BCE7]
 const KEY_TONES: [u32; 2] = [0xFFFFDE00, 0xFFF8009E]

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub struct Stage {
     turns: Vec<Stretch> = []

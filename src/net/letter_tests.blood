@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 test "what is written to curl cannot end its own line or begin another option" {
     assert quoted("plain") == "\"plain\""

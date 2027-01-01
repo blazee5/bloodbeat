@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const PEAK_MS: f64 = 4.0
 const LEFT_BEHIND: f64 = 800.0

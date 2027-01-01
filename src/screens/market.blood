@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const LOT_TALL: f32 = 104.0
 const LOT_GAP: f32 = 12.0

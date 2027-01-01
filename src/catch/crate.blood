@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const PIECES: [str; 6] = ["fruit-pear", "fruit-grapes", "fruit-apple", "fruit-orange", "fruit-bananas", "fruit-drop"]
 const OLD_CATCHER: f64 = 2.3

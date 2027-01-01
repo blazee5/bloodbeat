@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const NOW_WRITES: u32 = 30_000_019
 const FIRST_LAZER: u32 = 30_000_000
@@ -133,7 +133,7 @@ pub fn Game.osr(g: Game, tape: Vec<Frame>, map: str, name: str, date: i64) -> Ve
     out.push_u64_le(((date + YEAR_ONE) * 10_000_000).to_u64())
     put_packed(mut out, told_frames(frames))
     out.push_u64_le(std.u64.MAX)
-    put_packed(mut out, "{\"online_id\":-1,\"mods\":${mods.json()},\"statistics\":${t.json()},\"maximum_statistics\":${g.full.tally.json()},\"client_version\":\"bloosu $VERSION\",\"rank\":\"${rank_name(s.grade(), mods.names())}\",\"user_id\":-1,\"total_score_without_mods\":${s.total(g.full, 1.0)},\"pauses\":[${std.text.join(["${p.to_i64()}" for p in pauses], ",")}]}")
+    put_packed(mut out, "{\"online_id\":-1,\"mods\":${mods.json()},\"statistics\":${t.json()},\"maximum_statistics\":${g.full.tally.json()},\"client_version\":\"bloodbeat $VERSION\",\"rank\":\"${rank_name(s.grade(), mods.names())}\",\"user_id\":-1,\"total_score_without_mods\":${s.total(g.full, 1.0)},\"pauses\":[${std.text.join(["${p.to_i64()}" for p in pauses], ",")}]}")
     out.into_vec()
 }
 

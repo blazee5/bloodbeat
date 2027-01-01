@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub fn data_homes() -> Vec<str> needs { std.sys.Env } {
     let home = std.sys.Env.var("HOME") ?? ""

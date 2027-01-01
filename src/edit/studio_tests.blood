@@ -1,10 +1,10 @@
-namespace bloosu
+namespace bloodbeat
 
 const BENCH_ROOM: Room = Room { w: 1280.0, h: 800.0, scale: 1.0 }
 const OSU_FILE: str = "/osu/Songs/1 a/hard.osu"
 
 fn desk_of(path: str, text: str) -> App needs { Mac, std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.Fs.make_dir_all("/home/Bloosu/Songs/mine")?
+    std.sys.Fs.make_dir_all("/home/Bloodbeat/Songs/mine")?
     std.sys.Fs.make_dir_all("/osu/Songs/1 a")?
     std.sys.Fs.write_atomic(path, bytes(text))?
     let dir = std.path.parent(path) ?? ""
@@ -14,7 +14,7 @@ fn desk_of(path: str, text: str) -> App needs { Mac, std.sys.Fs } fails { std.sy
     a
 }
 
-fn mine() -> App needs { Mac, std.sys.Fs } fails { std.sys.IoError } { desk_of("/home/Bloosu/Songs/mine/a.osu", TINY_MAP)? }
+fn mine() -> App needs { Mac, std.sys.Fs } fails { std.sys.IoError } { desk_of("/home/Bloodbeat/Songs/mine/a.osu", TINY_MAP)? }
 
 fn App.point(mut a: App, p: P, kind: u32, code: u32) needs { Mac, std.sys.Fs } { a.take_touch(Touch { at: 1.0, x: p.x, y: p.y, kind, code }, BENCH_ROOM) }
 
@@ -184,7 +184,7 @@ test "a map of osu! is never written to, the changes go into an own copy" {
         a.key(DELETE, 0)
         a.key(KEY_S, CTRL)
         assert !a.unsaved() && std.sys.Fs.read_text(OSU_FILE)? == OSU_MAP
-        assert is_ours("/home", a.library.songs[a.song].folder) && a.edit.file.starts_with("/home/Bloosu/Songs/")
+        assert is_ours("/home", a.library.songs[a.song].folder) && a.edit.file.starts_with("/home/Bloodbeat/Songs/")
         assert !std.sys.Fs.read_text(a.edit.file)?.contains("100,100,1000")
         let own = a.edit.file.clone()
         a.key(KEY_Z, CTRL)
@@ -216,7 +216,7 @@ test "Esc undoes one thing at a time and asks before unsaved work is lost" {
         assert a.holds_work() && !a.quit && a.edit.asks
         a.does(.Lose)
         assert a.leaves() && a.screen is .Menu && !a.holds_work()
-        assert std.sys.Fs.read_text("/home/Bloosu/Songs/mine/a.osu")? == TINY_MAP
+        assert std.sys.Fs.read_text("/home/Bloodbeat/Songs/mine/a.osu")? == TINY_MAP
     }
 }
 
@@ -347,7 +347,7 @@ fn App.fall_spot(a: App, at: f64, lane: u64) -> P {
 
 test "taiko: a click puts a hit where its time is, a drag makes a roll or a swell" {
     provide { std.sys.MemFs, Mac } {
-        let a = desk_of("/home/Bloosu/Songs/mine/a.osu", DRUM_MAP)?
+        let a = desk_of("/home/Bloodbeat/Songs/mine/a.osu", DRUM_MAP)?
         a.move_to(5000.0)
         a.key(19, 0)
         a.key(KEY_W, 0)
@@ -369,7 +369,7 @@ test "taiko: a click puts a hit where its time is, a drag makes a roll or a swel
 
 test "taiko: a hit is dragged along the time, the end of a roll makes it longer" {
     provide { std.sys.MemFs, Mac } {
-        let a = desk_of("/home/Bloosu/Songs/mine/a.osu", DRUM_MAP)?
+        let a = desk_of("/home/Bloodbeat/Songs/mine/a.osu", DRUM_MAP)?
         a.move_to(1000.0)
         a.drag_it(a.fall_spot(1000.0, 0), a.fall_spot(1240.0, 0))
         assert a.edit.craft.notes[0].at == 1250.0
@@ -385,7 +385,7 @@ test "taiko: a hit is dragged along the time, the end of a roll makes it longer"
 
 test "mania: notes go into the lane under the cursor and can be dragged to another one" {
     provide { std.sys.MemFs, Mac } {
-        let a = desk_of("/home/Bloosu/Songs/mine/a.osu", KEYS_MAP)?
+        let a = desk_of("/home/Bloodbeat/Songs/mine/a.osu", KEYS_MAP)?
         a.move_to(5000.0)
         a.key(19, 0)
         for lane in [0u64, 2] { a.click_at(a.fall_spot(5250.0, lane), MOUSE) }
@@ -407,7 +407,7 @@ test "mania: notes go into the lane under the cursor and can be dragged to anoth
 test "every note of a mode rings in the editor and is found under its own place" {
     provide { std.sys.MemFs, Mac } {
         for (text, count) in [(KEYS_MAP, 5u64), (DRUM_MAP, 9)] {
-            let a = desk_of("/home/Bloosu/Songs/mine/a.osu", text)?
+            let a = desk_of("/home/Bloodbeat/Songs/mine/a.osu", text)?
             assert a.play.game.map.strikes(0.0, 9000.0).len() == count
             for i in 0..a.edit.craft.notes.len() {
                 let o = a.play.game.map.objects[i]
@@ -421,7 +421,7 @@ test "every note of a mode rings in the editor and is found under its own place"
 
 test "a catch map is drawn on the field of osu! and falls beside it, and its test is catch" {
     provide { std.sys.MemFs, Mac } {
-        let a = desk_of("/home/Bloosu/Songs/mine/a.osu", TINY_MAP.replace("Mode: 0", "Mode: 2"))?
+        let a = desk_of("/home/Bloodbeat/Songs/mine/a.osu", TINY_MAP.replace("Mode: 0", "Mode: 2"))?
         assert a.play.game.map.mode == 0 && a.edit.craft.notes.len() == a.play.game.map.objects.len() && a.edit.rain.len() > 4
         let (f, side) = (a.table(BENCH_ROOM), rain_area(BENCH_ROOM))
         assert f.on(P { x: WIDE, y: 0.0 }).x < side.x && side.x + side.w < BENCH_ROOM.w - FLANK
@@ -459,7 +459,7 @@ test "a new difficulty of another mode is saved, found again and deleted after a
         assert !a.edit.dooms && std.sys.Fs.exists(made)?
         a.does(.Doom)
         a.does(.Drown)
-        assert !std.sys.Fs.exists(made)? && a.edit.file == "/home/Bloosu/Songs/mine/a.osu" && a.library.songs.len() == 1 && a.edit.craft.notes.len() == 4
+        assert !std.sys.Fs.exists(made)? && a.edit.file == "/home/Bloodbeat/Songs/mine/a.osu" && a.library.songs.len() == 1 && a.edit.craft.notes.len() == 4
         a.does(.Doom)
         assert !a.edit.dooms && std.sys.Fs.exists(a.edit.file)?
     }

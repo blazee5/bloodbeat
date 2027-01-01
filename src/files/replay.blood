@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Eq, Show, Copy) pub enum BadReplay { Truncated, Malformed }
 

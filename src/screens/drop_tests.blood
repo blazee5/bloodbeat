@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn dressed(names: [str]) -> App {
     let a = App { home: "", play: Play.new(Beatmap {}), panel: .Options }

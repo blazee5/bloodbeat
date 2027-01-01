@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const NEAR_NOTE: f32 = 7.0
 const KNOT_SIDE: f32 = 7.0

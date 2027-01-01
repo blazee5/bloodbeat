@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const TICKS_2020: u64 = 637_134_336_000_000_000
 

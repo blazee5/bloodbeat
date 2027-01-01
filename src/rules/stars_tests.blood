@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn winding() -> str {
     let out = HEAD.clone()

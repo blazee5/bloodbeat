@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy, Eq) pub enum Screen { Intro, Menu, Select, Load, Play, Results, Edit }
 
@@ -1220,7 +1220,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
         a.intro.coin = a.draw_lot() % 2 == 1
         a.go(.Intro)
     }
-    if clear_up(home) { a.say("Bloosu $VERSION is installed") }
+    if clear_up(home) { a.say("Bloodbeat $VERSION is installed") }
     if a.settings.news && ask_version(home) { a.herald.errand = .Number }
     let c = Paint {}
     let t = Touch {}

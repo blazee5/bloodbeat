@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn stepped(chart: str, accuracy: f64, slips: u64, date: i64) -> Past { Past { chart: chart.clone(), accuracy, total: (accuracy * 1000000.0).to_u64(), grade: if slips > 0 { "A" } else { "S" }, date, slips: .Some(slips), own: true } }
 

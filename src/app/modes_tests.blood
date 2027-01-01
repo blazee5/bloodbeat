@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn clothed(each: bool) -> App { App { home: "/h", play: Play.new(Beatmap {}), settings: Settings { skin: "Rings", mode: 0, apart: each } } }
 

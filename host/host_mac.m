@@ -617,7 +617,7 @@ uint32_t bc_open(float w, float h) {
         NSEvent.mouseCoalescingEnabled = NO;
         NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView;
         g.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, w, h) styleMask:style backing:NSBackingStoreBuffered defer:NO];
-        g.window.title = @"Bloosu";
+        g.window.title = @"Bloodbeat";
         g.window.titlebarAppearsTransparent = YES;
         g.window.titleVisibility = NSWindowTitleHidden;
         g.window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
@@ -669,7 +669,7 @@ void bc_alert(const uint8_t *text, size_t len) {
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
         [NSApp activate];
         NSAlert *alert = [NSAlert new];
-        alert.messageText = @"Bloosu cannot start";
+        alert.messageText = @"Bloodbeat cannot start";
         alert.informativeText = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];
         [alert runModal];
     }

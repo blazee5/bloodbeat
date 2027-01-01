@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const CAST_WIDE: f32 = 236.0
 const CAST_TALL: f32 = 27.0

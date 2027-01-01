@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const METERS: [(Tweak, str, f32); 4] = [(.Master, "MASTER", 140.0), (.Music, "MUSIC", 100.0), (.Interface, "INTERFACE", 100.0), (.Effects, "HIT SOUNDS", 100.0)]
 const OLD_METERS: [(Tweak, str, f32); 3] = [(.Effects, "EFFECT", 100.0), (.Master, "MASTER", 140.0), (.Music, "MUSIC", 100.0)]

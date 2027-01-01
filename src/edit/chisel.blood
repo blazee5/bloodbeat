@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const DIVISORS: [u64; 9] = [1, 2, 3, 4, 6, 8, 12, 16, 5]
 const SAME_TIME: f64 = 2.0

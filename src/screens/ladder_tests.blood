@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn climbing() -> App {
     let a = three_songs()

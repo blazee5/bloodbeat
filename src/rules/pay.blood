@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) pub struct Haul { perfect: u64 = 0, great: u64 = 0, good: u64 = 0, ok: u64 = 0, meh: u64 = 0, miss: u64 = 0, ticks_lost: u64 = 0, tails: u64 = 0, best: u64 = 0, accuracy: f64 = 1.0, old: u64 = 0 }
 

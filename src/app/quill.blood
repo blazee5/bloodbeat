@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const CHORD: u32 = 8
 const DELETE: u32 = 117

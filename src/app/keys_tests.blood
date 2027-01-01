@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn key(code: u32, with: u32) -> Touch { Touch { kind: PRESSED, code, x: with.to_f32() } }
 

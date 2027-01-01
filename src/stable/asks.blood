@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const ASK_RED: u32 = 0xFFE83000
 const ASK_GREY: u32 = 0xFF6E6E6E
@@ -97,7 +97,7 @@ fn App.draw_asks(a: App, mut c: Paint) needs { Mac } {
         let song = a.library.songs[a.song]
         let asked = match a.panel {
             .Sure => a.question(),
-            .Doom => if is_ours(a.home, song.folder) { "What do you want to delete?" } else { "This beatmap belongs to osu!, bloosu can only hide it." },
+            .Doom => if is_ours(a.home, song.folder) { "What do you want to delete?" } else { "This beatmap belongs to osu!, bloodbeat can only hide it." },
             _ => if a.of_past is .Some(_) { "What do you want to do with this score?" } else { "What do you want to do with this beatmap?" },
         }
         c.heading(s, ["${song.singer(a.settings.native)} - ${song.named(a.settings.native)}${if a.sure is .Clear { " [${song.charts[a.chart].name}]" } else { "" }}", asked])

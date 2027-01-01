@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn sprung(parts: u64) -> Vec<f32> {
     let s = Spring {}

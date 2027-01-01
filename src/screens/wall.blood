@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 struct Pack { name: str, first: u64, last: u64, tone: u32, keys: str = "" }
 

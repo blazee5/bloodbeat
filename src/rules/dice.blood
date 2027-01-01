@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const MOST_DICE: i64 = 2147483647
 const DICE_ROOM: u64 = 56

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const FRUITS: str = "osu file format v14\n\n[General]\nMode: 2\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:5\nApproachRate:5\nSliderMultiplier:1\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n"
 const BASKET: str = "100,192,1000,5,0\n300,192,1500,2,0,L|500:192,2,200\n400,192,4000,5,0\n100,192,4200,1,0\n120,192,4400,1,0\n120,192,4500,1,0\n256,192,5000,12,0,6000"

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy) pub struct Pic { id: u32 = PICTURES, w: f32 = 0.0, h: f32 = 0.0 }
 

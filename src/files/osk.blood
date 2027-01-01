@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn rooted(files: Map<str, str>) -> Map<str, str> {
     let kept: Map<str, str> = Map.new()

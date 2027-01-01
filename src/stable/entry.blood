@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const PILE_BOX: (f32, f32, f32) = (110.0, 723.0, 50.0)
 

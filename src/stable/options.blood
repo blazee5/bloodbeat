@@ -1,9 +1,9 @@
-namespace bloosu
+namespace bloodbeat
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
 const OLD_ROWS: [(u64, str, Tweak, str); 117] = [
     (0, "osu! folder", .Folder, "osu! folder"),
-    (0, "Updates", .News, "Download new versions of Bloosu"),
+    (0, "Updates", .News, "Download new versions of Bloodbeat"),
     (0, "Integration", .Discord, "Discord Rich Presence"),
     (0, "Song select", .Lottery, "Random algorithm"),
     (0, "Song select", .Native, "Prefer metadata in original language"),
@@ -61,9 +61,9 @@ const OLD_ROWS: [(u64, str, Tweak, str); 117] = [
     (2, "Interface", .Aim, "Aim error"),
     (2, "Interface", .Tones, "Hit colours"),
     (2, "Other modes", .Converts, "Show converted beatmaps"),
-    (2, "osu!mania", .Fall, "Scroll speed"),
-    (2, "osu!mania", .Upward, "Scroll direction"),
-    (2, "osu!mania", .Snapped, "Timing-based note colouring"),
+    (2, "Mania", .Fall, "Scroll speed"),
+    (2, "Mania", .Upward, "Scroll direction"),
+    (2, "Mania", .Snapped, "Timing-based note colouring"),
     (3, "Volume", .Master, "Master"),
     (3, "Volume", .Faint, "Master (window inactive)"),
     (3, "Volume", .Music, "Music"),
@@ -103,22 +103,22 @@ const OLD_ROWS: [(u64, str, Tweak, str); 117] = [
     (5, "Keyboard", .Hide, "Toggle scoreboard, with Shift interface"),
     (5, "Keyboard", .Smoke, "Smoke"),
     (5, "Keyboard", .Post, "Checkpoint in practice"),
-    (5, "osu!taiko layout", .DrumKeys, "Rim, centre, centre, rim"),
-    (5, "osu!catch layout", .PlateKeys, "Left, right, dash"),
-    (5, "osu!mania layout", .Four, "4K"),
-    (5, "osu!mania layout", .Five, "5K"),
-    (5, "osu!mania layout", .Six, "6K"),
-    (5, "osu!mania layout", .Seven, "7K"),
-    (5, "osu!mania layout", .Eight, "8K"),
-    (5, "osu!mania layout", .Nine, "9K"),
-    (5, "osu!mania layout", .Ten, "10K"),
-    (5, "osu!mania layout", .PairFour, "4K + 4K"),
-    (5, "osu!mania layout", .PairFive, "5K + 5K"),
-    (5, "osu!mania layout", .PairSix, "6K + 6K"),
-    (5, "osu!mania layout", .PairSeven, "7K + 7K"),
-    (5, "osu!mania layout", .PairEight, "8K + 8K"),
-    (5, "osu!mania layout", .PairNine, "9K + 9K"),
-    (5, "osu!mania layout", .PairTen, "10K + 10K"),
+    (5, "Taiko layout", .DrumKeys, "Rim, centre, centre, rim"),
+    (5, "Catch layout", .PlateKeys, "Left, right, dash"),
+    (5, "Mania layout", .Four, "4K"),
+    (5, "Mania layout", .Five, "5K"),
+    (5, "Mania layout", .Six, "6K"),
+    (5, "Mania layout", .Seven, "7K"),
+    (5, "Mania layout", .Eight, "8K"),
+    (5, "Mania layout", .Nine, "9K"),
+    (5, "Mania layout", .Ten, "10K"),
+    (5, "Mania layout", .PairFour, "4K + 4K"),
+    (5, "Mania layout", .PairFive, "5K + 5K"),
+    (5, "Mania layout", .PairSix, "6K + 6K"),
+    (5, "Mania layout", .PairSeven, "7K + 7K"),
+    (5, "Mania layout", .PairEight, "8K + 8K"),
+    (5, "Mania layout", .PairNine, "9K + 9K"),
+    (5, "Mania layout", .PairTen, "10K + 10K"),
 ]
 const OLD_RAIL: f32 = 64.0
 const OLD_PANEL: f32 = 502.0
@@ -308,7 +308,7 @@ fn App.draw_old_options(a: App, mut c: Paint) needs { Mac } {
     let up = (a.slid.at - a.drove.far(Who { breed: .Header }, a.now)) / s.k
     let middle = (OLD_RAIL + OLD_PANEL) / 2.0
     c.words(s, "Options", middle, 80.0 - up, 25.0, .Plain, WHITE, 0.5)
-    c.words(s, "Change the way bloosu behaves", middle, 107.0 - up, 17.0, .Plain, BLUSH, 0.5)
+    c.words(s, "Change the way bloodbeat behaves", middle, 107.0 - up, 17.0, .Plain, BLUSH, 0.5)
     let wide = measure(fitted(if a.hunt.is_empty() { "Type to search!" } else { a.hunt }, s.letter(22.0), .Plain, 330.0 * s.k), s.letter(22.0), .Plain) / s.k
     a.draw_text(mut c, .Hunt, "Type to search!", s.at(middle + 15.0, 175.0 - up), Typeface { size: s.letter(22.0), faint: WHITE, mark: faded(BLUSH, 0.55), align: 0.5 }, 330.0 * s.k)
     c.icon(ICON_SEARCH, s.at(middle - wide / 2.0 - 7.0, 176.0 - up), s.letter(26.0), WHITE)

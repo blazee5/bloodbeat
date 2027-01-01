@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const OLD_MAP: str = "osu file format v14\n\n[General]\nMode: 0\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:7\nApproachRate:9\nSliderMultiplier:1.4\nSliderTickRate:2\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n100,100,1000,1,0\n200,100,1500,2,0,L|340:100,2,140\n300,200,3000,1,0\n256,192,3500,12,0,7500\n100,300,8000,2,0,L|380:300,1,280\n400,300,9500,1,0\n"
 const OLD_DRUM: str = "osu file format v14\n\n[General]\nMode: 1\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:5\nOverallDifficulty:6\nApproachRate:5\nSliderMultiplier:1.4\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,1,0,60,1,0\n6000,-100,4,1,0,60,0,1\n\n[HitObjects]\n"

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn App.seen_after(mut a: App, long: f64) -> f32 {
     for _ in 0..(long / 0.01).to_u64() {

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy, Eq, Show) pub enum Snag { NoCurl, Offline, Unsafe, Late, Busy, Refused, Missing, Failing, Damaged, Disk, Taken, Stopped }
 
@@ -10,7 +10,7 @@ const GLANCE: u64 = 100_000_000
 
 pub fn Snag.told(s: Snag) -> str {
     match s {
-        .NoCurl => "curl is not installed, and Bloosu goes online with it",
+        .NoCurl => "curl is not installed, and Bloodbeat goes online with it",
         .Offline => "no connection",
         .Unsafe => "the connection is not secure",
         .Late => "no answer in time",

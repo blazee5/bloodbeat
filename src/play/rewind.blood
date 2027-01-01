@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const DRAG_SEEK: u64 = 102
 const SEEK_TALL: f32 = 22.0

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const CLIMB_HERE: u64 = 40
 const CLIMB_ALL: u64 = 100

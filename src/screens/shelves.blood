@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const GROUPS: [str; 17] = ["None", "Artist", "Author", "BPM", "Collections", "Date Added", "Difficulty", "Last Played", "Length", "Rank Achieved", "Title", "Date Ranked", "Ranked Status", "Source", "Keys", "Accuracy", "Advice"]
 const GROUP_LIST: [u64; 16] = [0, GROUP_SHARE, 1, 2, 3, GROUP_PILES, 5, GROUP_RANKED, GROUP_STARS, GROUP_LAST, 8, GROUP_RANK, GROUP_STATUS, GROUP_SOURCE, 10, GROUP_COUNSEL]

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn handling(mode: u64) -> App fails { BadMap } { App { home: "", play: Play.new(if mode == CATCH { fruiting(ON_EDGE, Mods {})?.map.clone() } else { drumming(DON, Mods {})?.map.clone() }), screen: .Play } }
 

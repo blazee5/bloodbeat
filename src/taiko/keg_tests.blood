@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn beaten(objects: str) -> Play fails { BadMap } {
     let p = Play.new(Beatmap.modded("$DRUMS$objects\n", Mods {})?)

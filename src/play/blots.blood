@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy, Eq) pub struct Blot { at: f64, verdict: Verdict }
 

@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const ME: str = r#"{"id":2,"username":"cookie\"zi","country_code":"KR","is_supporter":true,"country":{"code":"KR","name":"South Korea"},"avatar_url":"https://a.ppy.sh/2?1.png","statistics":{"pp":1},
  "statistics_rulesets":{"osu":{"pp":14321.5,"global_rank":12,"country_rank":3,"hit_accuracy":98.91,"play_count":31337,"level":{"current":103,"progress":37}},"mania":{"pp":0,"global_rank":null,"hit_accuracy":0,"play_count":0,"level":{"current":1,"progress":0}}}}"#

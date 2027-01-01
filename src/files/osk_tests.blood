@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn skin_file(path: str, within: str, ini: str) needs { std.sys.Fs } fails { std.sys.IoError, zip.Error } {
     let z = zip.Archive.new()
@@ -11,13 +11,13 @@ fn skin_file(path: str, within: str, ini: str) needs { std.sys.Fs } fails { std.
 
 fn worn_as(file: str, within: str, ini: str) -> Skin needs { std.sys.Fs } fails { std.sys.IoError, zip.Error, NotFound } {
     skin_file("/d/$file", within, ini)?
-    read_skin(unpack("/d/$file", "/h/Bloosu/Skins")?) ?? Skin { name: "", maker: "", files: Map.new() }
+    read_skin(unpack("/d/$file", "/h/Bloodbeat/Skins")?) ?? Skin { name: "", maker: "", files: Map.new() }
 }
 
 test "a skin from an .osk file is named as osu!lazer names it" {
     provide { std.sys.MemFs } {
         let plain = worn_as("Blue.osk", "", "[General]\n// Name: No\nName: Blue\nAuthor: Me\n")?
-        assert plain.name == "Blue" && plain.maker == "Me" && plain.files.lookup("hitcircle.png") == .Some("/h/Bloosu/Skins/Blue/hitcircle.png")
+        assert plain.name == "Blue" && plain.maker == "Me" && plain.files.lookup("hitcircle.png") == .Some("/h/Bloodbeat/Skins/Blue/hitcircle.png")
         assert worn_as("Blue (Me).osk", "", "Name: Blue\nAuthor: Me\n")?.name == "Blue"
         assert worn_as("my edit.osk", "", "name:Blue\n")?.name == "Blue [my edit]"
         assert worn_as("Bare.OSK", "", "")?.name == "Bare"
@@ -33,9 +33,9 @@ test "a skin packed inside a folder is read from that folder" {
 
 test "a folder without pictures is no skin" {
     provide { std.sys.MemFs } {
-        std.sys.Fs.make_dir_all("/h/Bloosu/Skins/x")?
-        std.sys.Fs.write("/h/Bloosu/Skins/x/skin.ini", std.bytes.of_str("Name: x\n"))?
-        assert read_skin("/h/Bloosu/Skins/x") is .None
+        std.sys.Fs.make_dir_all("/h/Bloodbeat/Skins/x")?
+        std.sys.Fs.write("/h/Bloodbeat/Skins/x/skin.ini", std.bytes.of_str("Name: x\n"))?
+        assert read_skin("/h/Bloodbeat/Skins/x") is .None
     }
 }
 
@@ -48,7 +48,7 @@ test "own skins are found at the start and one opened again takes the place of t
         l.add_own_skins("/h")
         assert [s.name.clone() for s in l.skins] == ["Red", "Blue"] && l.skins[1].files.contains("hitcircle.png")
         let next = worn_as("Blue.osk", "", "Name: Green\n")?
-        l.add_skin(next, "/h/Bloosu/Skins/Blue")
+        l.add_skin(next, "/h/Bloodbeat/Skins/Blue")
         assert [s.name.clone() for s in l.skins] == ["Red", "Green [Blue]"]
     }
 }

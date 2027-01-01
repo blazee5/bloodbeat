@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const OLD: str = "{\"offset\":12.0,\"music\":0.3,\"effects\":0.8,\"light\":0.4,\"raw\":false,\"sense\":1.7,\"cursor\":0.8,\"left\":1,\"right\":2,\"clicks\":false,\"skin\":\"mine\",\"map_sounds\":false,\"errors\":false,\"video\":false}"
 

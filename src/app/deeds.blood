@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 @derive(Copy, Eq) pub enum Deed { Piles, Pile, Doom, Clear, Settings, Play, Practice, Edit, Song, Level, Restore, Mark, Wear, Watch, Drop, Yes, Cancel }
 
@@ -172,7 +172,7 @@ fn App.do_deed(mut a: App, d: Deed) needs { Mac, std.sys.Fs } {
         }
         .Clear => if a.own_scores() == 0 {
             a.panel = .None
-            a.say("no scores from bloosu on this difficulty")
+            a.say("no scores from bloodbeat on this difficulty")
         } else { a.ask_sure(.Clear) },
         .Song => if is_ours(a.home, a.library.songs[a.song].folder) { a.ask_sure(.Song) } else {
             a.panel = .None
@@ -233,4 +233,4 @@ fn App.ask_sure(mut a: App, d: Deed) needs { Mac } {
     a.doubt = if d is .Song { "Delete this song and its files?" } else if d is .Drop { "Delete this score?" } else { "Delete $n ${if n == 1 { "score" } else { "scores" }} of this difficulty?" }
 }
 
-fn App.question(a: App) -> str { if a.sure is .Song | .Clear | .Drop { a.doubt.clone() } else if a.retro() { "Are you sure you want to exit bloosu?" } else { "Quit Bloosu?" } }
+fn App.question(a: App) -> str { if a.sure is .Song | .Clear | .Drop { a.doubt.clone() } else if a.retro() { "Are you sure you want to exit bloodbeat?" } else { "Quit Bloodbeat?" } }

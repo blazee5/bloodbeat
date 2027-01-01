@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const BEAD_TALL: f32 = 34.0
 const STAKE: u32 = 0xFF5FD3E8

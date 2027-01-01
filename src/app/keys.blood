@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const ALT: u32 = 1
 const CTRL: u32 = 2

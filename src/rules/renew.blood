@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const LANES_MOST: f64 = 1000000.0
 

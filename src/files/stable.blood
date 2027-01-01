@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const WITHOUT_SIZES: u32 = 20_191_106
 const WITH_STARS: u32 = 20_140_609

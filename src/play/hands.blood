@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const DRUM_BITS: [u8; 4] = [2, 1, 4, 8]
 const PLATE_BITS: [u8; 3] = [GOES_LEFT, GOES_RIGHT, DASHES]

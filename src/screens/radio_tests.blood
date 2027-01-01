@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn tuneful() -> App {
     let a = App { home: "", play: Play.new(Beatmap {}), screen: .Menu }

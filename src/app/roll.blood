@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const NUDGED: f32 = 6.0
 const RAIL_SIDE: f32 = 14.0

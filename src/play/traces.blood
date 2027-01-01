@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const TRACED: u32 = 0xFFEB4791
 const PRINT: f32 = 16.0

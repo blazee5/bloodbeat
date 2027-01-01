@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 fn swept(steps: u64, to: P) -> Palm {
     let h = Palm {}

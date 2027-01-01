@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 const MIRROR: str = "https://osu.direct"
 const SPARE: str = "https://catboy.best"

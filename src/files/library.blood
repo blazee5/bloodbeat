@@ -1,4 +1,4 @@
-namespace bloosu
+namespace bloodbeat
 
 pub struct Chart { name: str, stars: f64, length: f64, bpm: f64, hash: str, md5: str, file: str = "", played: i64 = 0, mode: u64 = 0, lanes: u64 = 0, cast_lanes: u64 = 0, own_stars: f64 = -1.0, level: Level = Level {}, snap: i64 = 0, status: i64 = NO_STATUS, tags: Vec<str> = [], shift: f64 = 0.0, audio: str = "", preview: f64 = -1.0 }
 
