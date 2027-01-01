@@ -97,3 +97,14 @@ test "stars fly from the cursor in breaks and when a slider is followed in kiai"
     p.settle(50.0)
     assert p.motes.is_empty()
 }
+
+test "the fountains of the menu lean one way and sway to the other, those of a play always shoot inwards" {
+    let wide = Jet { at: 250.0, shots: 192, shoots: 800.0, way: 1.0, sways: true }
+    for own in 0..200u64 {
+        assert JET.pace(own, 0.0) >= 450.0 && JET.pace(own, 399.0) <= 600.0
+        assert (wide.pace(own, 0.0) - 500.0).abs() <= 60.0 && (wide.pace(own, 800.0) + 500.0).abs() <= 60.0 && wide.pace(own, 400.0).abs() <= 60.0
+    }
+    let seen: Vec<f32> = []
+    for i in 0..100u64 { if !seen.contains(menu_way(i.to_f64() * 311.0)) { seen.push(menu_way(i.to_f64() * 311.0)) } }
+    assert seen.len() == 3 && seen.contains(-1.0) && seen.contains(0.0) && seen.contains(1.0)
+}

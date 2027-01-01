@@ -18,8 +18,7 @@ const MOST_PUFFS: u64 = 10
 const MOTE_LASTS: f32 = 1000.0
 const MOTE_WEIGHT: f32 = 240.0
 const STAR_WEIGHT: f32 = 800.0
-const SHOOTS: f64 = 400.0
-const SHOTS: u64 = 72
+const NEAR_KIAI: f64 = 500.0
 const SPUN_OVER: f64 = 595.0
 const NORMAL_LIGHT: f32 = 0.6
 
@@ -238,23 +237,46 @@ fn Paint.star(mut c: Paint, star: Vec<Pic>, at: P, k: f32, angle: f32, tint: u32
     c.warp = .None
 }
 
-fn draw_fountains(mut c: Paint, star: Vec<Pic>, since: f64) needs { Mac } {
-    if since < 0.0 || since > SHOOTS + MOTE_LASTS.to_f64() { return }
+@derive(Copy) struct Jet { at: f32, shots: u64, shoots: f64, way: f32, sways: bool }
+
+const JET: Jet = Jet { at: 75.0, shots: 72, shoots: 400.0, way: 1.0, sways: false }
+
+fn Jet.pace(j: Jet, own: u64, sent: f64) -> f32 { if j.sways { j.way * 500.0 * (1.0 - 2.0 * (sent / j.shoots).to_f32()) + luck_in(own, -60.0, 60.0) } else { j.way * luck_in(own, 450.0, 600.0) } }
+
+fn draw_fountains(mut c: Paint, star: Vec<Pic>, j: Jet, since: f64) needs { Mac } {
+    if since < 0.0 || since > j.shoots + MOTE_LASTS.to_f64() { return }
     let k = c.room.h / 768.0
-    for i in 0..SHOTS {
-        let t = since - i.to_f64() * SHOOTS / SHOTS.to_f64()
+    for i in 0..j.shots {
+        let sent = i.to_f64() * j.shoots / j.shots.to_f64()
+        let t = since - sent
         for side in 0..2u64 {
             let own = (i * 2 + side) * 7 + 90001
             let life = luck_in(own, 300.0, MOTE_LASTS).to_f64()
             if t < 0.0 || t >= life { continue }
             let way: f32 = if side == 0 { 1.0 } else { -1.0 }
             let part = (t / life).to_f32()
-            let at = fallen(P { x: 75.0, y: 50.0 }, P { x: luck_in(own + 1, 450.0, 600.0), y: luck_in(own + 2, -1500.0, -1300.0) }, STAR_WEIGHT, t, life)
+            let at = fallen(P { x: j.at, y: 50.0 }, P { x: j.pace(own + 1, sent), y: luck_in(own + 2, -1500.0, -1300.0) }, STAR_WEIGHT, t, life)
             let angle = lerp(luck_in(own + 3, -4.0, 4.0), luck_in(own + 4, -2.0, 2.0), part)
             let size = lerp(1.0, luck_in(own + 5, 1.8, 2.6), part) * (if star.is_empty() { 1.0 } else { 0.625 })
             c.star(star, P { x: if side == 0 { at.x * k } else { c.room.w - at.x * k }, y: c.room.h + at.y * k }, size * k, angle * way, faded(WHITE, 1.0 - part))
         }
     }
+}
+
+fn App.draw_jets(a: App, mut c: Paint) needs { Mac } {
+    let .Some(m) = a.map else { return }
+    let at = Mac.song_at(a.now)
+    let .Some(from) = m.kiai_began(at) else { return }
+    c.veil = a.flow.menu
+    draw_fountains(mut c, if a.retro() { a.look.star } else { [] }, Jet { at: 250.0, shots: 192, shoots: 800.0, way: menu_way(from), sways: true }, at - from)
+    c.veil = 1.0
+}
+
+fn menu_way(from: f64) -> f32 { (luck(from.max(0.0).to_u64()) * 3.0).floor().min(2.0) - 1.0 }
+
+fn App.spout(mut a: App, began: Option<f64>, at: f64) needs { Mac } {
+    if began is .Some(from) && a.spouted != began && at - from < NEAR_KIAI { Mac.hit(a.kit.named("fountain-shoot", SILENT), a.settings.level(), 0.0, 0.0) }
+    a.spouted = began
 }
 
 fn Play.spins(p: Play) -> Option<u64> {

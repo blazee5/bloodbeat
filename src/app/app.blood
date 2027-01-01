@@ -59,6 +59,8 @@ pub struct App {
     pace: f64 = 0.0
     uneven: f64 = 0.0
     onset: f64 = 0.0
+    spouted: Option<f64> = .None
+    afar: bool = false
     sorting: bool = false
     carried: Option<u64> = .None
     grabbed: P = P {}
@@ -666,6 +668,7 @@ fn App.take_touch(mut a: App, given: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let was = a.pointer.x
     if given.points() { a.pointer = P { x: given.x, y: given.y } }
     a.palm.touch(given, a.pointer, a.settings.hand_turns)
+    if given.kind == LOST || given.kind == GAINED { a.afar = given.kind == LOST }
     if given.kind == LOST { Mac.master(a.settings.faint.to_f32(), 0.8) }
     if given.kind == GAINED { Mac.master(1.0, 0.08) }
     let t = a.told_as(given)
@@ -710,6 +713,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         a.play.drain(a.kit, level, 0.0)
         a.cheer(was)
         if a.retro() { a.call_out(was) }
+        if a.settings.fountains { a.spout(a.play.game.map.kiai_began(a.play.game.now), a.play.game.now) }
         a.play.game.hum(a.kit, level)
         a.play.settle(gone * 1000.0)
         a.play.tock(a.kit, a.settings.level())

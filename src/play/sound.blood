@@ -99,7 +99,7 @@ fn Kit.gather(mut k: Kit, files: Map<str, str>, all: bool) -> Map<str, u32> need
         for tail in [".wav", ".ogg", ".mp3"] { if name.ends_with(tail) { dot = name.len() - tail.len() } }
         let bare = name[..dot]
         let banked = bare.starts_with("normal-") || bare.starts_with("soft-") || bare.starts_with("drum-")
-        let extra = bare == "combobreak" || bare == "failsound" || bare == "sectionpass" || bare == "sectionfail" || bare == "spinnerbonus" || bare == "spinnerspin" || bare == "catch-banana" || bare.starts_with("nightcore-") || bare.starts_with("comboburst") || bare == "readys" || bare == "gos" || bare == "count" || (bare.starts_with("count") && bare.ends_with("s"))
+        let extra = bare == "combobreak" || bare == "failsound" || bare == "sectionpass" || bare == "sectionfail" || bare == "spinnerbonus" || bare == "spinnerspin" || bare == "catch-banana" || bare.starts_with("nightcore-") || bare.starts_with("comboburst") || bare == "fountain-shoot" || bare == "readys" || bare == "gos" || bare == "count" || (bare.starts_with("count") && bare.ends_with("s"))
         if dot == name.len() || !(banked || (all && extra)) { continue }
         let path = files.lookup(name) ?? ""
         let id = k.loaded.lookup(path) ?? Mac.sample_file(path)

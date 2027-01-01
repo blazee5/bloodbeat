@@ -77,7 +77,10 @@ fn App.draw_lobby(a: App, mut c: Paint) needs { Mac } {
     if a.flow.select > 0.01 && !a.library.songs.is_empty() { a.draw_select(mut c) }
     a.draw_load(mut c)
     a.draw_waves(mut c)
-    if a.flow.menu > 0.01 { a.draw_menu(mut c) }
+    if a.flow.menu > 0.01 {
+        a.draw_jets(mut c)
+        a.draw_menu(mut c)
+    }
     a.draw_mark(mut c)
     if a.retro() && a.screen is .Select { a.draw_charms(mut c) }
     a.draw_deeds(mut c)

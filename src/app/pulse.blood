@@ -75,6 +75,10 @@ fn App.listen(mut a: App) needs { Mac } {
         a.pulse.feel(spectrum(wave))
     }
     a.pulse.calm(a.passed)
+    if a.screen is .Menu && !a.afar && a.map is .Some(m) {
+        let at = Mac.song_at(a.now)
+        a.spout(m.kiai_began(at), at)
+    }
     let (part, length): (f64, f64) = if a.map is .Some(m) { m.beat_part(Mac.song_at(a.now)) } else { (0.0, 1000.0) }
     let was = a.pulse.part
     a.pulse.part = if a.pulse.loud > 0.0 { part.to_f32() } else { 1.0 }
