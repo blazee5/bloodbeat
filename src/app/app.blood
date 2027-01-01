@@ -152,6 +152,11 @@ pub struct App {
     sure: Deed = .Cancel
     doubt: str = ""
     folded_deeds: Vec<Deed> = []
+    with: u32 = 0
+    gagged: f64 = 0.0
+    tuneful: bool = false
+    brisk: Option<f64> = .None
+    draws: Vec<(u64, u64)> = []
 }
 
 const TICKED: u32 = 1
@@ -218,6 +223,7 @@ fn App.catch_mouse(a: App) needs { Mac } { Mac.aim(1, if a.settings.raw { a.sett
 
 fn App.go(mut a: App, screen: Screen) needs { Mac } {
     a.advise()
+    if !(screen is .Play) { a.brisk = .None }
     if !(screen is .Play) && a.quick != 1.0 {
         a.quick = 1.0
         a.play_song(Mac.song_at(Mac.now()), a.play.game.map.mods, a.rate())
@@ -260,7 +266,7 @@ fn App.watches(a: App) -> bool { a.play.reel is .Some(_) }
 
 fn App.adjust(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
     let code = t.code
-    let step = if a.retro() && t.x == 0.0 { 5.0 } else { 1.0 }
+    let step = if a.retro() && t.with() & ALT == 0 { 5.0 } else { 1.0 }
     match code {
         MINUS => a.shift_map(a.shift - step),
         PLUS => a.shift_map(a.shift + step),
@@ -566,7 +572,11 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         if order && t.code == ESCAPE { a.stop(.Failed) } else if order && t.code == a.settings.retry { a.start() }
         return
     }
-    if order && t.code == a.settings.retry {
+    if order && t.with() == CTRL && (t.code == GRAVE || t.code == a.settings.retry) {
+        a.leave()
+        return
+    }
+    if order && (t.code == a.settings.retry || (t.with() == CTRL && t.code == KEY_R)) {
         a.start()
         return
     }
@@ -575,7 +585,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         return
     }
     if order && t.code == a.settings.hide {
-        a.settings.hud = (a.settings.hud + 1) % 3
+        a.settings.hud = (a.settings.hud + 2) % 3
         a.say("interface: ${["always", "in breaks", "never"][a.settings.hud]}")
         a.keep()
         return
@@ -620,14 +630,15 @@ pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     a.answer(was, t, r)
 }
 
-fn App.take_touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+fn App.take_touch(mut a: App, given: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let was = a.pointer.x
-    if t.points() { a.pointer = P { x: t.x, y: t.y } }
+    if given.points() { a.pointer = P { x: given.x, y: given.y } }
+    let t = a.told_as(given)
     if t.kind == PRESSED && t.code == F12 && a.waiting is .None {
         a.take_still()
         return
     }
-    if a.touch_meters(t, r) { return }
+    if a.touch_keys(t) || a.touch_meters(t, r) { return }
     if a.screen is .Select && was > r.w / 2.0 && a.pointer.x <= r.w / 2.0 { a.come_back() }
     if a.screen is .Menu && !(a.panel is .None) && a.touch_panel(t, r) { return }
     match a.screen {
@@ -672,7 +683,11 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         if a.settings.pp && a.drill is .None { a.play.earn(a.play.game.next) }
         if a.play.lost() { a.lose() }
     }
-    if a.watches() { a.hurry(now) }
+    if a.watches() {
+        a.rush()
+        a.hurry(now)
+    }
+    a.play.peek = glide(a.play.peek, on(a.with & CTRL != 0), a.passed, 0.05)
     let at = if a.halt is .Still { a.stood } else if !still { seen.max(a.play.game.now) } else { a.play.game.now + sunk(a.play.fall.to_f64()) * a.rate() }
     a.play.draw(mut c, a.play.album.look, a.settings, at)
     if a.retro() { a.draw_dash(mut c, at) }
@@ -800,6 +815,7 @@ fn App.adopt(mut a: App, path: str) { a.moved = .Some(if plain(path).ends_with("
 
 fn App.take_library(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
     a.library = move library
+    a.draws = []
     let own = read_own(a.home) catch {
         std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
             a.say("your saved scores cannot be read")

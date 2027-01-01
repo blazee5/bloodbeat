@@ -28,6 +28,7 @@ enum { NOTHING = 7, FILED = 48 };
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
+enum { ALT = 1, CTRL = 2, SHIFT = 4 };
 enum { BACKSPACE = 51 };
 enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
 enum { EMPTY, WANTED, BUSY, SHOWN, BROKEN };
@@ -551,6 +552,16 @@ void bc_aim(uint32_t on, float sense) {
 }
 
 
+static uint32_t held_with(NSEvent *e) {
+    NSEventModifierFlags f = e.modifierFlags;
+    return (f & NSEventModifierFlagOption ? ALT : 0u) | (f & NSEventModifierFlagControl ? CTRL : 0u) | (f & NSEventModifierFlagShift ? SHIFT : 0u);
+}
+
+static bool sinks(NSEvent *e) {
+    static const uint32_t bits[] = { [56] = 0x2, [58] = 0x20, [59] = 0x1, [60] = 0x4, [61] = 0x40, [62] = 0x2000 };
+    return e.modifierFlags & bits[e.keyCode];
+}
+
 static void take(NSEvent *e) {
     NSEventType type = e.type;
     if (type == NSEventTypeApplicationDefined) return;
@@ -564,7 +575,7 @@ static void take(NSEvent *e) {
         if (type == NSEventTypeKeyDown && e.isARepeat && e.keyCode < 123 && e.keyCode != BACKSPACE) return;
         t.kind = type == NSEventTypeKeyDown ? PRESSED : RELEASED;
         t.code = e.keyCode;
-        t.x = e.modifierFlags & NSEventModifierFlagOption ? 1.0f : 0.0f;
+        t.x = (float)held_with(e);
         push(t);
         NSString *text = type == NSEventTypeKeyDown ? e.characters : @"";
         for (NSUInteger i = 0; i < text.length; i++) {
@@ -573,10 +584,15 @@ static void take(NSEvent *e) {
         }
         return;
     }
-    if (ours && (type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged || type == NSEventTypeLeftMouseDown || type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseDown || type == NSEventTypeRightMouseUp || type == NSEventTypeScrollWheel)) {
+    if (ours && type == NSEventTypeFlagsChanged) {
+        if (e.keyCode == 56 || (e.keyCode >= 58 && e.keyCode <= 62)) push((Touch){ t.at, (float)held_with(e), 0, sinks(e) ? PRESSED : RELEASED, e.keyCode });
+        [NSApp sendEvent:e];
+        return;
+    }
+    if (ours && (type == NSEventTypeOtherMouseDown || type == NSEventTypeOtherMouseUp || type == NSEventTypeOtherMouseDragged || type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged || type == NSEventTypeLeftMouseDown || type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseDown || type == NSEventTypeRightMouseUp || type == NSEventTypeScrollWheel)) {
         NSPoint p = [g.view convertPoint:e.locationInWindow fromView:nil];
         if (g.grabbed) {
-            bool moved = type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged;
+            bool moved = type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged || type == NSEventTypeOtherMouseDragged;
             if (moved && bc_now() - g.raw_at < 0.1) return;
             if (moved) travel((float)e.deltaX, (float)e.deltaY);
             p = g.spot;
@@ -584,9 +600,10 @@ static void take(NSEvent *e) {
         t.x = (float)(p.x / g.zoom);
         t.y = (float)(p.y / g.zoom);
         t.kind = MOVED;
-        bool down = type == NSEventTypeLeftMouseDown || type == NSEventTypeRightMouseDown;
-        bool up = type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseUp;
+        bool down = type == NSEventTypeLeftMouseDown || type == NSEventTypeRightMouseDown || type == NSEventTypeOtherMouseDown;
+        bool up = type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseUp || type == NSEventTypeOtherMouseUp;
         bool right = type == NSEventTypeRightMouseDown || type == NSEventTypeRightMouseUp;
+        bool other = type == NSEventTypeOtherMouseDown || type == NSEventTypeOtherMouseUp;
         bool inside = g.grabbed || (NSPointInRect(p, NSInsetRect(g.view.bounds, 3, 3)) && !((g.window.styleMask & NSWindowStyleMaskFullScreen) == 0 && p.y < 28 && p.x < 80));
         if (type == NSEventTypeScrollWheel) {
             t.kind = SCROLLED;
@@ -595,7 +612,7 @@ static void take(NSEvent *e) {
         }
         if (down && inside) t.kind = PRESSED;
         if (up) t.kind = RELEASED;
-        if (down || up) t.code = right ? MOUSE_RIGHT : MOUSE_LEFT;
+        if (down || up) t.code = other ? MOUSE_LEFT + (uint32_t)e.buttonNumber : right ? MOUSE_RIGHT : MOUSE_LEFT;
         push(t);
         if (down && inside) return;
     }

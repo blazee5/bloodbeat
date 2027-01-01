@@ -718,7 +718,7 @@ static void take(const SDL_Event *e) {
         case SDL_EVENT_KEY_UP:
             t.kind = e->key.down ? PRESSED : RELEASED;
             t.code = key_code(e->key.scancode);
-            t.x = e->key.mod & SDL_KMOD_ALT ? 1.0f : 0.0f;
+            t.x = (float)((e->key.mod & SDL_KMOD_ALT ? 1 : 0) | (e->key.mod & SDL_KMOD_CTRL ? 2 : 0) | (e->key.mod & SDL_KMOD_SHIFT ? 4 : 0));
             g.quiet = e->key.down && e->key.repeat && t.code != BACKSPACE && (t.code < LEFT_ARROW || t.code >= UNNAMED);
             if (g.quiet) break;
             if (e->key.scancode == SDL_SCANCODE_F11 || (e->key.scancode == SDL_SCANCODE_RETURN && (e->key.mod & SDL_KMOD_ALT))) {
@@ -737,7 +737,6 @@ static void take(const SDL_Event *e) {
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP: {
             bool moved = e->type == SDL_EVENT_MOUSE_MOTION;
-            if (!moved && e->button.button != SDL_BUTTON_LEFT && e->button.button != SDL_BUTTON_RIGHT) break;
 #ifdef _WIN32
             if (!g.grabbed) t.at = now;
 #endif
@@ -753,7 +752,7 @@ static void take(const SDL_Event *e) {
             t.x = g.spot_x;
             t.y = g.spot_y;
             t.kind = moved ? MOVED : e->button.down ? PRESSED : RELEASED;
-            if (!moved) t.code = e->button.button == SDL_BUTTON_RIGHT ? MOUSE_RIGHT : MOUSE_LEFT;
+            if (!moved) t.code = e->button.button == SDL_BUTTON_LEFT ? MOUSE_LEFT : e->button.button == SDL_BUTTON_RIGHT ? MOUSE_RIGHT : MOUSE_LEFT + e->button.button - (e->button.button > SDL_BUTTON_RIGHT);
             push(t);
             break;
         }

@@ -264,7 +264,7 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
 fn App.touch_results(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if t.kind != PRESSED { return }
     let over = if t.code == MOUSE { a.spot_at(r) ?? WARMS } else { WARMS }
-    if t.code == a.settings.retry || t.code == SPACE || over == SPOT_RETRY {
+    if t.code == a.settings.retry || t.code == SPACE || (t.with() == CTRL && t.code == KEY_R) || over == SPOT_RETRY {
         a.start()
         return
     }

@@ -93,6 +93,7 @@ fn App.peek(mut a: App) needs { std.sys.Fs } {
     if a.library.songs.is_empty() { return }
     a.map = (try a.read_map(a.mods)).ok()
     a.rules = a.mods.json()
+    a.tuneful = a.mods.has(.Daycore) || a.mods.has(.Nightcore) || (a.tuneful && !(a.mods.has(.HalfTime) || a.mods.has(.DoubleTime)))
     a.facts = if a.map is .Some(m) { m.facts() } else { Facts {} }
     let board = [i for i in 0..a.library.pasts.len() if a.library.pasts[i].mode == a.library.songs[a.song].charts[a.chart].mode() && a.library.songs[a.song].charts[a.chart].is(a.library.pasts[i].chart)]
     a.renew(board)
@@ -205,7 +206,7 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
         }
         SPOT_BACK => if a.panel is .Mods { a.panel = .None } else { a.go(.Menu) },
         SPOT_MODS => a.toggle_panel(.Mods),
-        SPOT_RANDOM => a.surprise(),
+        SPOT_RANDOM => if a.with & SHIFT != 0 { a.go_back() } else { a.surprise() },
         SPOT_OPTIONS => a.toggle_panel(.Deeds),
         SPOT_MORE => {
             a.more = !a.more
@@ -385,23 +386,23 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         return
     }
     if t.kind == SCROLLED && a.panel is .None { a.wheel(r, if a.pointer.x > r.w / 2.0 { .Songs } else { .Board }, t) }
-    if !(a.panel is .None) && a.touch_panel(t, r) { return }
+    if a.touch_tempo(t) || (!(a.panel is .None) && a.touch_panel(t, r)) { return }
     if t.kind == TYPED && !a.mute { a.type_in(t.code) }
     if t.kind != PRESSED { return }
     match t.code {
-        ENTER | KEYPAD_ENTER => a.start_chosen(),
+        ENTER | KEYPAD_ENTER => if t.with() == SHIFT { a.fold_group() } else { a.start_chosen() },
         SPACE => { if a.query.is_empty() { a.start_chosen() } }
         UP => a.move_chart(false),
         DOWN => a.move_chart(true),
-        LEFT_ARROW => a.move_song(false),
-        RIGHT_ARROW => a.move_song(true),
-        BACKSPACE => a.erase(),
+        LEFT_ARROW => if t.with() == SHIFT { a.turn_group(false) } else { a.move_song(false) },
+        RIGHT_ARROW => if t.with() == SHIFT { a.turn_group(true) } else { a.move_song(true) },
+        BACKSPACE => if a.query.is_empty() { a.do_select(SPOT_CLEAR) } else { a.erase() },
         ESCAPE => if !(a.fold is .None) { a.fold = .None } else if a.query.is_empty() { a.go(.Menu) } else {
             a.query = ""
             a.ask_sift()
         },
         TAB | F1 => a.toggle_panel(.Mods),
-        F2 => a.surprise(),
+        F2 => if t.with() == SHIFT { a.go_back() } else { a.surprise() },
         F3 => a.toggle_panel(.Deeds),
         F4 => a.toggle_panel(.Options),
         F5 => a.flip_mode(),
@@ -409,6 +410,7 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         CLICK_RIGHT => {
             let id = a.spot_at(r) ?? WARMS
             if id == SPOT_MODS { a.do_select(SPOT_CLEAR) }
+            if id == SPOT_RANDOM { a.go_back() }
             if id >= SPOT_PLUS && id < SPOT_TAB { a.flip_pile(a.fold_from + id - SPOT_PLUS - 1, true) }
             if a.roll_at(r) is .Some(.Songs) { a.grab(r, .Songs, t) }
         }
@@ -786,7 +788,7 @@ fn App.draw_feet(a: App, mut c: Paint) needs { Mac } {
     }
     for i in 0..FEET.len() {
         c.slide = P { y: (1.0 - late(k, i * 4 + 2)) * 110.0 }
-        c.foot_button(i, FEET[i].0, FEET[i].1, FEET[i].2, a.warm[SPOT_MODS + i], a.heat(SPOT_MODS + i).flash, (i == 0 && a.panel is .Mods) || (i == 2 && a.panel is .Options))
+        c.foot_button(i, FEET[i].0, if i == 1 && a.with & SHIFT != 0 { "rewind" } else { FEET[i].1 }, FEET[i].2, a.warm[SPOT_MODS + i], a.heat(SPOT_MODS + i).flash, (i == 0 && a.panel is .Mods) || (i == 2 && a.panel is .Options))
     }
     c.slide = P { y: (1.0 - late(k, 14)) * 110.0 }
     c.foot_button(3, if a.falls() { ICON_LANES } else { ICON_RING }, if a.falls() { "mania" } else { "standard" }, ROSE, a.warm[SPOT_MODE], a.heat(SPOT_MODE).flash, false)

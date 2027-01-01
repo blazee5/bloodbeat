@@ -549,7 +549,7 @@ fn App.draw_old_feet(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
         }
         c.plate(Area { x: area.x, y: area.y + THREAD * s.k / 2.0, w: area.w, h: area.h }, 0.0, mixed(lit(mixed(d.top, WHITE, 0.09), warm), WHITE, 0.4 * a.heat(id).flash))
         c.plate(Area { x: area.x, y: area.y + THREAD * s.k / 2.0, w: area.w, h: 4.0 * s.k }, 0.0, tones[i])
-        c.write(word, P { x: area.x + area.w / 2.0, y: area.y + (if id == SPOT_MODE { 20.0 } else { 42.0 }) * s.k }, s.letter(16.0), .Plain, WHITE, 0.5)
+        c.write(if id == SPOT_RANDOM && a.with & SHIFT != 0 { "Previous" } else { word }, P { x: area.x + area.w / 2.0, y: area.y + (if id == SPOT_MODE { 20.0 } else { 42.0 }) * s.k }, s.letter(16.0), .Plain, WHITE, 0.5)
         c.write(key, P { x: area.x + area.w - 7.0 * s.k, y: area.y + 76.0 * s.k }, s.letter(12.0), .Plain, faded(WHITE, 0.7), 1.0)
     }
     let middle = P { x: 270.0 * s.k, y: r.h - (if own is .None { 42.0 } else { 57.0 }) * s.k }

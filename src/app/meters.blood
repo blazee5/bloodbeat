@@ -125,7 +125,7 @@ fn App.touch_meters(mut a: App, t: Touch, r: Room) -> bool needs { Mac } {
             return true
         }
     }
-    if t.kind != PRESSED || !(t.code == UP || t.code == DOWN || t.code == LEFT_ARROW || t.code == RIGHT_ARROW) || !(t.x == 1.0 || a.arrow_is_free(t.code)) { return false }
+    if t.kind != PRESSED || !(t.code == UP || t.code == DOWN || t.code == LEFT_ARROW || t.code == RIGHT_ARROW) || !(t.with() == ALT || (t.with() == 0 && a.arrow_is_free(t.code))) { return false }
     if t.code == UP || t.code == DOWN {
         a.roll_meter(if t.code == UP { 1.0 } else { -1.0 }, false)
         return true

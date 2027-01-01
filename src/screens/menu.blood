@@ -10,6 +10,11 @@ const KEY_P: u32 = 35
 const KEY_O: u32 = 31
 const KEY_Q: u32 = 12
 const KEY_W: u32 = 13
+const KEY_Z: u32 = 6
+const KEY_X: u32 = 7
+const KEY_C: u32 = 8
+const KEY_V: u32 = 9
+const KEY_B: u32 = 11
 
 fn menu_middle(r: Room) -> f32 { r.h / 2.0 + 18.0 }
 
@@ -113,8 +118,14 @@ fn App.touch_menu(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         ENTER | KEYPAD_ENTER | SPACE | KEY_P => a.do_menu(WARM_MARK, r),
         KEY_O => a.toggle_panel(.Options),
         KEY_Q => { a.quit = a.opened }
-        LEFT_ARROW => a.last_song(),
-        RIGHT_ARROW => a.next_song(),
+        LEFT_ARROW | F1 => a.last_song(),
+        RIGHT_ARROW | F5 => a.next_song(),
+        F3 => a.hold_music(),
+        KEY_Z if a.retro() => a.last_song(),
+        KEY_X if a.retro() => a.do_menu(SPOT_RUN, r),
+        KEY_C if a.retro() => a.hold_music(),
+        KEY_V if a.retro() => a.stop_music(),
+        KEY_B if a.retro() => a.next_song(),
         MOUSE => { if a.spot_at(r) is .Some(id) { a.do_menu(id, r) } }
         _ => {}
     }

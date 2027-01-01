@@ -370,6 +370,7 @@ fn App.surprise(mut a: App) needs { Mac, std.sys.Fs } {
     let lot = a.draw_lot()
     let e = a.shelves[i].entries[n]
     let (song, chart) = (e.song, e.charts[lot % e.charts.len()])
+    a.draws.push((a.song, a.chart))
     a.land(song, chart, .Some((i, n)))
 }
 

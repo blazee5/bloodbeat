@@ -57,6 +57,7 @@ pub struct Play {
     mean_seen: f32 = 0.0
     shade_by: Option<(f32, f32)> = .None
     back_at: Option<Area> = .None
+    peek: f32 = 0.0
 }
 
 const COLOURS: [u32; 4] = [0xFFC000, 0x00CA00, 0x127CFF, 0xF21839]
@@ -836,7 +837,7 @@ fn Play.draw_field(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f6
 
 fn Play.arrived(p: Play) -> f32 { if p.shade_by is .Some(_) { p.entry } else { 1.0 } }
 
-fn Play.dash_seen(p: Play, s: Settings, at: f64) -> f32 { (if s.hud == 0 { 1.0 } else if s.hud == 1 { p.calm(at) } else { 0.0 }) * p.arrived() * (1.0 - 0.6 * p.fall) }
+fn Play.dash_seen(p: Play, s: Settings, at: f64) -> f32 { (if s.hud == 0 { 1.0 } else if s.hud == 1 { p.calm(at) } else { 0.0 }).max(p.peek) * p.arrived() * (1.0 - 0.6 * p.fall) }
 
 pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { Mac } {
     let f = p.field(c.room, at)
