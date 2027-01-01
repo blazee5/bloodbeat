@@ -582,12 +582,46 @@ static void clear_atlas(void) {
     memset(g.kept, 0, sizeof g.kept);
 }
 
+#ifdef __linux__
+enum { X_KEY_PRESS = 2, X_MOTION = 6, X_GENERIC = 35, FOREIGN = 10000 };
+typedef struct { int type; unsigned long serial; int sent; void *display; unsigned long window, root, below, time; } Struck;
+typedef struct { int type; unsigned long serial; int sent; void *display; int extension, sort; unsigned long time; } Noted;
+typedef struct { int type; unsigned long serial; int sent; void *display; int extension, sort; unsigned int cookie; Noted *note; } Sealed;
+
+static uint32_t lag;
+
+static bool overhear(void *none, XEvent *e) {
+    int type = *(int *)e;
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    uint32_t now = (uint32_t)(t.tv_sec * 1000 + t.tv_nsec / 1000000), at = now;
+    if (type >= X_KEY_PRESS && type <= X_MOTION) at = (uint32_t)((Struck *)e)->time;
+    if (type == X_GENERIC) at = (uint32_t)((Sealed *)e)->note->time;
+    lag = now - at;
+    lag = lag > FOREIGN || !lag ? 0 : lag - 1;
+    return true;
+}
+
+static bool backdate(void *none, SDL_Event *e) {
+    if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP || (e->type >= SDL_EVENT_MOUSE_MOTION && e->type <= SDL_EVENT_MOUSE_BUTTON_UP))
+        e->common.timestamp = SDL_GetTicksNS() - (g.aiming ? 0 : (Uint64)lag * SDL_NS_PER_MS);
+    return true;
+}
+#endif
+
 static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
     SDL_SetAppMetadata("Bloosu", "0.12.2", "io.github.blazee5.bloosu");
-    return SDL_Init(SDL_INIT_VIDEO);
+    if (!SDL_Init(SDL_INIT_VIDEO)) return false;
+#ifdef __linux__
+    if (!SDL_strcmp(SDL_GetCurrentVideoDriver(), "x11")) {
+        SDL_SetX11EventHook(overhear, NULL);
+        SDL_AddEventWatch(backdate, NULL);
+    }
+#endif
+    return true;
 }
 
 static void put_icon(void) {
@@ -797,7 +831,7 @@ static void type_out(const char *text, double at) {
 static void take(const SDL_Event *e) {
     double now = bc_now();
     Touch t = { .at = e->common.timestamp * 1e-9 };
-    if (t.at > now || t.at < now - STALE) t.at = now;
+    if (t.at > now || (g.aiming && t.at < now - STALE)) t.at = now;
     switch (e->type) {
         case SDL_EVENT_QUIT:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
