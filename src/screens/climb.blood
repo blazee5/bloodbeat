@@ -7,6 +7,7 @@ const FEW_MISSES: u64 = 3
 const ALMOST: f64 = 0.01
 const SURE_SHARE: f64 = 0.93
 const LEVEL_REACH: f64 = 0.3
+const CLIMB_BOTH: f32 = 308.0
 
 pub struct Climb { here: Vec<(f64, u32)> = [], all: Vec<(f64, u32)> = [] }
 
@@ -139,6 +140,7 @@ fn App.draw_climb(a: App, mut c: Paint) needs { Mac } {
             c.write(facts[i].1, P { x: at.x, y: at.y + 18.0 }, 14.0, .Bold, WHITE, 0.0)
         }
     }
+    if high < CLIMB_BOTH { return }
     c.write("All maps of ${MODE_NAMES[a.mode()]}", P { x: 26.0, y: BOARD + 192.0 }, 12.5, .Bold, WHITE, 0.0)
     if a.climb.all.is_empty() { return }
     c.write("last $CLIMB_ALL plays, $CLIMB_STEP in a dot", P { x: 26.0 + room, y: BOARD + 192.0 }, 12.5, .Plain, faded(WHITE, 0.65), 1.0)

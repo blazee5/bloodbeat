@@ -78,3 +78,18 @@ test "the graph of a map goes from the first play to the last, and plays of othe
         assert !a.climbing && !a.detailed
     }
 }
+
+test "in a low window the graphs stay on their panel, and a high one shows both" {
+    provide { Mac, std.sys.MemFs } {
+        let a = climber([stepped("Alpha 1", 0.97, 0, 1), stepped("Alpha 1", 0.95, 1, 2)])
+        a.survey()
+        let shown: Vec<u64> = []
+        for h in [640.0f32, 690.0, 800.0] {
+            let c = Paint { room: Room { w: 1280.0, h } }
+            a.draw_climb(mut c)
+            for i in c.items { if i.kind == GLYPH { assert i.y + i.h <= h - 106.0 + 0.5 } }
+            shown.push(c.items.len())
+        }
+        assert shown[0] == shown[1] && shown[2] > shown[1]
+    }
+}
