@@ -36,6 +36,13 @@ pub fn Crate.load(skin: Map<str, str>, map: Map<str, str>, k: Look) -> Crate nee
     own.asking = false
     more.asking = false
     h.pack(mut own, mut more, k.age < OLD_CATCHER)
+    if k.rush is .None {
+        if h.raw() && k.rush_fruit is .None { h.rush_fruit = HONEY }
+        if h.bare() {
+            h.rush = HONEY
+            if k.rush_ghost is .None { h.rush_ghost = HONEY }
+        }
+    }
     h
 }
 

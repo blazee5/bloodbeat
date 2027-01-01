@@ -1,0 +1,65 @@
+namespace bloosu
+
+const COMBO: str = "256,192,1000,5,0\n256,192,1200,1,0\n256,192,1400,1,0\n256,192,2400,5,0"
+
+fn Play.served(mut p: Play, at: f64) {
+    p.reach(at)
+    p.watch_plate()
+    p.game.events.clear()
+    p.settle_dish(600.0)
+}
+
+fn splattered(p: Play, at: f64) -> Vec<Inst> {
+    let c = Paint { room: Room { w: 1280.0, h: 800.0 } }
+    p.draw_splats(mut c, Grove { f: Field.of(c.room), tall: 800.0, flip: false }, at)
+    c.items
+}
+
+test "caught drops fill the dish and the end of the combo pours it out" {
+    let p = carrying(COMBO, Mods {})?
+    p.reel = .Some(p.game.map.perform())
+    p.served(900.0)
+    assert p.bowl.full == 0.0
+    p.served(1100.0)
+    let one = p.bowl.full
+    p.served(1300.0)
+    assert one > 0.0 && p.bowl.full > one
+    p.served(1500.0)
+    assert p.bowl.pile.is_empty() && p.bowl.full < one
+}
+
+test "a caught drop splashes where it fell, a missed one does not" {
+    let p = carrying(COMBO, Mods {})?
+    p.reel = .Some(p.game.map.perform())
+    p.served(1100.0)
+    let all = splattered(p, 1100.0)
+    assert all.len() == 1 && all[0].kind == GORE && all[0].b > 0.0
+    p.served(2300.0)
+    assert splattered(p, 2300.0).is_empty()
+    let far = carrying(PAST_EDGE, Mods {})?
+    far.served(2100.0)
+    assert far.game.fates[0].head is .Miss && splattered(far, 2100.0).is_empty()
+}
+
+test "the blood in the dish leans against a jerk and comes to rest" {
+    let p = carrying(COMBO, Mods {})?
+    p.game.cursor.x = 256.0
+    p.settle_dish(16.0)
+    p.game.cursor.x = 280.0
+    p.settle_dish(16.0)
+    p.settle_dish(60.0)
+    assert p.bowl.pool.level(0.0, false) > 0.01 && p.bowl.pool.level(3.0, false) < -0.01
+    for _ in 0..400u32 { p.settle_dish(16.0) }
+    assert p.bowl.pool.level(0.0, false).abs() < 0.01
+}
+
+test "only the dish itself holds blood, its trail is an empty outline" {
+    let p = carrying(COMBO, Mods {})?
+    p.settle_dish(16.0)
+    let g = Grove { f: Field.of(Room { w: 1280.0, h: 800.0 }), tall: 800.0, flip: false }
+    for (wake, wet) in [(Wake.Live, true), (.Dash, false), (.Rush, false), (.Ghost, false)] {
+        let c = Paint { room: Room { w: 1280.0, h: 800.0 } }
+        p.draw_body(mut c, Crate {}, Look {}, g, Shade { at: 0.0, x: 256.0, faces: 1.0, mood: IDLE_MOOD, wake }, WHITE, 1.0, 0.0, 0.0)
+        assert [i for i in c.items if i.fill == BLOOD].is_empty() != wet
+    }
+}
