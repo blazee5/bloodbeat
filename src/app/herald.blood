@@ -131,8 +131,7 @@ fn App.point_to_page(mut a: App) needs { Mac } {
 
 fn App.upgrade(mut a: App) needs { Mac, std.sys.Fs, std.sys.Process } {
     a.herald.go = false
-    let done: Option<()> = try install(a.home, a.herald.parcel, a.herald.target)
-    if done is .Some(_) {
+    if install(a.home, a.herald.parcel, a.herald.target) {
         a.herald.errand = .Done
         a.quit = true
         return

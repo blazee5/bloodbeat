@@ -81,46 +81,54 @@ fn run_within(program: str, args: Vec<str>) needs { std.sys.Process } fails { st
     let _ = std.sys.Process.run(order)?
 }
 
-fn open_box(file: str, dir: str, target: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, zip.Error } {
+fn open_box(file: str, dir: str, target: str) -> Vec<(str, str)> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, zip.Error } {
+    let fresh = "$dir/fresh"
+    std.sys.Fs.remove_tree(fresh)?
+    std.sys.Fs.make_dir_all(fresh)?
     match std.os.target() {
         .MacOs => {
             let mount = "$dir/mount"
             std.sys.Fs.make_dir_all(mount)?
-            std.sys.Fs.remove_tree("$target.new")?
             run_within("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-noautoopen", "-readonly", "-mountpoint", mount.clone(), file.clone()])?
             defer { let _: Option<()> = try run_within("/usr/bin/hdiutil", ["detach", "-quiet", mount.clone()]) }
-            run_within("/bin/cp", ["-R", "$mount/Bloosu.app", "$target.new"])?
-            run_within("$target.new/Contents/MacOS/bloosu", ["--version"])?
-            [target.clone()]
+            run_within("/bin/cp", ["-R", "$mount/Bloosu.app", fresh.clone()])?
+            run_within("$fresh/Bloosu.app/Contents/MacOS/bloosu", ["--version"])?
+            [("$fresh/Bloosu.app", target.clone())]
         }
         .Windows => {
-            let fresh = "${unpack(file, "$dir/fresh")?}/bloosu-windows-x64"
-            run_within("$fresh/bloosu.exe", ["--version"])?
+            let box = "${unpack(file, fresh)?}/bloosu-windows-x64"
+            run_within("$box/bloosu.exe", ["--version"])?
             let into = std.path.parent(target) catch { NotFound => "." }
-            let places: Vec<str> = []
-            for e in std.sys.Fs.list(fresh)? {
-                let place = if e.name == "bloosu.exe" { target.clone() } else { "$into/${e.name}" }
-                let _ = std.sys.Fs.copy_file("$fresh/${e.name}", "$place.new")?
-                places.push(place)
-            }
-            places
+            [("$box/${e.name}", if e.name == "bloosu.exe" { target.clone() } else { "$into/${e.name}" }) for e in std.sys.Fs.list(box)?]
         }
         _ => {
-            run_within("tar", ["-xzf", file.clone(), "-C", dir.clone()])?
-            let fresh = "$dir/bloosu-linux-x64/bloosu"
-            run_within(fresh, ["--version"])?
-            let _ = std.sys.Fs.copy_file(fresh, "$target.new")?
-            [target.clone()]
+            run_within("tar", ["-xzf", file.clone(), "-C", fresh.clone()])?
+            run_within("$fresh/bloosu-linux-x64/bloosu", ["--version"])?
+            [("$fresh/bloosu-linux-x64/bloosu", target.clone())]
         }
     }
 }
 
-fn install(home: str, p: Parcel, target: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, zip.Error } {
+fn lay_beside(fresh: str, place: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    std.sys.Fs.remove_tree("$place.old")?
+    std.sys.Fs.remove_tree("$place.new")?
+    if std.sys.Fs.stat(fresh)?.kind is .Dir { run_within("/bin/cp", ["-R", fresh.clone(), "$place.new"])? } else { let _ = std.sys.Fs.copy_file(fresh, "$place.new")? }
+}
+
+fn install(home: str, p: Parcel, target: str) -> bool needs { std.sys.Fs, std.sys.Process } {
     let dir = upgrade_dir(home)
-    let places = open_box(parcel_file(home, p), dir, target)?
-    for place in places { std.sys.Fs.remove_tree("$place.old")? }
-    std.sys.Fs.write("$dir/old.txt", std.bytes.of_str(std.text.join(["$place.old" for place in places], "\n")))?
-    swap_all(places)?
+    let found: Option<Vec<(str, str)>> = try open_box(parcel_file(home, p), dir, target)
+    let .Some(box) = found else { return false }
+    let places = [place.clone() for (_, place) in box]
+    let done: Option<()> = try {
+        for (fresh, place) in box { lay_beside(fresh, place)? }
+        std.sys.Fs.write("$dir/old.txt", std.bytes.of_str(std.text.join(["$place.old" for place in places], "\n")))?
+        swap_all(places)?
+    }
+    if done is .Some(_) { return true }
+    for place in places { let _ = try std.sys.Fs.remove_tree("$place.new") }
+    let _ = try std.sys.Fs.remove("$dir/old.txt")
+    false
 }
 
 pub fn clear_up(home: str) -> bool needs { std.sys.Fs } {

@@ -1,4 +1,4 @@
-param($App, $Library, $Stable, $Out)
+param($App, $Library, $Stable, $Renew, $Out)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @"
@@ -108,4 +108,28 @@ foreach ($look in "lanes", "Blood (built in)") {
     Picture "13-$($look.Split(' ')[0])"; Press 0x01; Start-Sleep 1; Picture "13-pause-$($look.Split(' ')[0])"
     Close-Game "log5"
 }
+$hub = Start-Process python -PassThru -WindowStyle Hidden -ArgumentList "$PSScriptRoot\hub.py", "$Renew\hub", "9.0.1"
+Copy-Item -Recurse $App "$Renew\my app"; $App = "$Renew\my app"; Copy-Item "$Renew\9.0.0.exe" "$App\bloosu.exe"
+$settings = "$env:APPDATA\Bloosu\settings.json"
+[IO.File]::WriteAllText($settings, ([IO.File]::ReadAllText($settings) -replace '"style":\d', '"style":0'))
+function Get-Told { (& "$App\bloosu.exe" --version | Out-String).Trim() }
+function Get-Spare { Get-ChildItem $App | Where-Object { $_.Name -match '\.(old|new)$' } }
+function Click-Notice { $r = New-Object Hand+Rect; [void][Hand]::GetClientRect($window, [ref]$r); $k = [Math]::Min($r.r / 1280, $r.b / 800); Click ($r.r / 2 / $k - 168) ($r.b / 2 / $k - 50) }
+"before: $(Get-Told)"
+Open-Game "log6" "--library", $Library; Start-Sleep 3; Picture "14-ready"
+$busy = [IO.File]::Open("$App\swscale-10.dll", "Open", "Read", "Read")
+Click-Notice; Start-Sleep 5; Picture "14-busy"
+"with a busy file: $(Get-Told), exited $($game.HasExited), spare files: $(Get-Spare)"
+$busy.Close()
+if ($game.HasExited -or (Get-Told) -ne "bloosu 9.0.0" -or (Get-Spare)) { exit 1 }
+Close-Game "log6"
+Open-Game "log7" "--library", $Library; Start-Sleep 3; Click-Notice
+foreach ($n in 1..40) { if ($game.HasExited) { break }; Start-Sleep -Milliseconds 250 }
+Start-Sleep 5; Picture "15-renewed"
+$next = Get-Process bloosu -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $game.Id }
+"after: $(Get-Told), exited $($game.HasExited), code $($game.ExitCode), running again: $($next.Path), spare files: $(Get-Spare), left: $(Get-ChildItem "$env:APPDATA\Bloosu\update" -ErrorAction SilentlyContinue)"
+if (-not $next -or (Get-Told) -ne "bloosu 9.0.1" -or (Get-Spare)) { exit 1 }
+$game = $next; $window = $next.MainWindowHandle
+[void][Hand]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; "closed $($next.HasExited)"
+$hub.Kill()
 Get-ChildItem -Recurse "$env:APPDATA\Bloosu" -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
