@@ -106,7 +106,7 @@ test "signing out forgets the player here and at osu!" {
         assert a.book().pp == 7.0
         let turn = a.gate.turn
         a.sign_out()
-        assert a.gate.member is .None && a.gate.turn > turn && a.my_name() == "Guest"
+        assert a.gate.member is .None && a.gate.turn > turn && a.my_name() == "Guest" && !a.gate.own
         assert read_member(a.home)?.pass.token.is_empty()
         assert a.asks[a.asks.len() - 1] is .Leave(_)
         a.hear_gate(.Welcome(turn, someone()))

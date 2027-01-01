@@ -105,6 +105,7 @@ fn App.sign_out(mut a: App) needs { std.sys.Fs } {
     let .Some(m) = a.gate.member.take() else { return }
     a.gate.turn += 1
     a.gate.greets = false
+    a.gate.own = false
     a.gate.snag = .None
     a.asks.push(.Leave(m.pass.clone()))
     drop_member(a.home) catch { std.sys.IoError { .. } => { a.gate.snag = .Some(.Disk) } }
