@@ -156,6 +156,7 @@ fn App.toggle_panel(mut a: App, panel: Panel) needs { Mac } {
     a.row = std.u64.MAX
     a.waiting = .None
     a.hunt = ""
+    a.figures = .None
     a.probe = Probe { held: a.settings.mod_search }
     a.unfurled = false
     a.flow.drop = 0.0

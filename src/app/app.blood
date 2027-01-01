@@ -139,6 +139,7 @@ pub struct App {
     tuned: Drift = Drift {}
     sunk: Drift = Drift {}
     typing: Option<u64> = .None
+    figures: Option<str> = .None
     facts: Facts = Facts {}
     warm: Vec<f32> = Vec.filled(WARMS, 0.0)
     springs: Vec<Spring> = Vec.filled(WARMS, Spring {})
@@ -1161,7 +1162,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     a.held = !a.settings.menu_music
     a.tune_kit()
     Mac.zoom(a.settings.small.to_f32())
-    Mac.frames(1u32 << a.settings.frames.to_u32())
+    a.limit_frames()
     if a.settings.full { let _ = Mac.full(1) }
     for path in brought { a.bring(path) }
     Mac.song_volume(a.settings.loud())

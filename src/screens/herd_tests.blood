@@ -50,12 +50,12 @@ test "settings are found by the words players know, in both looks" {
             assert a.y_of(id) is .Some(_)
         }
         a.hunt = "fps"
-        for l in a.lines() { assert KNOBS[l.at].id is .Fps | .Frames }
+        for l in a.lines() { assert KNOBS[l.at].id is .Fps | .Frames | .Cap }
         a.hunt = "fps skin"
         assert a.lines().is_empty()
         for k in KNOBS {
             a.hunt = k.name.clone()
-            assert a.y_of(k.id) is .Some(_) || k.id is .Frames || old_name(k.id).is_empty()
+            assert a.y_of(k.id) is .Some(_) || old_name(k.id).is_empty()
         }
     }
 }

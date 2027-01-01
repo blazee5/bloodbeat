@@ -364,10 +364,10 @@ static struct {
     Touch touches[RING];
     uint32_t head, tail, flags;
     float scale, small;
-    uint32_t times;
+    uint32_t times, most, sync;
     Report report;
     double photons[TAPS], gpu_sum, lead_sum;
-} g = { .scale = 1.0f };
+} g = { .scale = 1.0f, .times = 1 };
 
 static struct {
     Thumb all[THUMBS];
@@ -575,7 +575,7 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloosu", "0.12.0", "io.github.blazee5.bloosu");
+    SDL_SetAppMetadata("Bloosu", "0.12.1", "io.github.blazee5.bloosu");
     return SDL_Init(SDL_INIT_VIDEO);
 }
 
@@ -637,9 +637,9 @@ static void fit(void) {
     clear_atlas();
 }
 
-static double period(void) {
+static double refresh(void) {
     const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(g.window));
-    return 1.0 / (mode && mode->refresh_rate > 0.0f ? mode->refresh_rate : 60.0f) / MAX(g.times, 1);
+    return mode && mode->refresh_rate > 0.0f ? mode->refresh_rate : 60.0;
 }
 
 uint32_t bc_full(uint32_t on) {
@@ -649,9 +649,17 @@ uint32_t bc_full(uint32_t on) {
 
 void bc_zoom(float k) { g.small = k; }
 
-void bc_frames(uint32_t times) { g.times = times; }
+void bc_frames(uint32_t times, uint32_t most, uint32_t sync) {
+    g.times = times;
+    g.most = most;
+    g.sync = SDL_GL_SetSwapInterval(sync > 0) || !sync ? sync : 0;
+}
 
-double bc_hertz(void) { return 1.0 / period(); }
+double bc_hertz(void) {
+    double screen = refresh();
+    double rate = g.sync == 2 ? MIN(screen * 0.985, MAX(screen - 2.0, 1.0)) : g.times ? screen * g.times : MAX(g.most, 1);
+    return SDL_GetWindowFlags(g.window) & SDL_WINDOW_INPUT_FOCUS ? rate : MIN(rate, 60.0);
+}
 
 static uint32_t give_up(void) {
     fprintf(stderr, "%s\n", SDL_GetError());
@@ -667,7 +675,6 @@ uint32_t bc_open(float w, float h) {
     if (!prepare(MIN(w * grow, room.w * 0.9f), MIN(h * grow, room.h * 0.9f), SDL_WINDOW_RESIZABLE)) return give_up();
     put_icon();
     SDL_SetWindowMinimumSize(g.window, (int)MIN(900 * grow, room.w * 0.9f), (int)MIN(600 * grow, room.h * 0.9f));
-    SDL_GL_SetSwapInterval(0);
     SDL_StartTextInput(g.window);
     SDL_RaiseWindow(g.window);
     fit();
@@ -855,17 +862,29 @@ static void take(const SDL_Event *e) {
     }
 }
 
+static void nap(double left) {
+    static double late = 0.0001;
+    if (left <= late) {
+        SDL_CPUPauseInstruction();
+        return;
+    }
+    double from = bc_now(), rest = left - late;
+    SDL_DelayNS((Uint64)(rest * 1e9));
+    late = MAX(late * 0.99, bc_now() - from - rest);
+}
+
 uint32_t bc_wait(void) {
+    static double step;
     while (!g.flags) {
         SDL_Event e;
         double left = g.next - bc_now();
         if (left <= 0.0) {
-            double step = period();
-            g.next = MAX(g.next + step * 0.5, bc_now());
-            g.due = bc_now() + step;
+            step = (g.sync == 1 ? 0.9 : 1.0) / bc_hertz();
+            g.next = MAX(g.next + step, bc_now());
+            g.due = bc_now() + 1.0 / refresh();
             g.flags |= TICKED;
         } else if (left < 0.001) {
-            SDL_DelayNS((Uint64)(left * 1e9));
+            if (step < 0.002) nap(left); else SDL_DelayNS((Uint64)(left * 1e9));
         } else if (SDL_WaitEventTimeout(&e, (Sint32)(left * 1e3))) {
             take(&e);
         }

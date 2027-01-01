@@ -250,6 +250,9 @@ static struct {
     Stage *view;
     CAMetalLayer *layer;
     CADisplayLink *link;
+    double next, screen;
+    uint32_t times, most, sync;
+    bool whole;
     double due, tap;
     char *still;
     _Atomic uint32_t stilled;
@@ -438,6 +441,11 @@ static void forget_glyphs(void) {
 - (void)pace {
     float most = self.window.screen.maximumFramesPerSecond;
     if (most > 0.0f) g.link.preferredFrameRateRange = CAFrameRateRangeMake(MIN(60.0f, most), most, most);
+    g.screen = most > 0.0f ? most : 60.0;
+    bool linked = g.sync == 1 || (!g.sync && g.times == 1);
+    g.link.paused = !linked;
+    g.layer.displaySyncEnabled = g.sync || (linked && g.whole);
+    g.layer.maximumDrawableCount = linked || g.sync ? 3 : 2;
 }
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)drag { return NSDragOperationCopy; }
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)drag {
@@ -471,8 +479,14 @@ static void forget_glyphs(void) {
     poke();
     return NO;
 }
-- (void)windowDidEnterFullScreen:(NSNotification *)n { g.layer.displaySyncEnabled = YES; }
-- (void)windowWillExitFullScreen:(NSNotification *)n { g.layer.displaySyncEnabled = NO; }
+- (void)windowDidEnterFullScreen:(NSNotification *)n {
+    g.whole = true;
+    [g.view pace];
+}
+- (void)windowWillExitFullScreen:(NSNotification *)n {
+    g.whole = false;
+    [g.view pace];
+}
 - (void)windowDidResignKey:(NSNotification *)n {
     g.buttons = 0;
     let_go();
@@ -582,7 +596,6 @@ uint32_t bc_open(float w, float h) {
         g.layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
         g.layer.framebufferOnly = YES;
         g.layer.opaque = YES;
-        g.layer.maximumDrawableCount = 3;
         g.view.layer = g.layer;
         g.view.wantsLayer = YES;
         [g.view registerForDraggedTypes:@[ NSPasteboardTypeFileURL ]];
@@ -598,7 +611,7 @@ uint32_t bc_open(float w, float h) {
         g.term = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
         dispatch_source_set_event_handler(g.term, ^{ [NSApp terminate:nil]; });
         dispatch_resume(g.term);
-        g.layer.displaySyncEnabled = NO;
+        g.times = 1;
         g.link = [g.view displayLinkWithTarget:g.view selector:@selector(tick:)];
         [g.view pace];
         [g.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
@@ -737,10 +750,30 @@ static void take(NSEvent *e) {
     [NSApp sendEvent:e];
 }
 
+void bc_frames(uint32_t times, uint32_t most, uint32_t sync) {
+    g.times = times;
+    g.most = most;
+    g.sync = sync;
+    [g.view pace];
+}
+
+double bc_hertz(void) {
+    if (!g.window) return 0.0;
+    double rate = g.sync == 2 ? MIN(g.screen * 0.985, MAX(g.screen - 2.0, 1.0)) : g.times ? g.screen * g.times : MAX(g.most, 1);
+    return !g.link.paused || NSApp.active ? rate : MIN(rate, 60.0);
+}
+
 uint32_t bc_wait(void) {
     @autoreleasepool {
         while (!g.flags) {
-            NSEvent *e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:NSDate.distantFuture inMode:NSDefaultRunLoopMode dequeue:YES];
+            double left = !g.link.paused ? INFINITY : g.window.occlusionState & NSWindowOcclusionStateVisible ? g.next - bc_now() : 0.25;
+            if (left <= 0.0) {
+                g.next = MAX(g.next + 1.0 / bc_hertz(), bc_now());
+                g.due = bc_now() + (g.whole ? 0.5 : 1.5) / g.screen;
+                g.flags |= TICKED;
+            } else if (left < 0.002) usleep((useconds_t)(left * 1e6));
+            NSDate *until = left == INFINITY ? NSDate.distantFuture : left < 0.002 ? nil : [NSDate dateWithTimeIntervalSinceNow:left - 0.001];
+            NSEvent *e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:until inMode:NSDefaultRunLoopMode dequeue:YES];
             while (e) {
                 take(e);
                 e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:nil inMode:NSDefaultRunLoopMode dequeue:YES];
@@ -1058,10 +1091,6 @@ void bc_zoom(float k) {
     g.small = k;
     [g.view fit];
 }
-
-void bc_frames(uint32_t times) {}
-
-double bc_hertz(void) { return g.window ? g.window.screen.maximumFramesPerSecond : 0.0; }
 
 void bc_pick(uint32_t folder) {
     @autoreleasepool {

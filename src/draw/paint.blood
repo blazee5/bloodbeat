@@ -63,7 +63,7 @@ extern service Mac {
     fn yield() = "bc_yield";
     fn full(on: u32) -> u32 = "bc_full";
     fn zoom(k: f32) = "bc_zoom";
-    fn frames(times: u32) = "bc_frames";
+    fn frames(times: u32, most: u32, sync: u32) = "bc_frames";
     fn thumb(path: [u8], mut out: Room) -> u32 = "bc_thumb";
     fn stable(mut out: [u8]) -> u64 = "bc_stable";
     fn glyph(code: u32, weight: u32, size: f32, mut out: Slot) = "bc_glyph";

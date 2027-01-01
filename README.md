@@ -123,7 +123,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 118 settings with a search and a way back to the default for each one
+- 119 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, and up to 18 on two stages, with its own hit windows, long notes, health, stars, pp and scroll
   speed; notes can fall down or go up
@@ -319,6 +319,10 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   there is a new version.
 - **Frames** come from `CADisplayLink` with display sync off in a window and on in full screen.
   `CAMetalDisplayLink` held each frame for 41 ms on an M5 Pro at 120 Hz, this way holds it for 16 to 23 ms.
+- **The frame limiter** has the choices of osu!lazer: VSync, the refresh rate and 2, 4 or 8 times as much. "unlimited"
+  means 10,000, and "own limit" is any number from 30 to 10,000, by the slider or typed in. Linux and Windows start with
+  twice the refresh rate, as osu!lazer does. A Mac starts with the refresh rate: in a window macOS hands out new
+  frames not much faster than that, and not evenly. A window that is not active draws 60 times a second at most.
 - **MP3 without an encoder delay** gets 529 samples of silence in front. macOS cuts them off and osu! does not,
   so the music would run 12 ms ahead of the notes.
 - **Slider ends** count from 36 ms before the end, as in osu!, but their sound waits for the end.

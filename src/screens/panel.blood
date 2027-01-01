@@ -5,10 +5,11 @@ const MORE_KEYS: [(u32, str); 56] = [(56, "Left shift"), (60, "Right shift"), (5
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
-const NICKNAMES: [(Tweak, str); 49] = [
+const NICKNAMES: [(Tweak, str); 50] = [
     (.News, "updates release"),
     (.Fps, "fps framerate counter"),
-    (.Frames, "fps framerate"),
+    (.Frames, "fps framerate limit"),
+    (.Cap, "fps framerate limiter"),
     (.Style, "lazer stable"),
     (.Unstable, "ur"),
     (.Pp, "pp"),
@@ -77,6 +78,7 @@ fn told(v: f64, unit: Unit) -> str {
         .Part => "${fixed(v * 100.0, 1)}%",
         .Tenth => fixed(v, 1),
         .Hundredth => fixed(v, 2),
+        .Fps => "${fixed(v, 0)} fps",
     }
 }
 
@@ -120,7 +122,6 @@ fn App.lines(a: App) -> Vec<Line> {
     let words = a.hunted()
     for i in 0..KNOBS.len() {
         let k = KNOBS[i]
-        if k.id is .Frames && std.os.target() is .MacOs { continue }
         if !words.is_empty() && !told_by("${k.name} ${PARTS[k.part].0} ${old_name(k.id)} ${nickname(k.id)}", words) { continue }
         let opens = k.part != part
         part = k.part
@@ -153,7 +154,7 @@ fn App.rolls(a: App) -> bool {
     if a.pointer.x < a.rail_wide() || a.pointer.x >= a.panel_wide() || a.pointer.y < a.rows_from() { return false }
     for l in a.lines() {
         let area = a.line_area(l)
-        if KNOBS[l.at].dial is .Slide(_, _, _, _) && area.holds(a.pointer) && a.on_slider(area) { return false }
+        if KNOBS[l.at].dial is .Slide(_, _, _, _) && area.holds(a.pointer) && a.on_slider(area, KNOBS[l.at].typed()) { return false }
     }
     true
 }
@@ -164,7 +165,7 @@ fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
         .Effects => Mac.hit(a.kit.find(1, NAMES[0], 0, TAP), a.settings.level(), 0.0, 0.0),
         .Stereo | .FirstBreak => a.tune_kit(),
         .Small => Mac.zoom(a.settings.small.to_f32()),
-        .Frames => Mac.frames(1u32 << a.settings.frames.to_u32()),
+        .Frames | .Cap => a.limit_frames(),
         .Full => { let _ = Mac.full(if a.settings.full { 1 } else { 0 }) }
         .MenuMusic => a.mind_music(),
         .Style => a.restyle(),
@@ -181,9 +182,66 @@ fn App.tune_kit(mut a: App) {
 
 fn App.slide(mut a: App, i: u64, v: f64) {
     let k = KNOBS[i]
-    let .Slide(low, high, step, _) = k.dial else { return }
+    let .Slide(low, high, step, unit) = k.dial else { return }
+    if unit is .Fps {
+        let leap = leap_of(v)
+        a.cap_frames((v / leap).round() * leap)
+        return
+    }
     let whole = (1.0 / step).round()
     a.settings.put(k.id, (v.clamp(low, high) * whole).round() / whole)
+}
+
+fn leap_of(v: f64) -> f64 { if v < 200.0 { 5.0 } else if v < 1000.0 { 10.0 } else { 100.0 } }
+
+fn App.cap_frames(mut a: App, v: f64) {
+    a.settings.cap = v.clamp(FEWEST_FRAMES, FASTEST_FRAMES).to_u64()
+    a.settings.limiter = OWN_LIMIT
+}
+
+fn App.limit_frames(a: App) needs { Mac } {
+    let n = a.settings.limiter
+    if n >= OWN_LIMIT {
+        Mac.frames(0, a.settings.cap.to_u32(), 0)
+        return
+    }
+    let (times, most, sync) = LIMITERS[n]
+    Mac.frames(times, most, sync)
+}
+
+fn App.figure_spot(a: App, row: Area) -> Area { if a.retro() { Area { x: row.x + row.w - 66.0 * a.grow, y: row.y + 6.0 * a.grow, w: 66.0 * a.grow, h: row.h - 12.0 * a.grow } } else { Area { x: row.x + row.w - 100.0, y: row.y + 4.0, w: 88.0, h: 22.0 } } }
+
+fn App.set_figures(mut a: App) needs { Mac, std.sys.Fs } {
+    let text = a.figures.take() ?? ""
+    if text.is_empty() { return }
+    let .Ok(v) = try std.num.parse_f64(text) else { return }
+    a.cap_frames(v)
+    a.changed(.Cap)
+}
+
+fn App.touch_figures(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
+    let .Some(text) = a.figures else { return false }
+    if t.kind == TYPED {
+        if t.code >= 48 && t.code <= 57 && text.len() < 5 {
+            let next = text.clone()
+            std.text.push_scalar(mut next, t.code)
+            a.figures = .Some(next)
+        }
+        return true
+    }
+    if t.kind != PRESSED { return false }
+    if t.code >= MOUSE {
+        for l in a.lines() { if KNOBS[l.at].typed() && a.figure_spot(a.line_area(l)).holds(a.pointer) { return true } }
+        a.set_figures()
+        return false
+    }
+    match t.code {
+        ENTER => a.set_figures(),
+        ESCAPE => { a.figures = .None }
+        BACKSPACE => { if !text.is_empty() { a.figures = .Some(text[..text.len() - 1].clone()) } }
+        _ => {}
+    }
+    true
 }
 
 const CHANGING: f64 = 0.2
@@ -205,6 +263,11 @@ fn App.nudge(mut a: App, i: u64, up: bool) needs { Mac, std.sys.Fs } {
         .Flag => a.settings.put(k.id, 1.0 - v),
         .Slide(_, _, step, unit) => {
             if k.id is .Sense && !a.settings.raw { return }
+            if unit is .Fps {
+                a.slide(i, v + way * leap_of(if up { v } else { v - 1.0 }))
+                a.changed(k.id)
+                return
+            }
             a.slide(i, v + way * step * (if unit is .Percent { 5.0 } else { 1.0 }))
         }
         .Words(words) => {
@@ -240,12 +303,12 @@ fn App.revert(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
 }
 
 fn App.drag(mut a: App, i: u64) {
-    let .Slide(low, high, _, _) = KNOBS[i].dial else { return }
+    let .Slide(low, high, _, unit) = KNOBS[i].dial else { return }
     for l in a.lines() {
         if l.at != i { continue }
-        let s = a.slider_spot(a.line_area(l))
+        let s = a.slider_spot(a.line_area(l), KNOBS[i].typed())
         let part = ((a.pointer.x - s.x) / s.w).to_f64()
-        a.slide(i, low + part * (high - low))
+        a.slide(i, unit.at(part.clamp(0.0, 1.0), low, high))
     }
 }
 
@@ -280,8 +343,12 @@ fn App.click_options(mut a: App) needs { Mac, std.sys.Fs } {
         }
         if !area.holds(a.pointer) { continue }
         a.row = l.at
+        if KNOBS[l.at].typed() && a.figure_spot(area).holds(a.pointer) {
+            a.figures = .Some("")
+            return
+        }
         if KNOBS[l.at].dial is .Slide(_, _, _, _) {
-            if a.on_slider(area) && (!(KNOBS[l.at].id is .Sense) || a.settings.raw) {
+            if a.on_slider(area, KNOBS[l.at].typed()) && (!(KNOBS[l.at].id is .Sense) || a.settings.raw) {
                 a.dragged = .Some(l.at)
                 a.drag(l.at)
             }
@@ -311,6 +378,7 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         a.touch_gate(t, r)
         return true
     }
+    if a.touch_figures(t) { return true }
     if a.dragged is .Some(i) {
         if t.kind == MOVED || t.kind == RELEASED { a.drag(i) }
         if t.kind == RELEASED {
@@ -386,7 +454,7 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         }
         LEFT_ARROW => { if at is .Some(_) { a.nudge(a.row, false) } }
         RIGHT_ARROW => { if at is .Some(_) { a.nudge(a.row, true) } }
-        ENTER => { if at is .Some(_) { if KNOBS[a.row].lists() { a.unroll(a.row) } else { a.nudge(a.row, true) } } }
+        ENTER => { if at is .Some(_) { if KNOBS[a.row].typed() { a.figures = .Some("") } else if KNOBS[a.row].lists() { a.unroll(a.row) } else { a.nudge(a.row, true) } } }
         _ => {}
     }
     true
@@ -396,7 +464,7 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
 
 const GREENS: Garb = Garb { raised: GREEN_HEAD, bright: GREEN_EDGE, deep: 0xFF1F2E20, live: GREEN_LIT }
 
-struct Face { garb: Garb = Garb {}, name: str, text: str, sliding: bool, share: Option<f32> = .None, yes: Option<f32> = .None, warm: f32, lit: bool = false, held: bool = false, drops: Option<bool> = .None }
+struct Face { garb: Garb = Garb {}, name: str, text: str, sliding: bool, share: Option<f32> = .None, yes: Option<f32> = .None, warm: f32, lit: bool = false, held: bool = false, drops: Option<bool> = .None, short: bool = false }
 
 fn Paint.draw_revert(mut c: Paint, row: Area, pointer: P, g: Garb) needs { Mac } {
     let back = revert_area(row)
@@ -411,7 +479,7 @@ fn Paint.draw_dial(mut c: Paint, area: Area, f: Face) needs { Mac } {
     let y = area.y + (if f.sliding { 17.0 } else { area.h / 2.0 })
     c.write(f.name, P { x: area.x + 14.0, y }, 14.0, .Bold, faded(WHITE, 0.92), 0.0)
     if f.sliding {
-        c.write(f.text, P { x: end, y }, 13.0, .Bold, faded(WHITE, 0.75), 1.0)
+        if !f.short { c.write(f.text, P { x: end, y }, 13.0, .Bold, faded(WHITE, 0.75), 1.0) }
         let s = slider_area(area)
         let middle = s.y + s.h / 2.0 - 1.0
         c.plate(Area { x: s.x - 8.0, y: middle - 3.0, w: s.w + 16.0, h: 6.0 }, 3.0, f.garb.deep)
@@ -444,8 +512,21 @@ fn App.draw_line(a: App, mut c: Paint, l: Line) needs { Mac } {
     let waits = if a.waiting is .Some(id) { id == k.id } else { false }
     let held = if a.dragged is .Some(n) { n == l.at } else { false }
     let open = a.unfurled && a.unrolled == l.at
-    c.draw_dial(area, Face { name: k.name.clone(), text: if open && k.dial is .Skin { if a.sought.is_empty() { "type to search" } else { a.sought.clone() } } else { a.value_text(k) }, sliding, share, yes: if k.dial is .Flag { share } else { .None }, warm: a.heat(1000 + l.at).warm.max(on(l.at == a.row)), lit: waits, held, drops: if k.lists() { .Some(open) } else { .None } })
+    c.draw_dial(area, Face { name: k.name.clone(), text: if open && k.dial is .Skin { if a.sought.is_empty() { "type to search" } else { a.sought.clone() } } else { a.value_text(k) }, sliding, share, yes: if k.dial is .Flag { share } else { .None }, warm: a.heat(1000 + l.at).warm.max(on(l.at == a.row)), lit: waits, held, drops: if k.lists() { .Some(open) } else { .None }, short: k.typed() })
+    if k.typed() { a.draw_figures(mut c, area) }
     a.draw_unrolled(mut c, l)
+}
+
+fn App.draw_figures(a: App, mut c: Paint, row: Area) needs { Mac } {
+    let (spot, old) = (a.figure_spot(row), a.retro())
+    let (k, size): (f32, f32) = if old { (a.grow, c.room.sheet().letter(16.5)) } else { (1.0, 13.0) }
+    let (face, live): (Weight, bool) = (if old { .Plain } else { .Bold }, a.figures.is_some())
+    let typed = a.figures ?? ""
+    let text = if !live { if old { "${a.settings.cap}" } else { "${a.settings.cap} fps" } } else if typed.is_empty() { "${a.settings.cap}" } else { typed }
+    let (x, y) = (spot.x + spot.w / 2.0, spot.y + spot.h / 2.0)
+    c.frame(spot, if old { 0.0 } else { 7.0 }, if old { 0xE0000000 } else { DEEP }, if !live { faded(WHITE, if spot.holds(a.pointer) { 0.8 } else { 0.4 }) } else if old { BLUSH } else { ROSE }, 1.5 * k)
+    c.write(text, P { x, y }, size, face, if live && typed.is_empty() { faded(WHITE, 0.4) } else { WHITE }, 0.5)
+    if live { c.plate(Area { x: x + (if typed.is_empty() { -1.0 } else { measure(text, size, face) / 2.0 + 1.5 * k }), y: y - size * 0.55, w: 1.5 * k, h: size * 1.1 }, 0.0, WHITE) }
 }
 
 fn App.draw_piece(a: App, mut c: Paint, p: Piece) needs { Mac } {

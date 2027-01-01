@@ -88,6 +88,7 @@ const COUNTED: f64 = 65.0
 const SLIP: f64 = 40.0
 const SOFTEST: f32 = 667.0
 const TRAIL: f64 = 150.0
+const CLOSE_SPOTS: f64 = 4.0
 const LOUD: u64 = 20
 const RIPPLE: f64 = 700.0
 const CORNER: f32 = 60.0
@@ -201,7 +202,8 @@ pub fn Play.resume(mut p: Play, bit: u8) {
 fn Play.leave(mut p: Play, at: f64, place: P) {
     p.trace(at, place)
     if !p.trail.is_empty() && p.trail[p.trail.len() - 1].place == place { return }
-    p.trail.push(Spot { at, place })
+    let n = p.trail.len()
+    if n > 1 && at - p.trail[n - 2].at < CLOSE_SPOTS { p.trail[n - 1] = Spot { at, place } } else { p.trail.push(Spot { at, place }) }
     if p.trail.len() > 400 { p.trail = p.trail.slice(p.trail.len() - 200, p.trail.len()) }
 }
 

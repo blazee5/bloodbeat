@@ -97,7 +97,7 @@ fn App.drag_twist(mut a: App, r: Room, twist: u64) {
     let .Some((low, high)) = a.mods.span(twist) else { return }
     for t in a.turns() {
         if t.at != twist { continue }
-        let s = a.slider_spot(a.turn_area(r, t))
+        let s = a.slider_spot(a.turn_area(r, t), false)
         a.twist(twist, low + ((a.pointer.x - s.x) / s.w).to_f64().clamp(0.0, 1.0) * (high - low))
     }
 }
@@ -134,7 +134,7 @@ fn App.click_tuner(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
         if a.mods.span(t.at) is .None {
             a.press_twist(t.at)
             a.peek()
-        } else if a.on_slider(area) {
+        } else if a.on_slider(area, false) {
             a.dragged = .Some(DRAG_TWIST + t.at)
             a.drag_twist(r, t.at)
         }

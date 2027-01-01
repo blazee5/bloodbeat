@@ -66,7 +66,8 @@ pub fn Palm.flow(mut h: Palm, now: f64, at: P, passed: f64) {
         if far > HAND_FLOATS { h.from = P { x: glide(h.from.x, at.x, passed, 1.6), y: glide(h.from.y, at.y, passed, 1.6) } }
     } else { h.turn = h.left * (1.0 - bounced((now - h.at) / (0.4 * (0.5 + h.left.abs().to_f64() / HAND_SLOW)), true)) }
     while !h.wake.is_empty() && now - h.wake[0].1 > TRAIL / 1000.0 { h.wake = h.wake.slice(1, h.wake.len()) }
-    h.wake.push((at, now))
+    let n = h.wake.len()
+    if n > 1 && (now - h.wake[n - 2].1) * 1000.0 < CLOSE_SPOTS { h.wake[n - 1] = (at, now) } else { h.wake.push((at, now)) }
 }
 
 fn App.move_hand(mut a: App) needs { Mac } {

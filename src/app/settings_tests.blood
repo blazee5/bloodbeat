@@ -44,7 +44,7 @@ test "a slider starts inside its range" {
         all += 1
         if low <= v && v <= high && step > 0.0 && step < high - low { good += 1 }
     }
-    assert all == 18 && good == all
+    assert all == 19 && good == all
 }
 
 test "two actions never share a key" {
@@ -135,4 +135,13 @@ test "Blood is the skin to start with, also for those who chose it while it had 
 
 test "names of the settings leave room for their values" {
     for k in KNOBS { assert k.name.len() <= 43 }
+}
+
+test "a frame limit chosen in an older version stays chosen" {
+    for (old, new) in [(0u64, LIMITER), (1, 3), (2, 4), (3, 5)] {
+        let s = Settings.told("{\"frames\":$old}")
+        assert s.limiter == new
+        s.limiter = 0
+        assert Settings.told(std.json.encode(s)).limiter == 0
+    }
 }

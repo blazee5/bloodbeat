@@ -1,13 +1,14 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 111] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 112] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Updates", .News, "Download new versions of Bloosu"),
     (0, "Song select", .Lottery, "Random algorithm"),
     (0, "Song select", .Native, "Prefer metadata in original language"),
     (0, "Interface", .Style, "Look"),
     (1, "Renderer", .Frames, "Frame limiter"),
+    (1, "Renderer", .Cap, "Own frame limit"),
     (1, "Renderer", .Fps, "Show FPS counter"),
     (1, "Layout", .Full, "Fullscreen mode"),
     (1, "Layout", .Small, "Interface size"),
@@ -141,9 +142,13 @@ fn App.rail_spot(a: App, k: u64) -> Area { if a.retro() { Area { x: 0.0, y: (96.
 
 fn App.revert_spot(a: App, row: Area) -> Area { if a.retro() { Area { x: row.x - 24.0 * a.grow, y: row.y, w: 24.0 * a.grow, h: row.h } } else { revert_area(row) } }
 
-fn App.slider_spot(a: App, row: Area) -> Area { if a.retro() { Area { x: row.x + row.w * OLD_FIELD + 8.0 * a.grow, y: row.y, w: row.w * (1.0 - OLD_FIELD) - 20.0 * a.grow, h: row.h } } else { slider_area(row) } }
+fn App.slider_spot(a: App, row: Area, short: bool) -> Area { if a.retro() { Area { x: row.x + row.w * OLD_FIELD + 8.0 * a.grow, y: row.y, w: row.w * (1.0 - OLD_FIELD) - (if short { 92.0 } else { 20.0 }) * a.grow, h: row.h } } else { slider_area(row) } }
 
-fn App.on_slider(a: App, row: Area) -> bool { if a.retro() { a.pointer.x >= a.slider_spot(row).x - 12.0 * a.grow } else { a.pointer.y >= row.y + 22.0 } }
+fn App.on_slider(a: App, row: Area, short: bool) -> bool {
+    if !a.retro() { return a.pointer.y >= row.y + (if short { 30.0 } else { 22.0 }) }
+    let s = a.slider_spot(row, short)
+    a.pointer.x >= s.x - 12.0 * a.grow && (!short || a.pointer.x < s.x + s.w + 12.0 * a.grow)
+}
 
 fn old_name(id: Tweak) -> str {
     for (_, _, of, name) in OLD_ROWS { if of == id { return name.clone() } }
@@ -164,7 +169,6 @@ fn App.old_lines(a: App) -> Vec<Line> {
     for i in 0..OLD_ROWS.len() {
         let (one, caption, id, name) = OLD_ROWS[i]
         let at = knob_of(id)
-        if id is .Frames && std.os.target() is .MacOs { continue }
         if !words.is_empty() && !told_by("${OLD_PARTS[one].0} $caption $name ${KNOBS[at].name} ${nickname(id)}", words) { continue }
         let opens = one != part
         let heads = opens || caption != box
@@ -241,7 +245,9 @@ fn App.draw_old_line(a: App, mut c: Paint, s: Sheet, l: Line) needs { Mac } {
         lit: a.waiting == .Some(id),
         held: a.dragged == .Some(l.at),
         drops: if one.lists() { .Some(open) } else { .None },
+        short: one.typed(),
     })
+    if one.typed() { a.draw_figures(mut c, area) }
     a.draw_old_list(mut c, l)
 }
 
@@ -256,7 +262,7 @@ fn App.draw_old_dial(a: App, mut c: Paint, area: Area, f: Face) needs { Mac } {
     }
     c.write(f.name, P { x: area.x, y }, size, .Plain, ink, 0.0)
     if f.sliding {
-        let rail = a.slider_spot(area)
+        let rail = a.slider_spot(area, f.short)
         let x = rail.x + rail.w * (f.share ?? 0.0)
         c.plate(Area { x: rail.x, y: y - 0.75 * k, w: rail.w, h: 1.5 * k }, 0.0, faded(BLUSH, 0.45))
         c.plate(Area { x: rail.x, y: y - 0.75 * k, w: x - rail.x, h: 1.5 * k }, 0.0, BLUSH)
@@ -314,7 +320,7 @@ fn App.draw_old_options(a: App, mut c: Paint) needs { Mac } {
     c.slide = P {}
     for l in lines {
         let area = a.line_area(l)
-        if !(KNOBS[l.at].dial is .Slide(_, _, _, _)) || !(a.dragged == .Some(l.at) || (a.dragged is .None && area.holds(a.pointer) && a.on_slider(area))) { continue }
+        if !(KNOBS[l.at].dial is .Slide(_, _, _, _)) || !(a.dragged == .Some(l.at) || (a.dragged is .None && area.holds(a.pointer) && a.on_slider(area, KNOBS[l.at].typed()))) { continue }
         c.told_at(a.value_text(KNOBS[l.at]), P { x: a.pointer.x, y: area.y + area.h }, s)
     }
 }

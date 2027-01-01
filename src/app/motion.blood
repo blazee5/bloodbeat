@@ -81,7 +81,7 @@ fn App.knob_share(a: App, i: u64) -> Option<f32> {
     let k = KNOBS[i]
     match k.dial {
         .Flag => .Some(if a.settings.value(k.id) > 0.5 { 1.0 } else { 0.0 }),
-        .Slide(low, high, _, _) => if k.id is .Sense && !a.settings.raw { .None } else { .Some(((a.settings.value(k.id) - low) / (high - low)).clamp(0.0, 1.0).to_f32()) },
+        .Slide(low, high, _, unit) => if k.id is .Sense && !a.settings.raw { .None } else { .Some(unit.part(a.settings.value(k.id), low, high).clamp(0.0, 1.0).to_f32()) },
         _ => .None,
     }
 }

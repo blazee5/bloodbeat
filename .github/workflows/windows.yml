@@ -83,6 +83,12 @@ jobs:
           $env:GALLIUM_DRIVER = "llvmpipe"
           try\app\bloosu.exe --library "$pwd\try\osu" --verify 2>&1 | Out-String
           .github\try.ps1 -App "$pwd\try\app" -Library "$pwd\try\osu" -Stable "$pwd\try\Old games\osu!" -Renew "$pwd\try\renew" -Out "$pwd\try\out"
+      - name: Limits
+        if: always()
+        shell: bash
+        run: |
+          clang -std=gnu23 -O2 -w -Ibuild/sdl/include -Ibuild/ffmpeg/include .github/ticks.c -o try/app/ticks.exe -Lbuild/sdl/lib/x64 -Lbuild/ffmpeg/bin -lavformat -lavcodec -lswscale -lavutil -lSDL3 -ladvapi32 -luser32
+          GALLIUM_DRIVER=llvmpipe try/app/ticks.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:

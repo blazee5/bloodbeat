@@ -1,0 +1,117 @@
+namespace bloosu
+
+fn figures_app(style: u64) -> App {
+    let a = App { home: "h", play: Play.new(Beatmap {}), panel: .Options, now: 10.0, height: 900.0 }
+    a.settings.style = style
+    a
+}
+
+fn App.type_out(mut a: App, text: str) needs { Mac, std.sys.Fs } {
+    let r = Room { w: 1440.0, h: 900.0, scale: 1.0 }
+    for i in 0..text.len() { assert a.touch_panel(Touch { kind: TYPED, code: text.byte(i).to_u32() }, r) }
+}
+
+fn App.press_in(mut a: App, code: u32) needs { Mac, std.sys.Fs } { assert a.touch_panel(Touch { kind: PRESSED, code }, Room { w: 1440.0, h: 900.0, scale: 1.0 }) }
+
+test "the slider of the frame limit gives small limits as much room as large ones" {
+    let u = Unit.Fps
+    for v in [30.0f64, 60.0, 144.0, 240.0, 1000.0, 10000.0] { assert (u.at(u.part(v, 30.0, 10000.0), 30.0, 10000.0) - v).abs() < 0.001 }
+    assert u.part(30.0, 30.0, 10000.0) == 0.0 && u.part(10000.0, 30.0, 10000.0) == 1.0
+    assert u.part(300.0, 30.0, 10000.0) > 0.35 && Unit.Count.part(300.0, 30.0, 10000.0) < 0.03
+}
+
+test "the slider of the frame limit stops at round numbers and turns the own limit on" {
+    let a = App { home: "", play: Play.new(Beatmap {}) }
+    let i = knob_of(.Cap)
+    assert a.settings.limiter == LIMITER
+    for (put, got) in [(143.7f64, 145u64), (241.9, 240), (1234.0, 1200), (3.0, 30), (99999.0, 10000)] {
+        a.slide(i, put)
+        assert a.settings.cap == got && a.settings.limiter == OWN_LIMIT
+    }
+}
+
+test "an exact frame limit can be typed, in both looks" {
+    provide { std.sys.MemFs, Mac } {
+        for style in 0..2u64 {
+            for (text, got) in [("144", 144u64), ("7", 30), ("99999", 10000), ("123456", 10000), ("1x4 4", 144)] {
+                let a = figures_app(style)
+                a.row = knob_of(.Cap)
+                a.press_in(ENTER)
+                assert a.figures is .Some(_)
+                a.type_out(text)
+                assert a.hunt.is_empty() && a.settings.limiter == LIMITER
+                a.press_in(ENTER)
+                assert a.figures is .None && a.settings.cap == got && a.settings.limiter == OWN_LIMIT
+            }
+        }
+    }
+}
+
+test "a typed frame limit can be corrected, left empty or thrown away" {
+    provide { std.sys.MemFs, Mac } {
+        let a = figures_app(0)
+        a.row = knob_of(.Cap)
+        a.press_in(ENTER)
+        a.type_out("975")
+        a.press_in(BACKSPACE)
+        a.press_in(BACKSPACE)
+        a.type_out("0")
+        a.press_in(ENTER)
+        assert a.settings.cap == 90
+        a.press_in(ENTER)
+        a.type_out("500")
+        a.press_in(ESCAPE)
+        assert a.settings.cap == 90 && a.panel is .Options
+        a.settings.limiter = LIMITER
+        a.press_in(ENTER)
+        a.press_in(ENTER)
+        assert a.settings.cap == 90 && a.settings.limiter == LIMITER
+    }
+}
+
+test "the number beside the slider is clicked to type, and a click elsewhere keeps what was typed" {
+    provide { std.sys.MemFs, Mac } {
+        for style in 0..2u64 {
+            let a = figures_app(style)
+            a.grow = 1.0
+            a.hunt = "own frame"
+            let lines = a.lines()
+            assert lines.len() == 1
+            let row = a.line_area(lines[0])
+            let spot = a.figure_spot(row)
+            let rail = a.slider_spot(row, true)
+            assert !spot.holds(P { x: rail.x + rail.w, y: rail.y + rail.h / 2.0 })
+            a.pointer = P { x: spot.x + spot.w / 2.0, y: spot.y + spot.h / 2.0 }
+            assert !a.on_slider(row, true)
+            a.click_options()
+            assert a.figures is .Some(_) && a.dragged is .None
+            a.type_out("72")
+            a.press_in(MOUSE)
+            assert a.figures == .Some("72")
+            a.pointer = P { x: row.x + 4.0, y: row.y + 4.0 }
+            a.press_in(MOUSE)
+            assert a.figures is .None && a.settings.cap == 72 && a.settings.limiter == OWN_LIMIT
+        }
+    }
+}
+
+test "the way back of the own limit leaves the limiter alone" {
+    provide { std.sys.MemFs, Mac } {
+        let a = figures_app(0)
+        a.settings.cap = 500
+        a.settings.limiter = 4
+        a.revert(knob_of(.Cap))
+        assert a.settings.cap == 240 && a.settings.limiter == 4
+    }
+}
+
+test "every word of the frame limiter has its limit" {
+    let .Words(words) = KNOBS[knob_of(.Frames)].dial else { return }
+    let all = words.split("|")
+    assert all.len() == LIMITERS.len() + 1 && OWN_LIMIT == LIMITERS.len()
+    for i in 0..LIMITERS.len() {
+        let (times, most, sync) = LIMITERS[i]
+        assert all[i].starts_with("VSync") == (sync > 0) && (most == 10000) == (all[i] == "unlimited")
+        assert all[i].ends_with("refresh rate") == (times > 0 && sync == 0) && (times < 2 || all[i].starts_with("${times}x"))
+    }
+}
