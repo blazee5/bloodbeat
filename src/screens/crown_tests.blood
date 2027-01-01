@@ -1,0 +1,84 @@
+namespace bloosu
+
+fn under_bar() -> App {
+    let a = stocked()
+    a.panel = .None
+    a.screen = .Select
+    a.flow.crown = 1.0
+    a
+}
+
+test "the buttons of the bar fill one row over the screen and do not cover each other, with every face of the clock" {
+    let a = under_bar()
+    for face in 0..4u64 {
+        a.settings.clock = face
+        let spots = a.crown_spots(WINDOWED)
+        for i in 0..spots.len() {
+            let one = spots[i].area
+            assert one.y == -SHELF && one.h == SHELF && one.x >= 0.0 && one.x + one.w <= WINDOWED.w
+            for k in 0..i {
+                let two = spots[k].area
+                assert one.x >= two.x + two.w || two.x >= one.x + one.w
+            }
+        }
+    }
+}
+
+test "the bar is over the lists, the loading and the results, and never over play, the closed menu or the stable look" {
+    let a = under_bar()
+    assert a.crowned()
+    a.screen = .Load
+    assert a.crowned()
+    a.screen = .Results
+    assert a.crowned()
+    a.screen = .Play
+    assert !a.crowned()
+    a.screen = .Intro
+    assert !a.crowned()
+    a.screen = .Menu
+    a.opened = false
+    assert !a.crowned()
+    a.opened = true
+    assert a.crowned()
+    a.uncrowned = true
+    assert !a.crowned()
+    a.uncrowned = false
+    a.settings.style = 1
+    assert !a.crowned()
+}
+
+test "the bar takes its height from the room, and the pointer with the places it is measured from stays where it is on the window" {
+    let a = under_bar()
+    a.pointer = P { x: 300.0, y: 200.0 }
+    a.rest = a.pointer
+    a.palm.from = a.pointer
+    let c = Paint { room: WINDOWED }
+    a.crop(mut c)
+    assert c.room.h == WINDOWED.h - SHELF && c.low == SHELF && a.brow == SHELF
+    assert a.pointer.y == 200.0 - SHELF && a.rest == a.pointer && a.palm.from == a.pointer
+    c.room = WINDOWED
+    a.crop(mut c)
+    assert a.pointer.y == 200.0 - SHELF
+    a.flow.crown = 0.0
+    c.room = WINDOWED
+    a.crop(mut c)
+    assert c.room.h == WINDOWED.h && c.low == 0.0 && a.pointer.y == 200.0
+}
+
+test "the mode is changed where a map is chosen, not over the loading or the results" {
+    let a = under_bar()
+    assert a.may_rule()
+    a.screen = .Menu
+    assert a.may_rule()
+    a.screen = .Load
+    assert !a.may_rule()
+    a.screen = .Results
+    assert !a.may_rule()
+}
+
+test "every button of the bar but the clock and the player tells its name, what it does and its key" {
+    for s in under_bar().crown_spots(WINDOWED) {
+        let (title, about, key) = told_spot(s.id)
+        assert title.is_empty() == (s.id == SPOT_CLOCK || s.id == SPOT_FACE) && about.is_empty() == title.is_empty() && key.is_empty() == title.is_empty()
+    }
+}

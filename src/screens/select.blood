@@ -171,6 +171,7 @@ fn App.toggle_panel(mut a: App, panel: Panel) needs { Mac } {
     a.row = std.u64.MAX
     a.waiting = .None
     a.hunt = ""
+    a.probe = Probe { held: a.settings.mod_search }
     a.unfurled = false
     a.flow.drop = 0.0
     a.slid.jump(0.0)
@@ -224,6 +225,7 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
             a.peek()
         }
         SPOT_SCOPE => { if !(fold is .Rank) { a.turn_fold(.Rank) } }
+        SPOT_PROBE => a.hold_probe(true),
         SPOT_TUNE => { a.tuning = !a.tuning && !a.turns().is_empty() }
         SPOT_CLEAR => {
             a.tuning = false

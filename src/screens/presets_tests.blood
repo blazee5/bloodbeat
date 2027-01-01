@@ -58,9 +58,9 @@ test "text goes into the field that is open, and the last letter goes away whole
 
 test "the column of presets stands left of all the mods, and more of them are reached with the wheel" {
     let a = stocked()
-    for falls in [false, true] { for i in 0..MODS.len() { if MODS[i].id.fits(falls) { assert mod_area(WINDOWED, i, falls).x + mod_area(WINDOWED, i, falls).w <= WINDOWED.w } } }
+    for falls in [false, true] { for i in 0..MODS.len() { if MODS[i].id.fits(falls) { assert mod_area(WINDOWED, i, falls, ALL_MODS).x + mod_area(WINDOWED, i, falls, ALL_MODS).w <= WINDOWED.w } } }
     let first = preset_area(WINDOWED, 0)
-    assert first.x + first.w < mod_area(WINDOWED, 0, false).x && preset_area(WINDOWED, WALL_ROWS.to_u64() - 1).x >= 0.0
+    assert first.x + first.w < mod_area(WINDOWED, 0, false, ALL_MODS).x && preset_area(WINDOWED, WALL_ROWS.to_u64() - 1).x >= 0.0
     for i in 0..20u64 { a.presets.push(Recipe { preset: Preset { name: "p$i" }, mods: hard() }) }
     assert a.presets_shown(WINDOWED).len() == preset_rows(WINDOWED) && a.presets_shown(WINDOWED)[0].0 == 0
     a.preset_from = 99

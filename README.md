@@ -96,6 +96,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
 - the whole interface in the layout of osu!stable, from the main menu and the options to the score and the pause during
   play, with the pictures of your skin or two flat colour sets: Settings → Menus
+- the bar of osu!lazer at the top of its look: settings, the main menu, the mode, now playing and a clock with four faces that
+  a click changes; it hides while you play, and Ctrl+T hides it everywhere
 - an intro when the game starts, as in osu!: triangles in the lazer look, the welcome screen in the stable look; any key or
   click goes on to the menu, Settings → Menus → Intro picks one of them for both looks, and Settings → Audio → Interface
   voices turns the voice off
@@ -105,7 +107,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 105 settings with a search and a way back to the default for each one
+- 108 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
@@ -113,6 +115,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
   Barrel Roll; the settings are kept with each score
 - the mods of osu!lazer for mania, with Invert, Hold Off, No Release, Constant Speed, Cover and Fade In
 - presets of mods with a name and a description: yours, and the ones you have in osu!lazer
+- a search of mods and presets by name in the lazer look
 - mods as coloured badges in the lazer look, with the speed beside them when you changed it
 - the interface in play of osu!lazer: a leaderboard, and counters of hits, clicks per second, BPM, longest combo, rank and aim;
   every part of it can be moved, resized, shown and hidden, in both looks
@@ -157,7 +160,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - volume with the mouse wheel, in the look of osu!stable on its three circles; it goes down while the window is not active
 - a cursor in the menus as in osu!, or the one of your system, and the mouse kept in the window while you play
 - tips in the menu
-- screenshots with F12
+- screenshots with F12, in JPG or PNG
 - updates by a click: a new version is downloaded in the background, and a click at the bottom of the menu restarts the game with it
 - raw mouse input with sensitivity, taken from osu!lazer on the first start
 
@@ -186,7 +189,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | F2, or Shift+F2 | random song, or back to the one before it |
 | F3 | what to do with the map: collections, hide or delete it, clear its scores |
 | F4 | settings |
-| F5, or Ctrl+1 and Ctrl+4 | standard or mania maps |
+| F5, or Ctrl+1 and Ctrl+4 | standard or mania maps; the last two also in the menu of the lazer look |
 | F6 | now playing and the list of songs |
 | click + or − at a collection | add or remove the chosen difficulty |
 | right click there | add or remove the whole song |
@@ -202,6 +205,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | Alt and the mouse wheel | volume, also over a list |
 | F12 | save a screenshot |
 | Ctrl+O | settings |
+| in the lazer look: Ctrl+T | hide or show the bar at the top |
 | Ctrl+Shift+R | a random skin |
 | Ctrl+Shift+E and Ctrl+Shift+T | previous and next skin |
 | Ctrl+F4 | no sound, and back |
@@ -211,6 +215,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 
 | On the mod screen | |
 |---|---|
+| letters, then Enter | find a mod and turn it on or off (lazer look) |
+| Tab | leave the search or go back to it (lazer look); without it the keys below choose mods |
 | Q W E R | Easy, No Fail, Half Time, Daycore |
 | A S D F G H J K L | from Hard Rock to Blinds, in order |
 | Z X C V B | from Autoplay to Spun Out, in order |
@@ -218,6 +224,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | 1 to 9 and 0 | your presets; right click on one changes it (lazer look) |
 | customise | the settings of the mods that are on |
 | Backspace | turn all mods off |
+| F1 or Esc | close the mod screen |
 
 | In the game | |
 |---|---|

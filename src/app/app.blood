@@ -38,6 +38,12 @@ pub struct App {
     presets_gone: Vec<str> = []
     preset_from: u64 = 0
     sketch: Option<Sketch> = .None
+    probe: Probe = Probe {}
+    posed: bool = false
+    uncrowned: bool = false
+    brow: f32 = 0.0
+    hinted: u64 = NOWHERE
+    ticked: i64 = 0
     stats: bool = false
     stats_at: f64 = 0.0
     piled: Map<str, Vec<u64>> = Map.new()
@@ -686,7 +692,9 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 
 fn Touch.points(t: Touch) -> bool { t.kind == MOVED || ((t.kind == PRESSED || t.kind == RELEASED) && t.code >= MOUSE) }
 
-pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+pub fn App.touch(mut a: App, given: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    let t = given
+    if t.points() { t.y -= a.brow }
     let was = a.sense(t)
     let under = if t.kind == PRESSED && t.code == MOUSE && !(a.screen is .Load || (a.screen is .Play && a.halt is .None | .Aim)) { a.touching(r) } else { NOWHERE }
     a.take_touch(t, r)
@@ -706,9 +714,9 @@ fn App.take_touch(mut a: App, given: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.take_still()
         return
     }
-    if a.touch_keys(t, r) || a.touch_sorting(t, r) || a.touch_meters(t, r) { return }
+    if a.touch_crown(t, r) || a.touch_keys(t, r) || a.touch_sorting(t, r) || a.touch_meters(t, r) { return }
     if a.screen is .Select && was > r.w / 2.0 && a.pointer.x <= r.w / 2.0 { a.come_back() }
-    if a.screen is .Menu && !(a.panel is .None) && a.touch_panel(t, r) { return }
+    if a.screen is .Menu | .Load | .Results && !(a.panel is .None) && a.touch_panel(t, r) { return }
     match a.screen {
         .Intro => if t.kind == PRESSED { a.meet(r) },
         .Menu => a.touch_menu(t, r),
@@ -819,6 +827,7 @@ fn App.store(mut a: App) needs { Mac, std.sys.Fs } {
 
 pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.sys.Fs } {
     c.start()
+    a.crop(mut c)
     a.fit(c.room)
     let gone = now - a.drawn
     a.drawn = now
@@ -832,7 +841,10 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     }
     a.swell()
     a.appraise()
-    if now >= a.wears_at { a.wear() }
+    if now >= a.wears_at {
+        a.wear()
+        if a.screen is .Load && !a.prepare() { a.go(.Select) }
+    }
     if a.screen is .Select && now >= a.sifts_at { a.resift() }
     if a.screen is .Select && a.spare_mods is .Some(m) {
         a.mods = m
@@ -871,7 +883,13 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         .Intro => a.draw_intro(mut c),
         .Menu | .Select | .Load => a.draw_lobby(mut c),
         .Play => a.tick_play(mut c, now, due, gone),
-        .Results => if now > a.awake { return } else { a.draw_results(mut c, now) },
+        .Results => {
+            if now > a.awake && a.panel is .None && (a.brow <= 0.0 || a.ticked == Mac.wall()) { return }
+            a.ticked = Mac.wall()
+            a.draw_results(mut c, now)
+            a.draw_options(mut c)
+            a.draw_crown(mut c)
+        }
     }
     let shade = 1.0 - ((now - a.dark) / 0.25).clamp(0.0, 1.0)
     if shade > 0.0 { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(0xFF000000, shade.to_f32())) }
@@ -893,7 +911,8 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.draw_meters(mut c)
     if a.settings.fps { a.draw_meter(mut c, now, gone) }
     a.move_hand()
-    a.draw_hand(mut c)
+    if !a.posed || a.retro() || a.settings.still_hand { a.draw_hand(mut c) }
+    a.posed = false
     Mac.draw(c.items, INK)
 }
 
@@ -1164,6 +1183,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
             if flags & CLOSED != 0 || a.quit { break }
             if flags & TOUCHED != 0 { a.stir(Mac.now()) }
             Mac.size(mut c.room)
+            a.crop(mut c)
             while Mac.event(mut t) != 0 { a.touch(t, c.room) }
             if flags & TICKED != 0 {
                 a.tick(mut c, Mac.now(), Mac.due())

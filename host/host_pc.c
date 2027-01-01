@@ -21,6 +21,10 @@
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #include "pc/stb_image.h"
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STBI_WRITE_NO_STDIO
+#include "pc/stb_image_write.h"
 #define STBTT_STATIC
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "pc/stb_truetype.h"
@@ -960,9 +964,20 @@ static SDL_Surface *read_back(GLuint from, int w, int h) {
 
 typedef struct { SDL_Surface *picture; char *path; } Snap;
 
+static void pour(void *file, void *bytes, int size) { SDL_WriteIO(file, bytes, (size_t)size); }
+
+static bool save_picture(SDL_Surface *s, const char *path) {
+    size_t n = strlen(path);
+    if (n < 4 || strcmp(path + n - 4, ".jpg")) return SDL_SavePNG(s, path);
+    SDL_IOStream *file = SDL_IOFromFile(path, "wb");
+    if (!file) return false;
+    bool ok = stbi_write_jpg_to_func(pour, file, s->w, s->h, 4, s->pixels, 92) != 0 && SDL_GetIOStatus(file) != SDL_IO_STATUS_ERROR;
+    return SDL_CloseIO(file) && ok;
+}
+
 static int save_still(void *job) {
     Snap *s = job;
-    bool ok = SDL_FlipSurface(s->picture, SDL_FLIP_VERTICAL) && SDL_SavePNG(s->picture, s->path);
+    bool ok = SDL_FlipSurface(s->picture, SDL_FLIP_VERTICAL) && save_picture(s->picture, s->path);
     SDL_DestroySurface(s->picture);
     free(s->path);
     free(s);
@@ -1550,7 +1565,7 @@ uint32_t bc_png(const uint8_t *path, size_t len) {
     SDL_Surface *picture = read_back(g.target_frame, g.target.w, g.target.h);
     if (picture) SDL_FlipSurface(picture, SDL_FLIP_VERTICAL);
     char *name = text_of(path, len);
-    bool ok = picture && SDL_SavePNG(picture, name);
+    bool ok = picture && save_picture(picture, name);
     free(name);
     SDL_DestroySurface(picture);
     return ok;

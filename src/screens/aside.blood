@@ -158,7 +158,7 @@ fn App.side_at(a: App, r: Room) -> Option<Side> {
 
 fn App.drags_aside(a: App) -> bool { (a.dragged ?? 0) >= DRAG_ASIDE }
 
-fn App.lingers(a: App, r: Room, now: f64) -> bool { if a.retro() { a.leans_down(r) } else { a.drags_aside() || (now < a.awake + UNTOUCHED && a.group_at(r) is .Some(_)) } }
+fn App.lingers(a: App, r: Room, now: f64) -> bool { if a.retro() { a.leans_down(r) } else { a.panel is .Options || a.drags_aside() || (now < a.awake + UNTOUCHED && a.group_at(r) is .Some(_)) } }
 
 fn App.leans_aside(a: App, r: Room) -> bool { if a.retro() { a.leans_down(r) } else { a.shows_aside() && !(a.screen is .Load) && (a.drags_aside() || a.pointer.x >= r.w - GEAR - a.flow.aside * (ASIDE_WIDE + 20.0)) } }
 

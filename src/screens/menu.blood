@@ -5,7 +5,6 @@ const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, 
 const HIGH: f32 = 100.0
 const WIDEN: f32 = 0.3
 const ROCK: f32 = 0.14
-const SHELF: f32 = 40.0
 const TIP_WAITS: f64 = 0.6
 const TIP_COMES: f64 = 0.8
 const TIP_LETTER: f64 = 0.08
@@ -21,7 +20,7 @@ const KEY_X: u32 = 7
 const KEY_C: u32 = 8
 const KEY_V: u32 = 9
 
-fn menu_middle(r: Room) -> f32 { r.h / 2.0 + 18.0 }
+fn menu_middle(r: Room) -> f32 { r.h / 2.0 }
 
 fn App.strip_area(a: App, r: Room, i: u64) -> Area {
     let more = STRIP[i].1 * WIDEN * a.springs[SPOT_STRIP + i].at
@@ -30,11 +29,11 @@ fn App.strip_area(a: App, r: Room, i: u64) -> Area {
     Area { x, y: menu_middle(r) - HIGH / 2.0, w: STRIP[i].1 + more, h: HIGH }
 }
 
-fn control_area(r: Room, i: u64) -> Area { Area { x: r.w - 18.0 - 15.0 - (2 - i).to_f32() * 32.0 - 8.0, y: 102.0, w: 31.0, h: 31.0 } }
+fn control_area(r: Room, i: u64) -> Area { Area { x: r.w - 18.0 - 15.0 - (2 - i).to_f32() * 32.0 - 8.0, y: 62.0, w: 31.0, h: 31.0 } }
 
 fn App.menu_spots(a: App, r: Room) -> Vec<Button> {
     if a.retro() { return a.foyer_spots(r) }
-    let out = [Button { id: SPOT_GEAR, area: Area { x: r.pad, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_HOME, area: Area { x: r.pad + 46.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_NOTE, area: Area { x: r.w - 148.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_FACE, area: a.face_area(r), lean: false }]
+    let out: Vec<Button> = []
     if !a.library.songs.is_empty() { for i in 0..3u64 { out.push(Button { id: SPOT_LAST + i, area: control_area(r, i), lean: false }) } }
     for one in a.release_spots(r) { out.push(one) }
     if a.opened { for i in 0..STRIP.len() { out.push(Button { id: SPOT_STRIP + i, area: a.strip_area(r, i) }) } }
@@ -96,8 +95,6 @@ fn App.do_menu(mut a: App, id: u64, r: Room) needs { Mac, std.sys.Fs } {
             a.push_mark()
             if !a.opened { a.opened = true } else if a.retro() && !a.lining { a.lining = true } else { a.to_select() }
         }
-        SPOT_GEAR => a.toggle_panel(.Options),
-        SPOT_HOME => { a.opened = false }
         SPOT_NOTE => a.toggle_radio(r),
         SPOT_PAUSE => a.hold_music(),
         SPOT_FACE => a.toggle_panel(.Gate),
@@ -187,24 +184,6 @@ fn App.draw_strip(a: App, mut c: Paint) needs { Mac } {
     }
 }
 
-fn App.draw_shelf(a: App, mut c: Paint) needs { Mac } {
-    let r = c.room
-    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: SHELF }, 0.0, 0xDC140E10)
-    for (i, icon) in [(SPOT_GEAR, ICON_GEAR), (SPOT_HOME, ICON_HOME)] {
-        let x = r.pad + (i - SPOT_GEAR).to_f32() * 46.0
-        let lit = (0.12 * a.warm[i]).max(if i == SPOT_HOME && !a.opened { 0.14 } else { 0.0 })
-        c.plate(Area { x: x + 2.0, y: 3.0, w: 42.0, h: 34.0 }, 6.0, faded(WHITE, lit))
-        c.icon(icon, P { x: x + 23.0, y: SHELF / 2.0 }, 18.0, faded(WHITE, 0.85))
-    }
-    c.plate(Area { x: r.w - 146.0, y: 3.0, w: 42.0, h: 34.0 }, 6.0, faded(WHITE, 0.12 * a.warm[SPOT_NOTE]))
-    c.icon(ICON_NOTE, P { x: r.w - 125.0, y: SHELF / 2.0 }, 18.0, faded(WHITE, if a.held { 0.35 } else { 0.85 }))
-    a.draw_me(mut c)
-    let day = (Mac.wall() + Mac.zone()) % 86400
-    let gone = (a.now - a.born).max(0.0).to_i64()
-    c.write("${two(day / 3600)}:${two(day / 60 % 60)}", P { x: r.w - 16.0, y: 14.0 }, 14.0, .Bold, WHITE, 1.0)
-    c.write("running ${gone / 3600}:${two(gone / 60 % 60)}:${two(gone % 60)}", P { x: r.w - 16.0, y: 29.0 }, 9.5, .Plain, faded(WHITE, 0.6), 1.0)
-}
-
 fn App.draw_tip(a: App, mut c: Paint) needs { Mac } {
     if !a.settings.tips || a.library.songs.is_empty() { return }
     let tip = TIPS[(a.since * 1000.0).max(0.0).to_u64() % TIPS.len()]
@@ -234,7 +213,6 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
     c.veil = a.flow.menu
     a.draw_strip(mut c)
-    a.draw_shelf(mut c)
     a.draw_tip(mut c)
     if a.notice().is_empty() { c.print(a.signature(), P { x: r.w / 2.0, y: r.h - 23.0 }, 12.0, if a.herald.errand is .Page { .Bold } else { .Plain }, faded(WHITE, if a.herald.errand is .Page { 0.85 + 0.15 * a.warm[SPOT_RELEASE] } else { 0.62 }), 0.5) }
     a.draw_notice(mut c)
@@ -246,8 +224,9 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
     } else {
         let song = a.library.songs[a.song]
         let fresh = rushed(((a.now - a.swapped) / 0.6).clamp(0.0, 1.0).to_f32())
-        c.print(fitted(song.named(a.settings.native), 21.0, .Bold, r.w * 0.4), P { x: r.w - 18.0 + 40.0 * (1.0 - fresh), y: 67.0 }, 21.0, .Bold, faded(WHITE, fresh), 1.0)
-        c.print(fitted(song.singer(a.settings.native), 14.0, .Plain, r.w * 0.4), P { x: r.w - 18.0 + 70.0 * (1.0 - fresh), y: 90.0 }, 14.0, .Plain, faded(WHITE, 0.85 * fresh), 1.0)
+        c.veil = a.flow.menu * (1.0 - a.flow.shade)
+        c.print(fitted(song.named(a.settings.native), 21.0, .Bold, r.w * 0.4), P { x: r.w - 18.0 + 40.0 * (1.0 - fresh), y: 27.0 }, 21.0, .Bold, faded(WHITE, fresh), 1.0)
+        c.print(fitted(song.singer(a.settings.native), 14.0, .Plain, r.w * 0.4), P { x: r.w - 18.0 + 70.0 * (1.0 - fresh), y: 50.0 }, 14.0, .Plain, faded(WHITE, 0.85 * fresh), 1.0)
         for i in 0..3u64 {
             let spot = control_area(r, i)
             let icon = if i == 0 { ICON_BACK } else if i == 2 { ICON_NEXT } else if a.held { ICON_PLAY } else { ICON_PAUSE }

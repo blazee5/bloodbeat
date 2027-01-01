@@ -41,7 +41,10 @@ const SPOT_TUNES: u64 = 160
 const SPOT_FACE: u64 = 161
 const SPOT_DIRECT: u64 = 162
 const SPOT_SCOPE: u64 = 163
-const WARMS: u64 = 164
+const SPOT_PROBE: u64 = 164
+const SPOT_CLOCK: u64 = 165
+const SPOT_RULE: u64 = 166
+const WARMS: u64 = 170
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
@@ -75,6 +78,9 @@ pub struct Flow {
     deeds: f32 = 0.0
     radio: f32 = 0.0
     tunes: f32 = 0.0
+    crown: f32 = 0.0
+    shade: f32 = 0.0
+    rule: f32 = 0.0
 }
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
@@ -110,6 +116,7 @@ fn App.group_spots(a: App, r: Room) -> Vec<Button> {
 }
 
 fn App.spot_at(a: App, r: Room) -> Option<u64> {
+    if a.on_crown() { return a.crown_at(r) }
     if a.meter_at(r) is .Some(_) { return .None }
     if a.screen is .Menu | .Select && (a.panel is .None || (a.panel is .Mods && !a.retro())) && a.over_mark() { return .Some(WARM_MARK) }
     let found: Option<u64> = .None
@@ -130,6 +137,7 @@ fn on(yes: bool) -> f32 { if yes { 1.0 } else { 0.0 } }
 
 fn App.move_on(mut a: App) {
     let t = a.passed
+    a.shade_crown()
     a.flow.menu = glide(a.flow.menu, on(a.screen is .Menu), t, 0.08)
     a.flow.strip = glide(a.flow.strip, on(a.screen is .Menu && a.opened), t, 0.1)
     a.flow.solo = glide(a.flow.solo, on(a.lining), t, 0.1)

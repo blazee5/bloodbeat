@@ -87,7 +87,7 @@ fn App.keep_presets(mut a: App) needs { Mac, std.sys.Fs } {
     a.presets = recipes(a.library.presets, stock)
 }
 
-fn App.own_presets(a: App) -> Vec<u64> { [i for i in 0..a.presets.len() if a.presets[i].preset.falls == a.falls()] }
+fn App.own_presets(a: App) -> Vec<u64> { [i for i in 0..a.presets.len() if a.presets[i].preset.falls == a.falls() && a.probe.finds(a.presets[i])] }
 
 fn preset_rows(r: Room) -> u64 { WALL_ROWS.to_u64() - 1 }
 
@@ -231,7 +231,7 @@ fn App.touch_presets(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys
         a.preset_from = if t.y > 0.0 { std.num.max(std.num.min(a.preset_from, most), 1) - 1 } else { std.num.min(a.preset_from + 1, most) }
         return true
     }
-    if t.kind != PRESSED { return false }
+    if t.kind != PRESSED { return t.kind == TYPED && a.touch_probe(t) }
     if t.code == MOUSE || t.code == CLICK_RIGHT {
         if over is .Some(i) {
             if t.code == MOUSE { a.pick_preset(i) } else { a.edit_preset(i) }
@@ -241,6 +241,7 @@ fn App.touch_presets(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys
         if t.code == MOUSE && a.mods.bits != 0 { a.sketch = .Some(Sketch { mods: a.mods }) }
         return true
     }
+    if a.touch_probe(t) { return true }
     if t.code.to_u64() >= KEYS.len() { return false }
     let n = std.num.parse_u64(KEYS[t.code.to_u64()]) catch { std.Malformed { .. } | std.Overflow => return false }
     a.pick_preset((n + PRESET_KEYS - 1) % PRESET_KEYS)
@@ -259,7 +260,7 @@ fn App.draw_preset(a: App, mut c: Paint, n: u64, area: Area) needs { Mac } {
     c.slab(Area { x: area.x, y: area.y, w: 30.0, h: area.h }, 8.0, if on { mixed(PRESET_TONE, INK, 0.22) } else { BRIGHT })
     let ink = if on { INK } else { WHITE }
     let middle = area.y + area.h / 2.0
-    if n < PRESET_KEYS { c.write("${(n + 1) % PRESET_KEYS}", P { x: area.x + 15.0, y: middle }, 14.0, .Bold, faded(ink, if on { 1.0 } else { 0.4 }), 0.5) }
+    if n < PRESET_KEYS && !a.probing() { c.write("${(n + 1) % PRESET_KEYS}", P { x: area.x + 15.0, y: middle }, 14.0, .Bold, faded(ink, if on { 1.0 } else { 0.4 }), 0.5) }
     c.write(fitted(p.preset.name, 13.5, .Bold, area.w - 50.0), P { x: area.x + 41.0, y: middle - 8.5 }, 13.5, .Bold, ink, 0.0)
     let about = if p.preset.about.is_empty() { p.mods.label() } else { p.preset.about.clone() }
     c.write(fitted(about, 11.5, .Plain, area.w - 48.0), P { x: area.x + 38.0, y: middle + 8.5 }, 11.5, .Plain, faded(ink, 0.65), 0.0)

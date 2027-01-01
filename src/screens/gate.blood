@@ -30,17 +30,14 @@ pub struct Gate {
 
 fn shorter(text: str) -> str { if text.is_empty() { "" } else { text[..std.text.char_start_before(text, text.len())].clone() } }
 
-fn App.face_area(a: App, r: Room) -> Area {
-    let w = 54.0 + letters_wide(a.my_name()).min(150.0)
-    Area { x: r.w - 150.0 - w, y: 0.0, w, h: SHELF }
-}
+fn App.face_wide(a: App) -> f32 { 54.0 + letters_wide(a.my_name()).min(150.0) }
 
 fn App.my_name(a: App) -> str { if a.gate.member is .Some(m) { m.player.name.clone() } else { GUEST } }
 
 fn App.gate_area(a: App, r: Room) -> Area {
     let h: f32 = if a.gate.member is .Some(_) { 268.0 } else if a.gate.waits { 168.0 } else if a.gate.own { 396.0 } else if a.gate.snag is .Some(_) { 222.0 } else { 196.0 }
     if a.retro() { return Area { x: 12.0, y: BAND * r.sheet().k + 8.0, w: GATE_WIDE, h } }
-    Area { x: (r.w - GATE_WIDE - 12.0).max(0.0), y: SHELF + 8.0, w: GATE_WIDE, h }
+    Area { x: (r.w - GATE_WIDE - 12.0).max(0.0), y: 8.0, w: GATE_WIDE, h }
 }
 
 fn App.gate_spots(a: App, r: Room) -> Vec<Button> {
@@ -203,14 +200,11 @@ fn Paint.face(mut c: Paint, area: Area, radius: f32, file: str) needs { Mac } {
     c.plate(Area { x: area.x + k * 0.22, y: area.y + k * 0.62, w: k * 0.56, h: k * 0.24 }, k * 0.12, faded(WHITE, 0.85))
 }
 
-fn App.draw_me(a: App, mut c: Paint) needs { Mac } {
-    let area = a.face_area(c.room)
+fn App.draw_me(a: App, mut c: Paint, area: Area, light: f32) needs { Mac } {
     let name = fitted(a.my_name(), 14.0, .Bold, area.w - 48.0)
     let x = area.x + area.w - 8.0 - measure(name, 14.0, .Bold)
-    let h = a.warm[SPOT_FACE]
-    c.plate(Area { x: x - 40.0, y: 3.0, w: area.x + area.w - x + 38.0, h: 34.0 }, 6.0, faded(WHITE, (0.12 * h).max(if a.panel is .Gate { 0.14 } else { 0.0 })))
-    a.draw_face(mut c, Area { x: x - 34.0, y: 7.0, w: 26.0, h: 26.0 }, 5.0)
-    c.write(name, P { x, y: SHELF / 2.0 }, 14.0, .Bold, WHITE, 0.0)
+    a.draw_face(mut c, Area { x: x - 34.0, y: area.y + 7.0, w: 26.0, h: 26.0 }, 5.0)
+    c.write(name, P { x, y: area.y + area.h / 2.0 }, 14.0, .Bold, faded(WHITE, light), 0.0)
 }
 
 fn placed(n: u64) -> str { if n == 0 { "-" } else { "#${grouped(n)}" } }
