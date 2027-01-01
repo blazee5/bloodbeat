@@ -8,7 +8,7 @@ const PLANK_GROWS: f32 = 26.0
 const COOKIE: (f32, f32) = (-192.0, 510.0)
 const BAND: f32 = 86.0
 const BAND_TONE: u32 = 0xA0000000
-const JUKE: [(u64, u32); 5] = [(SPOT_LAST, ICON_BACK), (SPOT_RUN, ICON_PLAY), (SPOT_PAUSE, ICON_PAUSE), (SPOT_STOP, ICON_CLOSE), (SPOT_NEXT, ICON_NEXT)]
+const JUKE: [(u64, u32); 6] = [(SPOT_LAST, ICON_BACK), (SPOT_RUN, ICON_PLAY), (SPOT_PAUSE, ICON_PAUSE), (SPOT_STOP, ICON_CLOSE), (SPOT_NEXT, ICON_NEXT), (SPOT_NOTE, ICON_SEARCH)]
 const TIP_LASTS: i64 = 20
 const TIPS: [str; 20] = [
     "Drop an .osz file on this window to add a map.",
@@ -50,7 +50,7 @@ fn juke_area(r: Room, i: u64) -> Area {
 
 fn reel_area(r: Room) -> Area {
     let s = r.sheet()
-    s.area(s.w - 168.0, 64.0, 156.0, 14.0)
+    s.area(s.w - 8.0 - JUKE.len().to_f32() * 32.0, 64.0, JUKE.len().to_f32() * 32.0 - 4.0, 14.0)
 }
 
 fn App.foyer_spots(a: App, r: Room) -> Vec<Button> {

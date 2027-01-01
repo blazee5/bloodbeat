@@ -69,6 +69,7 @@ fn App.touching(a: App, r: Room) -> u64 {
         return NOWHERE
     }
     if a.panel is .Mods && a.tuning { for t in a.turns() { if a.turn_area(r, t).holds(a.pointer) { return 1300 + t.at } } }
+    if a.panel is .Radio { return if a.tune_at(r) is .Some(i) { 7000 + i } else { NOWHERE } }
     if !(a.screen is .Select) { return NOWHERE }
     match a.item_at(r) {
         .Head(i) => 1000000 + i,

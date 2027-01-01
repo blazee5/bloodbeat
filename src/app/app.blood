@@ -4,7 +4,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still }
 
-@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Deeds, Doom, Sure }
+@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Deeds, Doom, Sure, Radio }
 
 @derive(Copy, Eq) pub struct Speed { pitch: f64 = 1.0, rate: f64 = 1.0 }
 
@@ -59,6 +59,10 @@ pub struct App {
     pace: f64 = 0.0
     uneven: f64 = 0.0
     onset: f64 = 0.0
+    tunes: Vec<u64> = []
+    tuned_to: Drift = Drift {}
+    listed: bool = false
+    shuffled: bool = true
     spouted: Option<f64> = .None
     afar: bool = false
     sorting: bool = false
@@ -676,7 +680,7 @@ fn App.take_touch(mut a: App, given: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.take_still()
         return
     }
-    if a.touch_keys(t) || a.touch_sorting(t, r) || a.touch_meters(t, r) { return }
+    if a.touch_keys(t, r) || a.touch_sorting(t, r) || a.touch_meters(t, r) { return }
     if a.screen is .Select && was > r.w / 2.0 && a.pointer.x <= r.w / 2.0 { a.come_back() }
     if a.screen is .Menu && !(a.panel is .None) && a.touch_panel(t, r) { return }
     match a.screen {
@@ -827,6 +831,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.stack.flow(a.passed)
     a.slid.flow(a.passed)
     a.tuned.flow(a.passed)
+    a.tuned_to.flow(a.passed)
     a.sunk.flow(a.passed)
     a.tick_meters()
     a.tell_still()

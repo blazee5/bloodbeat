@@ -299,6 +299,7 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         a.touch_piles(t, r)
         return true
     }
+    if a.panel is .Radio { return a.touch_radio(t, r) }
     if a.dragged is .Some(i) {
         if t.kind == MOVED || t.kind == RELEASED { a.drag(i) }
         if t.kind == RELEASED {

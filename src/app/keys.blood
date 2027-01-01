@@ -35,7 +35,7 @@ fn App.told_as(a: App, t: Touch) -> Touch {
     Touch { at: t.at, kind: t.kind, code }
 }
 
-fn App.touch_keys(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
+fn App.touch_keys(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
     if t.kind == LOST { a.with = 0 }
     if t.is_key() { a.with = t.with() }
     if t.kind != PRESSED || a.waiting is .Some(_) || a.screen is .Intro { return false }
@@ -67,6 +67,10 @@ fn App.touch_keys(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
     }
     if with == ALT && t.code == HOME {
         if idle || a.screen is .Load { a.go(.Menu) }
+        return true
+    }
+    if t.code == F6 && a.screen is .Menu | .Select && a.panel is .None | .Radio {
+        a.toggle_radio(r)
         return true
     }
     if with == CTRL && t.code == KEY_O {

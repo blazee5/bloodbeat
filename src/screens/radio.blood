@@ -1,0 +1,252 @@
+namespace bloosu
+
+const F6: u32 = 97
+const KEY_J: u32 = 38
+const RADIO: (f32, f32, f32) = (400.0, 130.0, 10.0)
+const RADIO_FOOT: f32 = 55.0
+const TUNES_TALL: f32 = 510.0
+const TUNE_LINE: f32 = 24.0
+const JUMP_HEAD: f32 = 62.0
+const DRAG_REEL: u64 = 105
+const GOLD: u32 = 0xFFFFCC22
+
+fn App.radio_area(a: App, r: Room) -> Area {
+    let s = r.sheet()
+    if a.retro() { s.area(s.w - 470.0, 88.0, 460.0, JUMP_HEAD) } else { Area { x: r.w - RADIO.2 - RADIO.0, y: RADIO.2 + (if a.screen is .Menu { SHELF } else { 0.0 }), w: RADIO.0, h: RADIO.1 } }
+}
+
+fn App.tune_line(a: App) -> f32 { if a.retro() { 30.0 * a.grow } else { TUNE_LINE } }
+
+fn App.tunes_area(a: App, r: Room) -> Area {
+    let top = a.radio_area(r)
+    let y = top.y + top.h + (if a.retro() { 0.0 } else { RADIO.2 })
+    let most = (r.h - y - (if a.retro() { 100.0 * a.grow } else { RADIO.2 })).min(if a.retro() { 1000.0 } else { TUNES_TALL })
+    Area { x: top.x, y, w: top.w, h: most.max(0.0) * (if a.retro() { 1.0 } else { a.flow.tunes }) }
+}
+
+fn App.tune_spot(a: App, r: Room, i: u64) -> Area {
+    let box = a.tunes_area(r)
+    Area { x: box.x, y: box.y + RADIO.2 + i.to_f32() * a.tune_line() - a.tuned_to.at, w: box.w, h: a.tune_line() }
+}
+
+fn App.tune_at(a: App, r: Room) -> Option<u64> {
+    if !a.tunes_area(r).holds(a.pointer) { return .None }
+    for i in 0..a.tunes.len() { if a.tune_spot(r, i).holds(a.pointer) { return .Some(i) } }
+    .None
+}
+
+fn reel_of(box: Area) -> Area { Area { x: box.x, y: box.y + box.h - 10.0, w: box.w, h: 10.0 } }
+
+fn App.radio_spots(a: App, r: Room) -> Vec<Button> {
+    if a.retro() { return [] }
+    let box = a.radio_area(r)
+    let y = box.y + box.h - RADIO_FOOT
+    let middle = box.x + box.w / 2.0
+    [Button { id: SPOT_LAST, area: Area { x: middle - 57.0, y: y + 7.0, w: 32.0, h: 32.0 }, lean: false }, Button { id: SPOT_PAUSE, area: Area { x: middle - 21.0, y: y + 2.0, w: 42.0, h: 42.0 }, lean: false }, Button { id: SPOT_NEXT, area: Area { x: middle + 25.0, y: y + 7.0, w: 32.0, h: 32.0 }, lean: false }, Button { id: SPOT_SHUFFLE, area: Area { x: box.x + 11.0, y: y + 7.0, w: 32.0, h: 32.0 }, lean: false }, Button { id: SPOT_TUNES, area: Area { x: box.x + box.w - 43.0, y: y + 7.0, w: 32.0, h: 32.0 }, lean: false }]
+}
+
+fn Song.answers(s: Song, words: Vec<str>) -> bool {
+    let all = std.text.ascii_lower_str("${s.title} ${s.artist} ${s.own_title} ${s.own_artist} ${s.mapper}")
+    for w in words { if !all.contains(w) { return false } }
+    true
+}
+
+fn App.playlist(a: App, sought: str) -> Vec<u64> {
+    let words = [w.clone() for w in std.text.ascii_lower_str(sought).split(" ") if !w.is_empty()]
+    let named = [(std.text.ascii_lower_str(a.library.songs[i].title), i) for i in 0..a.library.songs.len() if a.library.songs[i].falls() == a.falls() && a.library.songs[i].answers(words)]
+    named.sort_by { x, y => x.0.cmp(y.0) }
+    [one.1 for one in named]
+}
+
+fn App.toggle_radio(mut a: App, r: Room) needs { Mac } {
+    if a.library.songs.is_empty() { return }
+    a.toggle_panel(.Radio)
+    a.look_up("", r)
+}
+
+fn App.look_up(mut a: App, sought: str, r: Room) {
+    a.hunt = sought.clone()
+    a.tunes = a.playlist(sought)
+    a.tuned_to.jump(0.0)
+    for i in 0..a.tunes.len() { if a.tunes[i] == a.song { a.tuned_to.jump((i.to_f32() * a.tune_line() - a.tunes_area(r).h / 2.0).clamp(0.0, a.reach_of(r, .Tunes).most)) } }
+}
+
+fn App.after(a: App, song: u64, back: bool) -> u64 {
+    let all = a.playlist("")
+    for i in 0..all.len() { if all[i] == song { return all[(i + (if back { all.len() - 1 } else { 1 })) % all.len()] } }
+    if all.is_empty() { song } else { all[0] }
+}
+
+fn App.seek_to(mut a: App, at: f64) needs { Mac } {
+    let mods = if a.screen is .Select && a.settings.mod_music { a.mods } else { Mods {} }
+    a.play_song(at, mods, mods.rate())
+    if a.held { Mac.song_roll(0) }
+}
+
+fn App.reel_part(a: App, r: Room) -> f32 {
+    let line = reel_of(a.radio_area(r))
+    ((a.pointer.x - line.x) / line.w).clamp(0.0, 1.0)
+}
+
+fn App.pick_tune(mut a: App, song: u64) needs { Mac, std.sys.Fs } {
+    a.held = false
+    if song == a.song {
+        a.seek_to(0.0)
+        return
+    }
+    a.trail.push(a.song)
+    a.choose(song, 0)
+}
+
+fn App.touch_radio(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    if a.dragged is .Some(DRAG_REEL) {
+        if t.kind == RELEASED {
+            a.dragged = .None
+            a.seek_to(a.reel_part(r).to_f64() * a.song_length())
+        }
+        return true
+    }
+    if a.grip is .Some(g) {
+        if t.kind == MOVED { a.haul(r, t.at) }
+        if g.freed(t) && a.let_go(r, t.at) && a.tune_at(r) is .Some(i) {
+            let song = a.tunes[i]
+            a.pick_tune(song)
+            if a.retro() { a.panel = .None }
+        }
+        if t.kind == MOVED || t.kind == RELEASED { return true }
+    }
+    if t.kind == SCROLLED { a.wheel(r, .Tunes, t) }
+    if t.kind == RELEASED { a.mute = false }
+    if t.kind == TYPED && a.retro() && !a.mute && t.code >= 32 {
+        let next = a.hunt.clone()
+        std.text.push_scalar(mut next, t.code)
+        a.look_up(next, r)
+    }
+    if t.kind != PRESSED { return true }
+    a.mute = false
+    match t.code {
+        ESCAPE => if a.hunt.is_empty() { a.panel = .None } else { a.look_up("", r) },
+        F1 => a.last_song(),
+        F3 => a.hold_music(),
+        F5 => a.next_song(),
+        BACKSPACE => {
+            let end: u64 = 0
+            for (n, _) in a.hunt.char_indices() { end = n }
+            let left = a.hunt[..end].clone()
+            a.look_up(left, r)
+        }
+        ENTER | KEYPAD_ENTER => {
+            if !a.retro() || a.tunes.is_empty() { return true }
+            let song = a.tunes[0]
+            a.pick_tune(song)
+            a.panel = .None
+        }
+        MOUSE => a.click_radio(t, r),
+        _ => {}
+    }
+    true
+}
+
+fn App.click_radio(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    match a.spot_at(r) ?? WARMS {
+        SPOT_LAST => a.last_song(),
+        SPOT_PAUSE => a.hold_music(),
+        SPOT_NEXT => a.next_song(),
+        SPOT_SHUFFLE => { a.shuffled = !a.shuffled }
+        SPOT_TUNES => {
+            a.listed = !a.listed
+            a.look_up("", r)
+        }
+        _ => {
+            let box = a.radio_area(r)
+            if !a.retro() && reel_of(box).holds(a.pointer) { a.dragged = .Some(DRAG_REEL) } else if a.tunes_area(r).holds(a.pointer) { a.grab(r, .Tunes, t) } else if !box.holds(a.pointer) { a.panel = .None }
+        }
+    }
+}
+
+fn App.draw_radio(a: App, mut c: Paint) needs { Mac } {
+    let k = a.flow.radio
+    if k <= 0.01 || a.library.songs.is_empty() { return }
+    let veil = c.veil
+    c.veil = veil * k
+    let (r, box) = (c.room, a.radio_area(c.room))
+    if a.retro() { a.draw_jump(mut c, box) } else {
+        let grown = 0.9 + 0.1 * k
+        c.warp = .Some(Stance { at: box.middle(), x: grown, y: grown })
+        a.draw_player(mut c, box)
+        c.warp = .None
+    }
+    a.draw_tunes(mut c, a.tunes_area(r), k)
+    c.veil = veil
+}
+
+fn App.draw_player(a: App, mut c: Paint, box: Area) needs { Mac } {
+    let song = a.library.songs[a.song]
+    let x = box.x + box.w / 2.0
+    c.shadow(box, 5.0, 10.0, 0x70000000, 0.0)
+    c.plate(box, 5.0, 0xFF222222)
+    c.thumb(box, 5.0, a.back, 0.6, 0.0)
+    c.write(fitted(song.named(a.settings.native), 22.0, .Plain, box.w - 30.0), P { x, y: box.y + 27.0 }, 22.0, .Plain, WHITE, 0.5)
+    c.write(fitted(song.singer(a.settings.native), 14.0, .Bold, box.w - 30.0), P { x, y: box.y + 54.0 }, 14.0, .Bold, WHITE, 0.5)
+    c.plate(Area { x: box.x, y: box.y + box.h - RADIO_FOOT, w: box.w, h: RADIO_FOOT }, 5.0, 0xC0000000)
+    for b in a.radio_spots(c.room) {
+        let at = b.area.middle()
+        let lit_up = (b.id == SPOT_SHUFFLE && a.shuffled) || (b.id == SPOT_TUNES && a.listed)
+        let tone = faded(if lit_up { GOLD } else { WHITE }, 0.8 + 0.2 * a.warm[b.id])
+        c.plate(b.area, 5.0, faded(WHITE, 0.1 * a.warm[b.id]))
+        if b.id == SPOT_TUNES {
+            for n in 0..3u64 { c.plate(Area { x: at.x - 7.0, y: at.y - 7.0 + n.to_f32() * 5.5, w: 14.0, h: 2.5 }, 1.0, tone) }
+            continue
+        }
+        let icon = if b.id == SPOT_LAST { ICON_BACK } else if b.id == SPOT_NEXT { ICON_NEXT } else if b.id == SPOT_SHUFFLE { ICON_RANDOM } else if a.held { ICON_PLAY } else { ICON_PAUSE }
+        c.icon(icon, at, if b.id == SPOT_PAUSE { 24.0 } else { 16.0 }, tone)
+    }
+    let dragged = a.dragged == .Some(DRAG_REEL)
+    let line = reel_of(box)
+    let part = if dragged { a.reel_part(c.room) } else { (Mac.song_at(a.now) / a.song_length()).clamp(0.0, 1.0).to_f32() }
+    let tall: f32 = if dragged || line.holds(a.pointer) { 10.0 } else { 5.0 }
+    c.plate(Area { x: box.x, y: box.y + box.h - tall, w: box.w, h: tall }, 0.0, 0x80CC9900)
+    c.plate(Area { x: box.x, y: box.y + box.h - tall, w: box.w * part, h: tall }, 0.0, GOLD)
+}
+
+fn App.draw_jump(a: App, mut c: Paint, box: Area) needs { Mac } {
+    let s = c.room.sheet()
+    c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, 0x90000000)
+    c.plate(box, 0.0, 0xF0101018)
+    c.write("Jump to...", P { x: box.x + 12.0 * s.k, y: box.y + 16.0 * s.k }, s.letter(20.0), .Bold, WHITE, 0.0)
+    c.write("${a.tunes.len()} songs", P { x: box.x + box.w - 12.0 * s.k, y: box.y + 16.0 * s.k }, s.letter(15.0), .Plain, faded(WHITE, 0.7), 1.0)
+    let field = Area { x: box.x + 10.0 * s.k, y: box.y + 32.0 * s.k, w: box.w - 20.0 * s.k, h: 26.0 * s.k }
+    c.frame(field, 0.0, 0xFF000000, faded(WHITE, 0.6), 1.0 * s.k)
+    let size = s.letter(17.0)
+    let y = field.y + field.h / 2.0
+    c.write(fitted(if a.hunt.is_empty() { "Type to search!" } else { a.hunt }, size, .Plain, field.w - 16.0 * s.k), P { x: field.x + 8.0 * s.k, y }, size, .Plain, faded(WHITE, if a.hunt.is_empty() { 0.6 } else { 1.0 }), 0.0)
+}
+
+fn App.draw_tunes(a: App, mut c: Paint, box: Area, k: f32) needs { Mac } {
+    if box.h < 2.0 { return }
+    let (old, native) = (a.retro(), a.settings.native)
+    let (size, little): (f32, f32) = if old { (c.room.sheet().letter(17.0), c.room.sheet().letter(14.0)) } else { (15.0, 13.0) }
+    let shown = k * (if old { 1.0 } else { a.flow.tunes })
+    if !old { c.shadow(box, 5.0, 10.0, faded(0x70000000, shown), 0.0) }
+    c.plate(box, if old { 0.0 } else { 5.0 }, if old { 0xF0101018 } else { 0xFF333333 })
+    let veil = c.veil
+    let first = ((a.tuned_to.at - RADIO.2) / a.tune_line()).max(0.0).to_u64()
+    for i in first..a.tunes.len() {
+        let line = a.tune_spot(c.room, i)
+        if line.y > box.y + box.h { break }
+        let over = (box.y - line.y).max(line.y + line.h - box.y - box.h)
+        if over >= 12.0 { continue }
+        c.veil = veil * (1.0 - over.max(0.0) / 12.0)
+        let song = a.library.songs[a.tunes[i]]
+        let (here, near) = (a.tunes[i] == a.song, line.holds(a.pointer) && box.holds(a.pointer))
+        let y = line.y + line.h / 2.0
+        if near { c.plate(Area { x: line.x + 5.0, y: line.y, w: line.w - 20.0, h: line.h }, 3.0, 0x18FFFFFF) }
+        let name = fitted(song.named(native), size, .Plain, (line.w - 45.0) * 0.64)
+        let wide = measure(name, size, .Plain)
+        c.write(name, P { x: line.x + 15.0, y }, size, .Plain, if here { GOLD } else { WHITE }, 0.0)
+        c.write(fitted(song.singer(native), little, .Bold, line.w - 53.0 - wide), P { x: line.x + 23.0 + wide, y: y + 0.5 }, little, .Bold, if here { GOLD } else { 0xFF999999 }, 0.0)
+    }
+    c.veil = veil
+    if a.tunes.is_empty() { c.write("No song is called like this", P { x: box.x + box.w / 2.0, y: box.y + 30.0 }, size, .Plain, faded(WHITE, 0.7), 0.5) }
+    a.draw_rail(mut c, .Tunes)
+}

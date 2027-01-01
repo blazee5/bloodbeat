@@ -50,7 +50,7 @@ fn App.any_song(mut a: App) -> u64 {
 fn App.next_song(mut a: App) needs { Mac, std.sys.Fs } {
     if a.library.songs.is_empty() { return }
     a.trail.push(a.song)
-    let next = a.any_song()
+    let next = if a.shuffled { a.any_song() } else { a.after(a.song, false) }
     a.held = false
     a.choose(next, 0)
 }
@@ -58,7 +58,7 @@ fn App.next_song(mut a: App) needs { Mac, std.sys.Fs } {
 fn App.last_song(mut a: App) needs { Mac, std.sys.Fs } {
     if a.library.songs.is_empty() { return }
     a.held = false
-    let last = a.trail.pop() ?? a.any_song()
+    let last = if a.shuffled { a.trail.pop() ?? a.any_song() } else { a.after(a.song, true) }
     a.choose(last, 0)
 }
 
@@ -97,7 +97,8 @@ fn App.do_menu(mut a: App, id: u64, r: Room) needs { Mac, std.sys.Fs } {
         }
         SPOT_GEAR => a.toggle_panel(.Options),
         SPOT_HOME => { a.opened = false }
-        SPOT_NOTE | SPOT_PAUSE => a.hold_music(),
+        SPOT_NOTE => a.toggle_radio(r),
+        SPOT_PAUSE => a.hold_music(),
         SPOT_LAST => a.last_song(),
         SPOT_NEXT => a.next_song(),
         SPOT_RUN => { if a.held { a.hold_music() } }
@@ -130,6 +131,7 @@ fn App.touch_menu(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         KEY_C if a.retro() => a.hold_music(),
         KEY_V if a.retro() => a.stop_music(),
         KEY_B if a.retro() => a.next_song(),
+        KEY_J if a.retro() => a.toggle_radio(r),
         MOUSE => { if a.spot_at(r) is .Some(id) { a.do_menu(id, r) } }
         _ => {}
     }

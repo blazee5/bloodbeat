@@ -130,6 +130,8 @@ pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0,
 
 pub fn Area.holds(a: Area, p: P) -> bool { p.x >= a.x && p.x < a.x + a.w && p.y >= a.y && p.y < a.y + a.h }
 
+pub fn Area.middle(a: Area) -> P { P { x: a.x + a.w / 2.0, y: a.y + a.h / 2.0 } }
+
 pub fn Area.catches(a: Area, p: P) -> bool { a.holds(P { x: p.x + SLANT * (p.y - a.y - a.h / 2.0), y: p.y }) }
 
 pub fn Area.inset(a: Area, by: f32) -> Area { Area { x: a.x + by, y: a.y + by, w: a.w - by * 2.0, h: a.h - by * 2.0 } }

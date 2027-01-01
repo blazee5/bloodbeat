@@ -14,7 +14,6 @@ fn stable_songs(r: Room) -> App {
     a
 }
 
-fn Area.middle(a: Area) -> P { P { x: a.x + a.w / 2.0, y: a.y + a.h / 2.0 } }
 
 test "every button of the stable look is in the window and on no other button" {
     for (w, h) in WINDOWS {

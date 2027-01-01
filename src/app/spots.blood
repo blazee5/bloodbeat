@@ -36,7 +36,9 @@ const SPOT_REEL: u64 = 155
 const SPOT_MORE: u64 = 156
 const SPOT_SAVE: u64 = 157
 const SPOT_RELEASE: u64 = 158
-const WARMS: u64 = 159
+const SPOT_SHUFFLE: u64 = 159
+const SPOT_TUNES: u64 = 160
+const WARMS: u64 = 161
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
@@ -66,11 +68,14 @@ pub struct Flow {
     asks: f32 = 0.0
     rival: f32 = 0.0
     deeds: f32 = 0.0
+    radio: f32 = 0.0
+    tunes: f32 = 0.0
 }
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
     if a.panel is .Options && a.retro() { return [Button { id: SPOT_BACK, area: a.old_back(r), lean: false }] }
     if a.panel is .Options | .Piles { return [] }
+    if a.panel is .Radio { return a.radio_spots(r) }
     if a.retro() && a.panel is .Quit | .Deeds | .Doom | .Sure { return a.ask_spots(r) }
     if a.panel is .Deeds {
         let areas = deed_areas(r, a.deeds(), a.pinned)
@@ -136,6 +141,8 @@ fn App.move_on(mut a: App) {
     a.flow.sorts = glide(a.flow.sorts, on(!(a.fold is .None)), t, 0.05)
     a.flow.spread = glide(a.flow.spread, 1.0, t, 0.08)
     a.flow.piles = glide(a.flow.piles, on(a.panel is .Piles), t, 0.07)
+    a.flow.radio = glide(a.flow.radio, on(a.panel is .Radio), t, 0.07)
+    a.flow.tunes = glide(a.flow.tunes, on(a.listed), t, 0.08)
     a.flow.asks = glide(a.flow.asks, on(a.retro() && a.panel is .Quit | .Deeds | .Doom | .Sure), t, 0.08)
     a.flow.quit = glide(a.flow.quit, on(a.panel is .Quit | .Sure && !a.retro()), t, 0.07)
     if a.panel is .Deeds { a.folded_deeds = a.deeds() }
