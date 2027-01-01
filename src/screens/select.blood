@@ -793,7 +793,7 @@ fn App.draw_filter(a: App, mut c: Paint) needs { Mac } {
     let box = Area { x: left + 22.0, y: 16.0, w: r.w - 34.0 - left - 22.0, h: 36.0 }
     c.slab(box, 8.0, BRIGHT)
     let y = box.y + 18.0
-    if a.query.is_empty() { c.write("type to search", P { x: box.x + 22.0, y }, 14.0, .Plain, faded(WHITE, 0.5), 0.0) } else { c.write(fitted(a.query, 14.0, .Bold, box.w - 160.0), P { x: box.x + 22.0, y }, 14.0, .Bold, WHITE, 0.0) }
+    a.draw_text(mut c, .Query, "type to search", P { x: box.x + 22.0, y }, Typeface { size: 14.0, weight: .Bold, faint: faded(WHITE, 0.5), mark: faded(ROSE, 0.55) }, box.w - 160.0)
     c.write("${a.found} ${if a.found == 1 { "song" } else { "songs" }}", P { x: box.x + box.w - 50.0, y }, 12.5, .Plain, faded(WHITE, 0.7), 1.0)
     c.icon(ICON_SEARCH, P { x: box.x + box.w - 30.0, y }, 16.0, faded(WHITE, 0.8))
     let bar = star_area(r)

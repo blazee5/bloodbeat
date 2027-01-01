@@ -84,7 +84,7 @@ fn App.do_plank(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
         0 => { a.lining = true }
         1 => Mac.pick(0),
         2 => a.toggle_panel(.Options),
-        _ => { a.quit = true }
+        _ => a.toggle_panel(.Quit),
     }
 }
 
@@ -200,12 +200,14 @@ fn App.draw_planks(a: App, mut c: Paint, s: Sheet, lining: bool, shown: f32) nee
         let end = area.x + area.w * k
         c.veil = veil * k
         c.shadow(Area { x: area.x, y: area.y, w: area.w * k, h: area.h }, 5.0 * s.k, 0.0, mixed(lit(tone, warm * 1.4), WHITE, 0.4 * a.heat(id).flash * on(lining == a.lining)), plank_shape(lining, i).1)
+        let full = if lining { 0.0 } else { a.filled(id) }
+        if full > 0.0 { c.shadow(Area { x: area.x, y: area.y, w: area.w * k * full, h: area.h }, 5.0 * s.k, 0.0, faded(WHITE, 0.4), plank_shape(lining, i).1) }
         let y = area.y + area.h / 2.0
         c.tilt = 0.18
         c.write(PLANKS[if lining { 1 } else { 0 }][i].0, P { x: end - (area.w - (302.0 + 12.0 * warm) * s.k), y: y - 4.0 * s.k }, s.letter(43.0), .Plain, WHITE, 0.0)
         c.tilt = 0.0
         let icon = PLANKS[if lining { 1 } else { 0 }][i].1
-        let hub = P { x: end - 64.0 * s.k, y }
+        let hub = P { x: end - 64.0 * s.k + 2.0 * s.k * a.shiver(id), y }
         if icon == ICON_CIRCLE {
             for (n, x, down, r) in [("1", -22.0f32, 8.0f32, 14.5f32), ("2", 19.0, -7.0, 17.5)] {
                 let at = P { x: hub.x + x * s.k, y: hub.y + down * s.k }

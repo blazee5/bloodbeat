@@ -1,0 +1,92 @@
+namespace bloosu
+
+const HALL: Room = Room { w: 1280.0, h: 800.0 }
+
+fn leaving(style: u64) -> App {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Menu, opened: true, now: 10.0, passed: 0.05, room: HALL }
+    a.settings.style = style
+    a.settings.interface = 0.0
+    for b in a.menu_spots(HALL) { if b.id == a.exit_spot() { a.pointer = P { x: b.area.x + b.area.w / 2.0, y: b.area.y + b.area.h / 2.0 } } }
+    a
+}
+
+test "the song goes almost silent at once when the voice speaks and dies with the picture" {
+    assert left_of(0.0, 3.0, true) == 1.0 && (left_of(HUSHES, 3.0, true) - HUSHED).abs() < 0.0001 && left_of(3.0, 3.0, true) == 0.0
+    assert left_of(0.0, 1.2, false) == 1.0 && left_of(0.6, 1.2, false) == 0.25 && left_of(1.2, 1.2, false) == 0.0
+    let last = 1.0
+    for i in 1..=30u64 {
+        let now = left_of(i.to_f64() / 10.0, 3.0, true)
+        assert now < last
+        last = now
+    }
+}
+
+test "the exit button must be held, a short press only asks" {
+    provide { std.sys.MemFs, Mac } {
+        for style in 0..2u64 {
+            let a = leaving(style)
+            a.take_touch(Touch { at: 10.0, x: a.pointer.x, y: a.pointer.y, kind: PRESSED, code: MOUSE }, HALL)
+            for _ in 0..6u32 { a.tick_farewell(HALL) }
+            assert !a.leaves() && a.farewell.fill > 0.4 && a.farewell.fill < 0.6 && a.farewell_song() < 0.8
+            a.take_touch(Touch { at: 10.3, x: a.pointer.x, y: a.pointer.y, kind: RELEASED, code: MOUSE }, HALL)
+            assert a.panel is .Quit
+            for _ in 0..40u32 { a.tick_farewell(HALL) }
+            assert !a.leaves() && !a.quit && a.farewell.fill == 0.0 && a.farewell_song() == 1.0
+            a.panel = .None
+            a.take_touch(Touch { at: 12.0, x: a.pointer.x, y: a.pointer.y, kind: PRESSED, code: MOUSE }, HALL)
+            for _ in 0..13u32 { a.tick_farewell(HALL) }
+            assert a.leaves() && !a.quit && !a.opened
+        }
+    }
+}
+
+test "a finger that slides off the exit button changes its mind" {
+    provide { std.sys.MemFs, Mac } {
+        let a = leaving(0)
+        a.take_touch(Touch { at: 10.0, x: a.pointer.x, y: a.pointer.y, kind: PRESSED, code: MOUSE }, HALL)
+        a.tick_farewell(HALL)
+        a.take_touch(Touch { at: 10.1, x: 20.0, y: 700.0, kind: MOVED }, HALL)
+        for _ in 0..40u32 { a.tick_farewell(HALL) }
+        a.take_touch(Touch { at: 12.0, x: 20.0, y: 700.0, kind: RELEASED, code: MOUSE }, HALL)
+        assert !a.leaves() && a.panel is .None && a.farewell.fill == 0.0
+    }
+}
+
+test "Esc held on the first screen leaves, on the open menu of lazer it goes back" {
+    provide { std.sys.MemFs, Mac } {
+        let a = leaving(0)
+        a.take_touch(Touch { at: 10.0, kind: PRESSED, code: ESCAPE }, HALL)
+        assert !a.opened && a.farewell.held is .None
+        a.take_touch(Touch { at: 10.1, kind: RELEASED, code: ESCAPE }, HALL)
+        a.take_touch(Touch { at: 10.2, kind: PRESSED, code: ESCAPE }, HALL)
+        for _ in 0..13u32 { a.tick_farewell(HALL) }
+        assert a.leaves()
+    }
+}
+
+test "the farewell takes its time, hears nothing, and the second request ends it at once" {
+    provide { std.sys.MemFs, Mac } {
+        for (voices, long) in [(true, 3.0f64), (false, 1.2)] {
+            let a = leaving(0)
+            a.settings.voices = voices
+            a.screen = .Results
+            a.panel = .Options
+            a.say_bye()
+            assert a.screen is .Menu && a.panel is .None && !a.quit
+            let from = a.farewell.at ?? 0.0
+            assert a.farewell_part(from) == 0.0 && (a.farewell_part(from + long / 2.0) - 0.5).abs() < 0.001 && a.farewell_part(from + long + 0.001) == 1.0
+            a.now = from
+            assert a.farewell_dark() == 0.0 && a.farewell_mark() == 1.0
+            a.now = from + long + 0.001
+            assert a.farewell_dark() == 1.0 && a.farewell_mark() == 0.0
+            a.take_touch(Touch { at: from, kind: PRESSED, code: ENTER }, HALL)
+            assert a.screen is .Menu && !a.opened
+            a.say_bye()
+            assert a.quit
+        }
+        let b = leaving(0)
+        b.screen = .Intro
+        b.say_bye()
+        assert b.quit && !b.leaves()
+    }
+}

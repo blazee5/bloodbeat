@@ -246,8 +246,10 @@ fn App.draw_old_line(a: App, mut c: Paint, s: Sheet, l: Line) needs { Mac } {
         held: a.dragged == .Some(l.at),
         drops: if one.lists() { .Some(open) } else { .None },
         short: one.typed(),
+        typed: open && one.dial is .Skin,
     })
     if one.typed() { a.draw_figures(mut c, area) }
+    if open && one.dial is .Skin { a.draw_text(mut c, .Sought, "Type to search!", P { x: area.x + area.w * OLD_FIELD + 9.0 * k, y }, Typeface { size, faint: WHITE, mark: faded(BLUSH, 0.55) }, area.w * (1.0 - OLD_FIELD) - 38.0 * k) }
     a.draw_old_list(mut c, l)
 }
 
@@ -272,7 +274,7 @@ fn App.draw_old_dial(a: App, mut c: Paint, area: Area, f: Face) needs { Mac } {
     let field = Area { x: area.x + area.w * OLD_FIELD, y: area.y + 6.0 * k, w: area.w * (1.0 - OLD_FIELD), h: area.h - 12.0 * k }
     if f.drops is .Some(open) {
         c.plate(field, 0.0, mixed(0xE0000000, 0xE03A3436, f.warm))
-        c.write(fitted(f.text, size, .Plain, field.w - 38.0 * k), P { x: field.x + 9.0 * k, y }, size, .Plain, WHITE, 0.0)
+        if !f.typed { c.write(fitted(f.text, size, .Plain, field.w - 38.0 * k), P { x: field.x + 9.0 * k, y }, size, .Plain, WHITE, 0.0) }
         c.chevron(P { x: field.x + field.w - 16.0 * k, y }, 8.0 * k, 2.5 * k, if open { -std.f32.PI / 2.0 } else { std.f32.PI / 2.0 }, WHITE)
         return
     }
@@ -302,9 +304,8 @@ fn App.draw_old_options(a: App, mut c: Paint) needs { Mac } {
     let middle = (OLD_RAIL + OLD_PANEL) / 2.0
     c.words(s, "Options", middle, 80.0 - up, 25.0, .Plain, WHITE, 0.5)
     c.words(s, "Change the way bloosu behaves", middle, 107.0 - up, 17.0, .Plain, BLUSH, 0.5)
-    let sought = fitted(if a.hunt.is_empty() { "Type to search!" } else { a.hunt }, s.letter(22.0), .Plain, 330.0 * s.k)
-    let wide = measure(sought, s.letter(22.0), .Plain) / s.k
-    c.words(s, sought, middle + 15.0, 175.0 - up, 22.0, .Plain, WHITE, 0.5)
+    let wide = measure(fitted(if a.hunt.is_empty() { "Type to search!" } else { a.hunt }, s.letter(22.0), .Plain, 330.0 * s.k), s.letter(22.0), .Plain) / s.k
+    a.draw_text(mut c, .Hunt, "Type to search!", s.at(middle + 15.0, 175.0 - up), Typeface { size: s.letter(22.0), faint: WHITE, mark: faded(BLUSH, 0.55), align: 0.5 }, 330.0 * s.k)
     c.icon(ICON_SEARCH, s.at(middle - wide / 2.0 - 7.0, 176.0 - up), s.letter(26.0), WHITE)
     let lines = a.lines()
     a.draw_pieces(mut c)

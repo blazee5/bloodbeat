@@ -25,6 +25,7 @@ pub const LETTER: u32 = 21
 pub const BEGIN: u32 = 22
 pub const TONES: u32 = BEGIN - HOVER + 1
 pub const WELCOME: u32 = HOVER + TONES * 2
+pub const GOODBYE: u32 = WELCOME + 2
 
 @derive(Copy) struct Noise { seed: u32 = 0x9E3779B9, last: f32 = 0.0 }
 

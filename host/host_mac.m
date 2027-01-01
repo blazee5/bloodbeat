@@ -24,7 +24,7 @@
 
 enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, TALLEST = 16384, DUSK_W = 320, DUSK_H = 200 };
 enum { HANGS, HUNG, TORN };
-static const double LONGEST = 120.0;
+static const double LONGEST = 120.0, IDLE = 0.5;
 enum { NOTHING = 7, FILED = 48 };
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 @interface NSWindow (Confined)
@@ -33,10 +33,10 @@ enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 
 static const double LIGHTS_WIDE = 80.0, LIGHTS_TALL = 28.0;
 
-enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6, GAINED = 7 };
+enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6, GAINED = 7, CHORD = 8 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
 enum { ALT = 1, CTRL = 2, SHIFT = 4 };
-enum { BACKSPACE = 51, KEY_V = 9, PASTED = 256 };
+enum { BACKSPACE = 51, DELETE = 117, KEY_A = 0, KEY_X = 7, KEY_C = 8, KEY_V = 9, LEFT_ARROW = 123, RIGHT_ARROW = 124, PASTED = 256 };
 enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
 enum { EMPTY, WANTED, BUSY, SHOWN, BROKEN };
 static const double WIDE = 1280.0, TALL = 800.0;
@@ -694,6 +694,8 @@ static void type_out(NSString *text, double at) {
     }
 }
 
+static bool edits(uint32_t key) { return key == KEY_A || key == KEY_X || key == KEY_C || key == LEFT_ARROW || key == RIGHT_ARROW || key == BACKSPACE || key == DELETE; }
+
 static void take(NSEvent *e) {
     NSEventType type = e.type;
     if (type == NSEventTypeApplicationDefined) return;
@@ -703,6 +705,7 @@ static void take(NSEvent *e) {
         if (type == NSEventTypeKeyDown && (e.modifierFlags & NSEventModifierFlagCommand)) {
             NSString *text = e.keyCode == KEY_V ? [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] : nil;
             if (text) type_out([text substringToIndex:MIN(text.length, PASTED)], t.at);
+            else if (edits(e.keyCode)) push((Touch){ t.at, (float)held_with(e), 0, CHORD, e.keyCode });
             else [NSApp sendEvent:e];
             return;
         }
@@ -765,14 +768,15 @@ double bc_hertz(void) {
 
 uint32_t bc_wait(void) {
     @autoreleasepool {
-        while (!g.flags) {
+        double late = bc_now() + IDLE;
+        while (!g.flags && bc_now() < late) {
             double left = !g.link.paused ? INFINITY : g.window.occlusionState & NSWindowOcclusionStateVisible ? g.next - bc_now() : 0.25;
             if (left <= 0.0) {
                 g.next = MAX(g.next + 1.0 / bc_hertz(), bc_now());
                 g.due = bc_now() + (g.whole ? 0.5 : 1.5) / g.screen;
                 g.flags |= TICKED;
             } else if (left < 0.002) usleep((useconds_t)(left * 1e6));
-            NSDate *until = left == INFINITY ? NSDate.distantFuture : left < 0.002 ? nil : [NSDate dateWithTimeIntervalSinceNow:left - 0.001];
+            NSDate *until = left < 0.002 ? nil : [NSDate dateWithTimeIntervalSinceNow:MIN(left, IDLE) - 0.001];
             NSEvent *e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:until inMode:NSDefaultRunLoopMode dequeue:YES];
             while (e) {
                 take(e);

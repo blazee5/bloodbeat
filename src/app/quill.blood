@@ -1,0 +1,286 @@
+namespace bloosu
+
+const CHORD: u32 = 8
+const DELETE: u32 = 117
+const END: u32 = 119
+const KEY_A: u32 = 0
+const CARET_GLIDES: f64 = 0.03
+const LETTER_COMES: f64 = 0.12
+const LETTER_FALLS: f64 = 0.2
+const MOST_FALLING: u64 = 64
+const CARET_WIDE: f32 = 2.0
+
+@derive(Copy, Eq) pub enum Blank { None, Hunt, Sought, Query, Market, Tunes, Figures }
+
+@derive(Copy, Eq) pub enum Stride { Letter, Word, Edge }
+
+pub struct Fallen { before: str, letter: str, gone: f64 }
+
+pub struct Quill {
+    of: Blank = .None
+    text: str = ""
+    at: u64 = 0
+    from: u64 = 0
+    live: bool = false
+    born: Vec<f64> = []
+    fallen: Vec<Fallen> = []
+    spot: f32 = 0.0
+    low: f32 = 0.0
+    high: f32 = 0.0
+}
+
+struct Typeface { size: f32, weight: Weight = .Plain, hint: Weight = .Plain, tone: u32 = WHITE, faint: u32, mark: u32, align: f32 = 0.0 }
+
+fn letters_in(text: str) -> u64 { std.text.char_count(text) }
+
+fn letter_before(text: str, at: u64) -> u64 { if at == 0 { 0 } else { std.text.char_start_before(text, at) } }
+
+fn letter_after(text: str, at: u64) -> u64 { if at >= text.len() { text.len() } else { text.floor_char_boundary(std.num.min(at + std.text.decode_char(text, at).len, text.len())) } }
+
+pub fn stride_from(text: str, at: u64, on: bool, stride: Stride) -> u64 {
+    match stride {
+        .Letter => if on { letter_after(text, at) } else { letter_before(text, at) },
+        .Edge => if on { text.len() } else { 0 },
+        .Word => {
+            let out = at
+            if on {
+                while out < text.len() && text.byte(out) == 32 { out += 1 }
+                while out < text.len() && text.byte(out) != 32 { out += 1 }
+            } else {
+                while out > 0 && text.byte(out - 1) == 32 { out -= 1 }
+                while out > 0 && text.byte(out - 1) != 32 { out -= 1 }
+            }
+            out
+        }
+    }
+}
+
+pub fn Quill.ends(q: Quill) -> (u64, u64) { (std.num.min(q.at, q.from), std.num.max(q.at, q.from)) }
+
+pub fn Quill.marks(q: Quill) -> bool { q.at != q.from }
+
+pub fn Quill.put(mut q: Quill, at: u64, keeps: bool) {
+    q.at = at
+    if !keeps { q.from = at }
+}
+
+pub fn Quill.walk(mut q: Quill, on: bool, stride: Stride, keeps: bool) {
+    let (from, to) = q.ends()
+    if q.marks() && !keeps && stride is .Letter { q.put(if on { to } else { from }, false) } else { q.put(stride_from(q.text, q.at, on, stride), keeps) }
+}
+
+pub fn Quill.mind(mut q: Quill, of: Blank, text: str, now: f64) {
+    if q.of == of && q.text == text { return }
+    let (old, new) = (letters_of(q.text), letters_of(text))
+    let kept = q.of == of
+    let most = std.num.min(old.len(), new.len())
+    let head: u64 = 0
+    while kept && head < most && old[head] == new[head] { head += 1 }
+    let tail: u64 = 0
+    while kept && tail < most - head && old[old.len() - 1 - tail] == new[new.len() - 1 - tail] { tail += 1 }
+    let born: Vec<f64> = []
+    for i in 0..new.len() { born.push(if !kept { OLDEST } else if i < head { q.born[i] } else if i >= new.len() - tail { q.born[old.len() + i - new.len()] } else { now }) }
+    q.born = move born
+    if kept && old.len() - head - tail <= MOST_FALLING {
+        let before = std.text.join(old[..head].to_vec(), "")
+        for i in head..old.len() - tail {
+            q.fallen.push(Fallen { before: before.clone(), letter: old[i].clone(), gone: now })
+            before.push(old[i])
+        }
+    }
+    q.text = text.clone()
+    q.at = text.len()
+    q.from = text.len()
+    if kept { return }
+    q.of = of
+    q.live = false
+    q.fallen = []
+    q.spot = new.len().to_f32()
+    q.low = q.spot
+    q.high = q.spot
+}
+
+fn letters_of(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at < text.len() {
+        let next = letter_after(text, at)
+        out.push(text[at..next].clone())
+        at = next
+    }
+    out
+}
+
+pub fn Quill.flow(mut q: Quill, now: f64, passed: f64) {
+    let (from, to) = q.ends()
+    q.spot = glide(q.spot, letters_in(q.text[..q.at]).to_f32(), passed, CARET_GLIDES)
+    q.low = glide(q.low, letters_in(q.text[..from]).to_f32(), passed, CARET_GLIDES)
+    q.high = glide(q.high, letters_in(q.text[..to]).to_f32(), passed, CARET_GLIDES)
+    if !q.fallen.is_empty() { q.fallen = [f.clone() for f in q.fallen if now - f.gone < LETTER_FALLS] }
+}
+
+pub fn view_of(stops: Vec<f32>, caret: u64, room: f32) -> (u64, u64) {
+    let n = stops.len() - 1
+    if stops[n] <= room { return (0, n) }
+    let first: u64 = 0
+    while first < n && stops[n] - stops[first] > room { first += 1 }
+    if first <= caret { return (first, n) }
+    let last = caret
+    while last < n && stops[last + 1] - stops[caret] <= room { last += 1 }
+    (caret, last)
+}
+
+fn App.field(a: App) -> Blank {
+    if a.sorting || a.leaves() { return .None }
+    match a.panel {
+        .Options => if a.waiting is .Some(_) { .None } else if a.figures is .Some(_) { .Figures } else if !a.unfurled { .Hunt } else if KNOBS[a.unrolled].dial is .Skin { .Sought } else { .None },
+        .Market => .Market,
+        .Radio => if a.retro() { .Tunes } else { .None },
+        .None => if a.screen is .Select { .Query } else { .None },
+        _ => .None,
+    }
+}
+
+fn App.text_of(a: App, f: Blank) -> str {
+    match f {
+        .Hunt | .Tunes => a.hunt.clone(),
+        .Sought => a.sought.clone(),
+        .Query => a.query.clone(),
+        .Market => a.market.text.clone(),
+        .Figures => if a.figures is .Some(text) { text.clone() } else { "" },
+        .None => "",
+    }
+}
+
+fn App.rewrite(mut a: App, text: str, at: u64, r: Room) {
+    match a.quill.of {
+        .Hunt => a.hunt_for(text.clone()),
+        .Tunes => a.look_up(text, r),
+        .Sought => a.hunt_choice(text),
+        .Query => {
+            a.query = text.clone()
+            a.ask_sift()
+        }
+        .Market => a.retype(text),
+        .Figures => { a.figures = .Some(text.clone()) }
+        .None => {}
+    }
+    let of = a.quill.of
+    a.quill.mind(of, text, a.now)
+    a.quill.put(at, false)
+}
+
+fn App.cut_out(mut a: App, from: u64, to: u64, put: str, r: Room) {
+    let text = "${a.quill.text[..from]}$put${a.quill.text[to..]}"
+    a.rewrite(text, from + put.len(), r)
+}
+
+fn App.write_in(mut a: App, t: Touch, r: Room) -> bool {
+    a.quill.live = true
+    let (from, to) = a.quill.ends()
+    if a.mute || t.code < 32 || from == a.quill.text.len() { return false }
+    if a.quill.of is .Figures && (t.code < 48 || t.code > 57 || a.quill.text.len() - (to - from) >= FIGURES) { return true }
+    let put = ""
+    if t.code != 32 || from > 0 { std.text.push_scalar(mut put, t.code) }
+    a.cut_out(from, to, put, r)
+    true
+}
+
+fn App.rub_out(mut a: App, on: bool, stride: Stride, r: Room) -> bool {
+    let (from, to) = a.quill.ends()
+    if from == to {
+        if on { to = stride_from(a.quill.text, to, true, stride) } else { from = stride_from(a.quill.text, from, false, stride) }
+    }
+    a.cut_out(from, to, "", r)
+    true
+}
+
+fn App.touch_text(mut a: App, t: Touch, r: Room) -> bool needs { Mac } {
+    let f = a.field()
+    a.quill.mind(f, a.text_of(f), a.now)
+    if f is .None { return t.kind == CHORD }
+    if t.kind == TYPED { return a.write_in(t, r) }
+    if t.kind != PRESSED && t.kind != CHORD { return false }
+    let with = if t.kind == CHORD { t.x.to_u32() } else { t.with() }
+    let (chord, keeps) = (t.kind == CHORD || with & CTRL != 0, with & SHIFT != 0)
+    let (was, old) = (a.quill.ends(), a.quill.text.clone())
+    let took = a.take_stroke(t, f, chord, keeps, if t.kind == CHORD { .Edge } else if with & (ALT | CTRL) != 0 { .Word } else { .Letter }, r)
+    a.quill.live = took || (a.quill.live && t.code == BACKSPACE)
+    if !took { return t.kind == CHORD }
+    a.mute = false
+    if a.quill.ends() != was && a.quill.text == old && a.settings.interface > 0.0 && a.now - a.rung >= HUSH { a.ring_out(NOTCH) }
+    true
+}
+
+fn App.take_stroke(mut a: App, t: Touch, f: Blank, chord: bool, keeps: bool, stride: Stride, r: Room) -> bool needs { Mac } {
+    let n = a.quill.text.len()
+    if n == 0 { return false }
+    let (from, to) = a.quill.ends()
+    match t.code {
+        KEY_A if chord => {
+            a.quill.put(0, false)
+            a.quill.put(n, true)
+        }
+        KEY_C | KEY_X if chord => {
+            if from == to { return true }
+            Mac.copy(a.quill.text[from..to])
+            if t.code == KEY_X { a.cut_out(from, to, "", r) }
+        }
+        LEFT_ARROW | RIGHT_ARROW => {
+            if stride is .Letter && (f is .Query || !(keeps || a.quill.live)) || (stride is .Word && !chord && a.meters_open()) { return false }
+            a.quill.walk(t.code == RIGHT_ARROW, stride, keeps)
+        }
+        HOME | END if chord || !(stride is .Word) => a.quill.walk(t.code == END, .Edge, keeps),
+        DELETE => return a.rub_out(true, stride, r),
+        BACKSPACE => return (from != to || stride is .Word | .Edge || to < n) && a.rub_out(false, stride, r),
+        _ => return false,
+    }
+    true
+}
+
+fn App.tick_text(mut a: App) {
+    let f = a.field()
+    a.quill.mind(f, a.text_of(f), a.now)
+    a.quill.flow(a.now, a.passed)
+}
+
+fn stop_at(stops: Vec<f32>, first: u64, last: u64, at: f32) -> f32 {
+    let k = at.clamp(first.to_f32(), last.to_f32())
+    let i = k.to_u64()
+    lerp(stops[i], stops[std.num.min(i + 1, last)], k - i.to_f32()) - stops[first]
+}
+
+fn App.caret_light(a: App) -> f32 { 0.95 - 0.65 * (if a.pulse.loud > 0.0 { a.pulse.part } else { a.now.fract().to_f32() }) }
+
+fn App.draw_text(a: App, mut c: Paint, f: Blank, hint: str, at: P, face: Typeface, room: f32) needs { Mac } {
+    let text = a.text_of(f)
+    let (size, weight) = (face.size, face.weight)
+    let q = a.quill
+    if q.of != f || q.text != text {
+        c.write(if text.is_empty() { hint } else { fitted(text, size, weight, room) }, at, size, if text.is_empty() { face.hint } else { weight }, if text.is_empty() { face.faint } else { face.tone }, face.align)
+        return
+    }
+    let stops: Vec<f32> = [0.0]
+    for one in letters_of(text) { stops.push(stops[stops.len() - 1] + measure(one, size, weight)) }
+    let (first, last) = view_of(stops, letters_in(text[..q.at]), room)
+    let wide = if text.is_empty() { measure(hint, size, face.hint) } else { stops[last] - stops[first] }
+    let x = at.x - wide * face.align
+    let (caret, low, high) = (x + stop_at(stops, first, last, q.spot), x + stop_at(stops, first, last, q.low), x + stop_at(stops, first, last, q.high))
+    if text.is_empty() {
+        let shown = if q.fallen.is_empty() { 1.0 } else { ((a.now - q.fallen[0].gone) / LETTER_FALLS).clamp(0.0, 1.0).to_f32() }
+        c.write(hint, P { x, y: at.y }, size, face.hint, faded(face.faint, shown), 0.0)
+    }
+    if high - low > 0.01 { c.plate(Area { x: low, y: at.y - size * 0.72, w: high - low, h: size * 1.44 }, size * 0.2, face.mark) }
+    let letters = letters_of(text)
+    for i in first..last {
+        let k = ((a.now - q.born[i]) / LETTER_COMES).clamp(0.0, 1.0).to_f32()
+        c.write(letters[i], P { x: x + stops[i] - stops[first], y: at.y }, size, weight, faded(face.tone, k), 0.0)
+    }
+    for one in q.fallen {
+        let k = ((a.now - one.gone) / LETTER_FALLS).clamp(0.0, 1.0).to_f32()
+        let from = measure(one.before, size, weight) - stops[first]
+        if from < 0.0 || from > room { continue }
+        c.write(one.letter, P { x: x + from, y: at.y + size * k * k }, size, weight, faded(face.tone, 1.0 - k), 0.0)
+    }
+    if !q.marks() { c.plate(Area { x: caret - CARET_WIDE * 0.75, y: at.y - size * 0.62, w: CARET_WIDE, h: size * 1.24 }, CARET_WIDE / 2.0, faded(face.tone, a.caret_light())) }
+}

@@ -1,0 +1,22 @@
+namespace bloosu
+
+fn App.told_by(a: App) -> f64 { a.said_at + (a.said.len().to_f64() * 0.04).max(1.4) }
+
+fn App.telling(a: App) -> bool { a.now < a.told_by() && !(a.screen is .Intro) }
+
+fn App.draw_said(a: App, mut c: Paint) needs { Mac } {
+    let shown = a.flow.said
+    if shown <= 0.0 || a.screen is .Intro { return }
+    let middle = c.room.w / 2.0
+    if a.retro() {
+        let k = c.room.sheet().k
+        let tall = 72.0 * k * shown
+        c.plate(Area { x: 0.0, y: (c.room.h - tall) / 2.0, w: c.room.w, h: tall }, 0.0, faded(0xD8000000, shown))
+        c.write(a.said, P { x: middle, y: c.room.h / 2.0 }, 30.0 * k, .Plain, faded(WHITE, shown), 0.5)
+        return
+    }
+    let wide = measure(a.said, 15.0, .Bold) + 40.0
+    let y = 84.0 - 30.0 * (1.0 - shown)
+    c.plate(Area { x: middle - wide / 2.0, y: y - 20.0, w: wide, h: 40.0 }, 20.0, faded(0xE8202026, shown))
+    c.write(a.said, P { x: middle, y }, 15.0, .Bold, faded(WHITE, shown), 0.5)
+}

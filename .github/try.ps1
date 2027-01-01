@@ -45,7 +45,7 @@ function Open-Game($name, $arguments) {
     [void][Hand]::SetForegroundWindow($window); Start-Sleep -Milliseconds 500
 }
 function Close-Game($name) {
-    [void][Hand]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3
+    [void][Hand]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 6
     "closed $($game.HasExited), code $($game.ExitCode)"
     Get-Content "$Out\$name.txt"
     if (-not $game.HasExited) { $game.Kill(); exit 1 }
@@ -135,6 +135,6 @@ $next = Get-Process bloosu -ErrorAction SilentlyContinue | Where-Object { $_.Id 
 "after: $(Get-Told), exited $($game.HasExited), code $($game.ExitCode), running again: $($next.Path), spare files: $(Get-Spare), still old: $(Get-Behind), left: $(Get-ChildItem "$env:APPDATA\Bloosu\update" -ErrorAction SilentlyContinue), in front: $([Hand]::GetForegroundWindow() -eq $next.MainWindowHandle)"
 if (-not $next -or (Get-Told) -ne "bloosu 9.0.1" -or (Get-Spare) -or (Get-Behind)) { Give-Up }
 $game = $next; $window = $next.MainWindowHandle
-[void][Hand]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; "closed $($next.HasExited)"
+[void][Hand]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 6; "closed $($next.HasExited)"
 $hub.Kill()
 Get-ChildItem -Recurse "$env:APPDATA\Bloosu" -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200

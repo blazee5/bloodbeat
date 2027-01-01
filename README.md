@@ -117,11 +117,13 @@ Mac and takes the blood from `host/host_mac.m`.
 - an intro when the game starts, as in osu!: triangles in the lazer look, the welcome screen in the stable look; any key or
   click goes on to the menu, Settings → Menus → Intro picks one of them for both looks, and Settings → Audio → Interface
   voices turns the voice off
+- a farewell when you leave, as in osu!: the music fades, a voice says goodbye and the circle goes out; hold the exit button,
+  or Esc, to leave without a question, and close the window twice to leave at once
 - star fountains in the menu where the chorus of a song begins, and snow if you turn it on
 - now playing, as in osu!: the song, its place, the list of songs with a search, and shuffle; in the look of osu!stable it is
   the Jump to list
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
-  notes fall while the song slows down
+  notes fall while the song slows down; the screens of a play melt into each other
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
 - 119 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
@@ -203,7 +205,8 @@ Mac and takes the blood from `host/host_mac.m`.
 | B | browse maps; in the look of osu!stable it is the next song |
 | in the look of osu!stable: Z X C V B, J | the buttons of the player at the top right, Jump to |
 | mouse wheel | volume |
-| Esc | close the menu, then ask to quit |
+| Esc | close the menu, then ask to quit; hold it to quit without a question |
+| hold the exit button, or Q while the menu is open | quit without a question |
 
 | In song select | |
 |---|---|
@@ -240,6 +243,18 @@ Mac and takes the blood from `host/host_mac.m`.
 | F10 | mouse buttons hit notes or not |
 | Alt+Home | the main menu |
 | back and forward buttons of the mouse | Esc, and skip in play |
+
+| In a search | |
+|---|---|
+| Ctrl+A | select the whole text; the next letter takes its place |
+| Shift+← and Shift+→ | select by letters; with Ctrl or Alt by words |
+| Shift+Home and Shift+End | select to the beginning or to the end |
+| Ctrl+C, Ctrl+X, Ctrl+V | copy, cut and paste |
+| ← and →, Home and End | move the cursor in the text you are typing |
+| Ctrl+Backspace, Ctrl+Delete | erase a word |
+
+On a Mac ⌘ does the same as Ctrl, and ⌘ with ← → or Backspace goes to the edge of the text, as everywhere on a Mac. In song
+select ← and → without Ctrl or Alt still choose maps.
 
 | On the mod screen | |
 |---|---|

@@ -97,7 +97,7 @@ fn App.carry_mark(mut a: App, r: Room) {
     if a.pulse.d == 0.0 { a.springs[WARM_MARK].at = -6.0 }
     a.pulse.at = P { x: glide(a.pulse.at.x, x, a.passed, slow), y: glide(a.pulse.at.y, y, a.passed, slow) }
     a.pulse.d = glide(a.pulse.d, d, a.passed, slow)
-    a.pulse.seen = glide(a.pulse.seen, if a.screen is .Menu | .Select || (a.screen is .Load && !a.retro()) { 1.0 } else { 0.0 }, a.passed, 0.09)
+    a.pulse.seen = glide(a.pulse.seen, if a.screen is .Menu | .Select || (a.screen is .Load && !a.retro()) { a.farewell_mark() } else { 0.0 }, a.passed, 0.09)
 }
 
 fn App.mark_radius(a: App) -> f32 {
@@ -133,8 +133,11 @@ fn App.draw_mark(a: App, mut c: Paint) {
     if a.pulse.seen <= 0.01 { return }
     let r = a.mark_radius()
     let left = 1.0 - a.pulse.part
+    let gone = a.farewell_part(a.now).to_f32()
+    if gone > 0.0 { c.warp = .Some(Stance { at: a.pulse.at, x: 1.0 - SHRINKS * gone, y: 1.0 - SHRINKS * gone, turn: TURNS * gone }) }
     c.disc(a.pulse.at, r * (1.0 + 0.09 * soften(a.pulse.part)), faded(WHITE, 0.3 * left * a.pulse.loud.min(1.0) * a.pulse.seen))
     c.mark(a.pulse.at, r, a.pulse.seen, a.retro())
     let light = 0.08 * a.warm[WARM_MARK] + 0.35 * a.heat(WARM_MARK).flash
     if light > 0.0 { c.disc(a.pulse.at, r, faded(WHITE, light * a.pulse.seen)) }
+    c.warp = .None
 }

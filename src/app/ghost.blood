@@ -1,0 +1,46 @@
+namespace bloosu
+
+const HAUNTS: f64 = 0.35
+
+pub struct Ghost { last: Vec<Inst> = [], solid: u64 = 0, due: bool = false, from: f64 = -1.0, left: Vec<Inst> = [] }
+
+pub fn Inst.thinned(i: Inst, k: f32) -> Inst {
+    let n = i
+    match i.kind {
+        CAPSULE => {},
+        BODY => { n.q = i.q * k },
+        _ => {
+            n.fill = faded(i.fill, k)
+            n.edge = faded(i.edge, k)
+        }
+    }
+    n
+}
+
+fn App.haunt(mut a: App, screen: Screen) {
+    if a.screen is .Play | .Results || screen is .Play | .Results { a.ghost.due = true }
+}
+
+fn App.keep_frame(mut a: App, mut c: Paint) { if !c.items.is_empty() { std.mem.swap(mut a.ghost.last, mut c.items) } }
+
+fn App.draw_ghost(mut a: App, mut c: Paint) {
+    a.ghost.solid = c.items.len()
+    let k = 1.0 - ((a.now - a.ghost.from) / HAUNTS).clamp(0.0, 1.0).to_f32()
+    if k <= 0.0 {
+        a.ghost.left.clear()
+        return
+    }
+    for i in a.ghost.left { c.items.push(i.thinned(k * k)) }
+}
+
+fn App.raise_ghost(mut a: App) {
+    if !a.ghost.due { return }
+    a.ghost.due = false
+    a.ghost.from = a.now
+    let closed = a.screen is .Select | .Menu
+    a.ghost.left.clear()
+    for n in 0..std.num.min(a.ghost.solid, a.ghost.last.len()) {
+        let i = a.ghost.last[n]
+        if i.kind != TORCH && !(closed && (i.kind == PICTURE || i.kind == RIBBON)) { a.ghost.left.push(i) }
+    }
+}

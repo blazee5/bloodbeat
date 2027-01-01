@@ -219,7 +219,7 @@ fn App.draw_jump(a: App, mut c: Paint, box: Area) needs { Mac } {
     c.frame(field, 0.0, 0xFF000000, faded(WHITE, 0.6), 1.0 * s.k)
     let size = s.letter(17.0)
     let y = field.y + field.h / 2.0
-    c.write(fitted(if a.hunt.is_empty() { "Type to search!" } else { a.hunt }, size, .Plain, field.w - 16.0 * s.k), P { x: field.x + 8.0 * s.k, y }, size, .Plain, faded(WHITE, if a.hunt.is_empty() { 0.6 } else { 1.0 }), 0.0)
+    a.draw_text(mut c, .Tunes, "Type to search!", P { x: field.x + 8.0 * s.k, y }, Typeface { size, faint: faded(WHITE, 0.6), mark: faded(BLUSH, 0.55) }, field.w - 16.0 * s.k)
 }
 
 fn App.draw_tunes(a: App, mut c: Paint, box: Area, k: f32) needs { Mac } {

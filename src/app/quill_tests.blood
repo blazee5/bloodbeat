@@ -1,0 +1,145 @@
+namespace bloosu
+
+const WIDE_ROOM: Room = Room { w: 1280.0, h: 800.0 }
+
+fn typing(text: str) -> App {
+    let a = App { home: "", play: Play.new(Beatmap {}), panel: .Options, hunt: text.clone(), now: 10.0 }
+    a.settings.interface = 0.0
+    a.tick_text()
+    a
+}
+
+fn App.strike_key(mut a: App, code: u32, with: u32) -> bool needs { Mac } { a.touch_text(Touch { at: a.now, x: with.to_f32(), kind: PRESSED, code }, WIDE_ROOM) }
+
+fn App.type_all(mut a: App, text: str) needs { Mac, std.sys.Fs } { for b in std.bytes.of_str(text) { a.take_touch(Touch { at: a.now, kind: TYPED, code: b.to_u32() }, WIDE_ROOM) } }
+
+test "strides stop at letters, words and edges, and never inside a letter" {
+    let text = "ночь fps  on"
+    assert stride_from(text, 0, true, .Letter) == 2 && stride_from(text, 2, false, .Letter) == 0
+    assert stride_from(text, 0, true, .Word) == 8 && stride_from(text, 8, true, .Word) == 12 && stride_from(text, 12, true, .Word) == text.len()
+    assert stride_from(text, text.len(), false, .Word) == 14 && stride_from(text, 14, false, .Word) == 9
+    assert stride_from(text, 9, true, .Edge) == text.len() && stride_from(text, 9, false, .Edge) == 0
+    assert stride_from(text, 0, false, .Letter) == 0 && stride_from(text, text.len(), true, .Word) == text.len()
+}
+
+test "the whole text is selected by a key and the next letter takes its place" {
+    provide { std.sys.MemFs, Mac } {
+        for with in [CTRL, CTRL | SHIFT] {
+            let a = typing("cursor")
+            assert a.strike_key(KEY_A, with)
+            assert a.quill.ends() == (0, 6)
+            a.type_all("fps")
+            a.tick_text()
+            assert a.hunt == "fps" && !a.quill.marks() && a.quill.at == 3
+        }
+    }
+}
+
+test "the command key of a Mac does the same as Ctrl" {
+    provide { std.sys.MemFs, Mac } {
+        let a = typing("size cursor")
+        assert a.touch_text(Touch { kind: CHORD, code: KEY_A }, WIDE_ROOM) && a.quill.ends() == (0, 11)
+        assert a.touch_text(Touch { kind: CHORD, code: RIGHT_ARROW }, WIDE_ROOM) && a.quill.ends() == (11, 11)
+        assert a.touch_text(Touch { kind: CHORD, code: LEFT_ARROW, x: SHIFT.to_f32() }, WIDE_ROOM) && a.quill.ends() == (0, 11)
+        assert a.touch_text(Touch { kind: CHORD, code: BACKSPACE }, WIDE_ROOM) && a.hunt.is_empty()
+    }
+}
+
+test "a part chosen with Shift is erased, and letters go in where the caret is" {
+    provide { std.sys.MemFs, Mac } {
+        let a = typing("size cursor")
+        assert a.strike_key(LEFT_ARROW, SHIFT | ALT) && a.quill.ends() == (5, 11)
+        assert a.strike_key(BACKSPACE, 0) && a.hunt == "size "
+        assert a.strike_key(HOME, 0) && a.quill.at == 0
+        a.type_all("my ")
+        assert a.hunt == "my size " && a.quill.at == 3
+        assert a.strike_key(DELETE, 0) && a.hunt == "my ize "
+        assert a.strike_key(LEFT_ARROW, 0) && a.strike_key(BACKSPACE, 0) && a.hunt == "m ize "
+        assert a.strike_key(END, SHIFT) && a.strike_key(KEY_X, CTRL) && a.hunt == "m"
+        assert a.strike_key(BACKSPACE, ALT) && a.hunt.is_empty()
+    }
+}
+
+test "plain arrows move the caret while typing and turn the chosen setting after it" {
+    provide { std.sys.MemFs, Mac } {
+        let a = typing("dim")
+        assert !a.strike_key(LEFT_ARROW, 0) && a.quill.at == 3
+        a.type_all("x")
+        assert a.strike_key(LEFT_ARROW, 0) && a.quill.at == 3
+        assert !a.strike_key(DOWN, 0) && !a.strike_key(LEFT_ARROW, 0)
+        assert a.strike_key(LEFT_ARROW, CTRL) && a.quill.at == 0 && a.strike_key(RIGHT_ARROW, 0) && a.quill.at == 1
+    }
+}
+
+test "song select keeps its arrows, the text takes only the ones with Ctrl or Alt" {
+    provide { std.sys.MemFs, Mac } {
+        let a = App { home: "", play: Play.new(Beatmap {}), screen: .Select, query: "stars>5 night" }
+        a.settings.interface = 0.0
+        a.tick_text()
+        for with in [0u32, SHIFT] { assert !a.strike_key(LEFT_ARROW, with) && a.quill.ends() == (13, 13) }
+        assert a.strike_key(LEFT_ARROW, CTRL | SHIFT) && a.quill.ends() == (8, 13)
+        assert a.strike_key(BACKSPACE, 0) && a.query == "stars>5 "
+        assert a.strike_key(KEY_A, CTRL) && a.strike_key(DELETE, 0) && a.query.is_empty()
+        for (code, with) in [(LEFT_ARROW, CTRL), (BACKSPACE, 0u32), (HOME, ALT)] { assert !a.strike_key(code, with) }
+    }
+}
+
+test "keys belong to a setting that waits for one, and to lists without a search" {
+    provide { std.sys.MemFs, Mac } {
+        let a = typing("left")
+        a.waiting = .Some(.Left)
+        assert a.field() is .None && !a.strike_key(KEY_A, CTRL)
+        a.waiting = .None
+        a.unfurled = true
+        for i in 0..KNOBS.len() {
+            a.unrolled = i
+            assert (a.field() is .Sought) == (KNOBS[i].dial is .Skin)
+        }
+    }
+}
+
+test "a new letter appears, an erased one falls, the rest stand still" {
+    let q = Quill {}
+    q.mind(.Hunt, "size", 1.0)
+    assert q.fallen.is_empty() && q.at == 4
+    for t in q.born { assert t < 0.0 }
+    q.mind(.Hunt, "sizes", 2.0)
+    assert q.born[4] == 2.0 && q.born[3] < 0.0 && q.at == 5
+    q.mind(.Hunt, "sies", 3.0)
+    assert q.fallen.len() == 1 && q.fallen[0].before == "si" && q.fallen[0].letter == "z" && q.born[3] == 2.0
+    q.flow(3.1, 0.016)
+    assert q.fallen.len() == 1
+    q.flow(3.3, 0.016)
+    assert q.fallen.is_empty()
+    q.mind(.Query, "", 4.0)
+    assert q.fallen.is_empty() && !q.live
+}
+
+test "long text shows the part with the caret" {
+    let stops = [i.to_f32() * 10.0 for i in 0..=20u64]
+    assert view_of(stops, 20, 300.0) == (0, 20)
+    assert view_of(stops, 20, 100.0) == (10, 20) && view_of(stops, 12, 100.0) == (10, 20)
+    assert view_of(stops, 4, 100.0) == (4, 14) && view_of(stops, 0, 100.0) == (0, 10)
+}
+
+test "a typed frame limit is selected like any other text and takes only digits" {
+    provide { std.sys.MemFs, Mac } {
+        let a = typing("")
+        a.figures = .Some("")
+        a.type_all("144")
+        a.tick_text()
+        assert a.strike_key(KEY_A, CTRL)
+        a.type_all("x")
+        assert a.figures == .Some("144") && a.quill.ends() == (0, 3)
+        a.type_all("60")
+        a.tick_text()
+        assert a.figures == .Some("60") && a.hunt.is_empty()
+        assert a.strike_key(LEFT_ARROW, SHIFT) && a.strike_key(BACKSPACE, 0)
+        assert a.figures == .Some("6")
+        a.type_all("00000")
+        a.tick_text()
+        assert a.strike_key(LEFT_ARROW, 0)
+        a.type_all("1")
+        assert a.figures == .Some("60000")
+    }
+}
