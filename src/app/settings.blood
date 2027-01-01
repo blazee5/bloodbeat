@@ -123,7 +123,7 @@ pub enum Dial { Flag, Slide(f64, f64, f64, Unit), Words(str), Key, Lanes(u64), S
 pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 
 const NO_KEY: u32 = 9999
-const BLOODY: str = "Blood (built in)"
+const OLD_BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
 const KNOBS: [Knob; 105] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
@@ -509,6 +509,7 @@ fn Settings.told(text: str) -> Settings {
         s.parallax = true
         s.lean = 0.0
     }
+    if s.skin == OLD_BLOODY { s.skin = "" }
     s
 }
 

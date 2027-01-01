@@ -10,13 +10,13 @@ fn App.rest_on(mut a: App, n: u64) {
     for l in a.lines() { if l.at == a.unrolled { a.pointer = P { x: a.list_area(l).x + 40.0, y: a.list_area(l).y + 5.0 + (n.to_f32() + 0.5) * CHOICE } } }
 }
 
-test "the list of skins starts with the built in one and a random one, the rest by name" {
+test "the list of skins starts with Blood and a random one, the rest by name" {
     let a = dressed(["beta", "Alpha", "gamma"])
     a.settings.skin = "beta"
     a.unroll(knob_of(.Skin))
     let all = a.choices(a.unrolled)
-    assert [c.name.clone() for c in all] == [NO_SKIN.clone(), ANY_SKIN.clone(), BLOODY.clone(), "Alpha", "beta", "gamma"]
-    assert a.picked == 4 && a.chosen_now(all[4]) && !a.chosen_now(all[0])
+    assert [c.name.clone() for c in all] == [OWN_SKIN.clone(), ANY_SKIN.clone(), "Alpha", "beta", "gamma"]
+    assert a.picked == 3 && a.chosen_now(all[3]) && !a.chosen_now(all[0])
     a.settings.skin = ""
     assert a.chosen_now(all[0]) && !a.chosen_now(all[1])
 }
@@ -44,12 +44,12 @@ test "a long list rolls under the pointer and never past its ends" {
     assert a.list_row() == .Some(3)
     a.roll_list(-10000.0)
     a.rest_on(6)
-    assert a.list_row() == .Some(22)
+    assert a.list_row() == .Some(21)
     a.roll_list(10000.0)
-    assert a.list_from(23) == 0
-    a.picked = 22
+    assert a.list_from(22) == 0
+    a.picked = 21
     a.show_picked()
-    assert a.list_from(23) == 16
+    assert a.list_from(22) == 15
 }
 
 test "an open list moves the settings below it, and closes on the second click" {

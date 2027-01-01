@@ -50,7 +50,6 @@ const CALLS: f64 = 480.0
 const WAVES: f64 = 700.0
 const RISES: f64 = 900.0
 const FRESH: f64 = 120.0
-const FLASHES: f64 = 170.0
 
 pub fn Stage.of(m: Beatmap) -> Stage {
     if m.lanes == 0 { return Stage {} }
@@ -389,28 +388,6 @@ fn Play.draw_pool(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs { 
     }
 }
 
-fn Play.draw_pads(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs { Mac } {
-    let shown = soften(p.stage.open * 1.5 - 0.5)
-    let keys = s.keys_for(p.game.map.lanes)
-    let (line, size) = (3.0 * d.unit, 17.0 * d.unit)
-    c.plate(d.span(d.x, d.w, -d.deep, 0.0), 0.0, GROUND)
-    for k in 0..p.game.map.lanes {
-        let warm = p.warmth(k, at)
-        let foot = -d.deep * shown
-        let tone = mixed(mixed(GROUND, WHITE, 0.08), lane_tone(k, p.game.map.lanes), warm)
-        if foot < line * -2.0 { c.plate(d.cell(k, foot, line * -2.0), 0.0, tone) }
-        if k < keys.len() { c.write(fitted(key_name(keys[k]), size, .Bold, d.lane - 6.0), P { x: d.left(k) + d.lane / 2.0, y: d.at(d.deep * -0.53) }, size, .Bold, faded(if light_of(tone) > 0.27 { INK } else { 0xFF9A9492 }, shown), 0.5) }
-        let part = part_of(at, p.stage.struck[k], FLASHES)
-        if !s.bursts || at < p.stage.struck[k] || part >= 1.0 { continue }
-        let left = (1.0 - part) * (1.0 - part)
-        c.plate(d.span(d.left(k), d.lane, 0.0, d.tall * (0.3 + 1.5 * left) * p.stage.marks[k].force()), 0.0, faded(WHITE, 0.25 + 0.75 * left))
-    }
-    c.plate(d.span(d.x, d.w, -line, 0.0), 0.0, WHITE)
-    if !s.shows_health(p.game.map.mods) { return }
-    let full = d.h * p.life.clamp(0.0, 1.0) * shown
-    c.plate(Area { x: d.x + d.w + 2.0 * d.unit, y: d.h - full, w: 4.0 * d.unit, h: full }, 0.0, BLOOD)
-}
-
 fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
     let d = p.deck(c.room, s)
     c.plate(Area { x: d.x - BANK * d.unit, y: 0.0, w: d.w + BANK * d.unit * 2.0, h: d.h }, 0.0, GROUND)
@@ -424,5 +401,5 @@ fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
         p.draw_combo(mut c, d, s, at)
     }
     p.draw_beams(mut c, d, at)
-    if s.skin == BLOODY { p.draw_pool(mut c, d, s, at) } else { p.draw_pads(mut c, d, s, at) }
+    p.draw_pool(mut c, d, s, at)
 }

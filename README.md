@@ -101,7 +101,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - maps from osu!lazer, osu!stable and `.osz` files; maps you get in osu! while Bloosu is open appear by themselves
 - delete maps you added, hide any map or difficulty, and clear the scores made in Bloosu
 - skins from your osu! library: pictures, fonts, colours and sounds; in mania too, with the `[Mania]` part of `skin.ini`
-- a built-in skin, Blood: the notes are drops of blood that burst when you hit them, and the sliders fill up with it; in mania
+- a skin of its own to start with, Blood: the notes are drops of blood that burst when you hit them, and the sliders fill up with it; in mania
   there is a pool of it under the lanes: hits make waves in it, and its level is your health
 - skins from `.osk` files, and a list of skins with a search in the settings
 - the skin that comes with a map, over yours; it can be turned off
@@ -274,7 +274,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **Mods** follow the code of osu!lazer. Most of them were checked by playing the same maps with the same input in both.
 - **Mania** was checked the same way: 352 plays with many sets of mods gave the same verdicts, score and combo in
   osu! 2026.1204 and in Bloosu.
-- **A map's skin** replaces your skin piece by piece, as in osu!lazer. A piece that neither has is drawn by Bloosu.
+- **A map's skin** replaces your skin piece by piece, as in osu!lazer. A piece that neither has is taken from Blood, the skin of Bloosu.
 - **Star ratings** come from osu! first. Bloosu then counts them again by the rules of osu!lazer, with your mods, and
   does the same for maps from `.osz` files.
 - **Practice** never saves a score and cannot be failed. It starts at a new combo at least four seconds before the chosen

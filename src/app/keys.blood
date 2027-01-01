@@ -87,7 +87,7 @@ fn App.change_skin(mut a: App, code: u32) needs { Mac, std.sys.Fs } {
         a.settings.skin = others[a.draw_lot() % others.len()].clone()
         a.wears_at = a.now + CHANGING
     } else { a.next_skin(code == KEY_T) }
-    a.say("skin: ${if a.settings.skin.is_empty() { NO_SKIN.clone() } else { a.settings.skin.clone() }}")
+    a.say("skin: ${if a.settings.skin.is_empty() { OWN_SKIN.clone() } else { a.settings.skin.clone() }}")
     a.keep()
 }
 

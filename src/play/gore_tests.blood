@@ -2,7 +2,7 @@ namespace bloosu
 
 fn bloody(skin: str) -> App fails { BadMap } {
     let a = App { home: "", play: Play.new(Beatmap {}), screen: .Play, settings: Settings { skin: skin.clone() } }
-    a.look = if skin == BLOODY { Look { colours: REDS.to_vec() } } else { Look {} }
+    a.look = Look { colours: REDS.to_vec() }
     a.begin(Beatmap.modded("$HEAD\n100,100,1000,5,0\n300,100,1400,1,0\n100,300,6000,5,0\n".replace("[HitObjects]", "[Colours]\nCombo1 : 0,255,0\nCombo2 : 0,0,255\n[HitObjects]"), Mods {}.toggled(.Auto))?, .None)
     a
 }
@@ -14,13 +14,13 @@ fn spilt(p: Play, at: f64) -> Vec<Inst> {
 }
 
 test "the Blood skin paints every map with its own reds" {
-    let a = bloody(BLOODY)?
+    let a = bloody("")?
     for t in a.play.tones { assert REDS.to_vec().contains(t.0 & 0xFFFFFF) }
-    assert bloody("")?.play.tones[0].0 & 0xFF0000 == 0
+    assert bloody("Alpha")?.play.tones[0].0 & 0xFF0000 == 0
 }
 
 test "only notes that were hit splash, and the blood is gone after a moment" {
-    let a = bloody(BLOODY)?
+    let a = bloody("")?
     a.play.reach(900.0)
     assert spilt(a.play, 900.0).is_empty()
     a.play.reach(1100.0)
@@ -33,7 +33,7 @@ test "only notes that were hit splash, and the blood is gone after a moment" {
 }
 
 test "a missed note leaves a dark clot" {
-    let a = bloody(BLOODY)?
+    let a = bloody("")?
     a.play.reel = .None
     a.play.reach(1300.0)
     let all = spilt(a.play, 1300.0)

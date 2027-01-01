@@ -5,8 +5,6 @@ const CLOTTED: u32 = 0xFF4A0712
 const SPLASH: f64 = 700.0
 const REACH: f32 = 2.2
 
-fn Look.bleeds(l: Look, s: Settings) -> bool { s.skin == BLOODY && l.circle.is_empty() }
-
 pub fn Paint.gore(mut c: Paint, at: P, r: f32, part: f32, seed: f32, fill: u32) {
     let far = r * (1.0 + 1.4 * REACH * (1.0 - (-5.5 * part).exp()))
     c.put(Inst { x: at.x - far, y: at.y - far, w: far * 2.0, h: far * 2.0, a: r, b: part, c: seed, fill, kind: GORE, q: REACH })

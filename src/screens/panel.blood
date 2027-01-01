@@ -92,7 +92,7 @@ fn App.value_text(a: App, k: Knob) -> str {
         .Words(words) => word_of(words, v.to_u64()),
         .Key => if a.waiting is .Some(id) && id == k.id { "press a key" } else { key_name(v.to_u32()) },
         .Lanes(n) => if a.waiting is .Some(id) && id == k.id { "press key ${a.taken.len() + 1} of $n" } else { std.text.join([key_name(code) for code in a.settings.keys_for(n)], " ") },
-        .Skin => if a.settings.skin.is_empty() { NO_SKIN.clone() } else { a.settings.skin.clone() },
+        .Skin => if a.settings.skin.is_empty() { OWN_SKIN.clone() } else { a.settings.skin.clone() },
         .Folder => if a.settings.folder.is_empty() { "found by itself" } else { a.settings.folder.clone() },
         .Seed | .Own(_) => "",
     }

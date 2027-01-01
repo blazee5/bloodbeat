@@ -94,3 +94,8 @@ test "a background that stood still stays still" {
     s.lean = 1.5
     assert Settings.told(std.json.encode(s)).lean == 1.5
 }
+
+test "Blood is the skin to start with, also for those who chose it while it had another name" {
+    assert Settings {}.skin.is_empty() && Settings.told("{\"skin\":\"Blood (built in)\"}").skin.is_empty()
+    assert Settings.told("{\"skin\":\"mine\"}").skin == "mine"
+}
