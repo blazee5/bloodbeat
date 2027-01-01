@@ -702,17 +702,18 @@ static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE || i->kind =
 
 static id<MTLTexture> picture_of(uint32_t shown) { return shown < g.pictures_len ? g.pictures[shown] : shown >= PICTURES && shown < PICTURES + THUMBS ? (__bridge id<MTLTexture>)t.all[shown - PICTURES].skin : nil; }
 
-static bool write_png(id<MTLTexture> from, const char *path) {
+static bool write_image(id<MTLTexture> from, const char *path) {
     size_t w = from.width, h = from.height;
     uint8_t *bits = malloc(w * h * 4);
     [from getBytes:bits bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0];
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef c = CGBitmapContextCreate(bits, w, h, 8, w * 4, space, kCGImageAlphaNoneSkipFirst | (CGBitmapInfo)kCGBitmapByteOrder32Little);
     CGImageRef image = CGBitmapContextCreateImage(c);
-    CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:@(path)], CFSTR("public.png"), 1, NULL);
+    bool jpg = [@(path) hasSuffix:@".jpg"];
+    CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:@(path)], jpg ? CFSTR("public.jpeg") : CFSTR("public.png"), 1, NULL);
     bool ok = false;
     if (to) {
-        CGImageDestinationAddImage(to, image, NULL);
+        CGImageDestinationAddImage(to, image, jpg ? (__bridge CFDictionaryRef) @{ (id)kCGImageDestinationLossyCompressionQuality : @0.92 } : NULL);
         ok = CGImageDestinationFinalize(to);
         CFRelease(to);
     }
@@ -810,7 +811,7 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
             g.still = NULL;
             [cmd addCompletedHandler:^(id<MTLCommandBuffer> done) {
                 dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-                    atomic_store(&g.stilled, write_png(still, path) ? 1 : 2);
+                    atomic_store(&g.stilled, write_image(still, path) ? 1 : 2);
                     free(path);
                 });
             }];
@@ -1209,7 +1210,7 @@ void bc_glyph(uint32_t code, uint32_t weight, float size, Slot *out) {
 
 uint32_t bc_png(const uint8_t *path, size_t len) {
     char *name = text_of(path, len);
-    bool ok = write_png(g.target, name);
+    bool ok = write_image(g.target, name);
     free(name);
     return ok;
 }

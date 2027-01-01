@@ -80,7 +80,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 106 settings with a search and a way back to the default for each one
+- 108 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
@@ -127,7 +127,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - volume with the mouse wheel, in the look of osu!stable on its three circles; it goes down while the window is not active
 - a cursor in the menus as in osu!, or the one of your system, and the mouse kept in the window while you play
 - tips in the menu
-- screenshots with F12
+- screenshots with F12, in JPG or PNG
 - updates by a click: a new version is downloaded in the background, and a click at the bottom of the menu restarts the game with it
 - raw mouse input with sensitivity, taken from osu!lazer on the first start
 

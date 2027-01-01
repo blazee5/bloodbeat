@@ -39,6 +39,7 @@ pub struct App {
     preset_from: u64 = 0
     sketch: Option<Sketch> = .None
     probe: Probe = Probe {}
+    posed: bool = false
     stats: bool = false
     stats_at: f64 = 0.0
     piled: Map<str, Vec<u64>> = Map.new()
@@ -878,7 +879,8 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.draw_meters(mut c)
     if a.settings.fps { a.draw_meter(mut c, now, gone) }
     a.move_hand()
-    a.draw_hand(mut c)
+    if !a.posed || a.retro() || a.settings.still_hand { a.draw_hand(mut c) }
+    a.posed = false
     Mac.draw(c.items, INK)
 }
 

@@ -1,6 +1,6 @@
 Bloosu contains these works by other people. The Mac version uses only stb_vorbis and FFmpeg.
 
-stb_image, stb_truetype and stb_vorbis by Sean Barrett and dr_mp3 by David Reid are in the public domain. Their files say
+stb_image, stb_image_write, stb_truetype and stb_vorbis by Sean Barrett and dr_mp3 by David Reid are in the public domain. Their files say
 so in full: https://github.com/nothings/stb, https://github.com/mackron/dr_libs
 
 

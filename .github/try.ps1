@@ -65,8 +65,8 @@ Picture "5-hand"
 Press 0x01; Press 0x1C; [Hand]::Move(120, -60); Start-Sleep -Milliseconds 300; Picture "5-resume"; Press 0x01
 Press 0x57; Start-Sleep 1; Picture "6-full"; Press 0x57
 Press 0x58; Start-Sleep 2; Picture "6-still"
-if (-not (Get-ChildItem "$env:APPDATA\Bloosu\screenshots\*.png")) { "no screenshot"; exit 1 }
-Copy-Item "$env:APPDATA\Bloosu\screenshots\*.png" "$Out\6-f12.png"
+if (-not (Get-ChildItem "$env:APPDATA\Bloosu\screenshots\*.jpg")) { "no screenshot"; exit 1 }
+Copy-Item "$env:APPDATA\Bloosu\screenshots\*.jpg" "$Out\6-f12.jpg"
 Close-Game "log"
 
 New-Item "HKCU:\Software\Classes\osustable.File.osz\shell\open\command" -Force | Set-Item -Value "`"$Stable\osu!.exe`" `"%1`""

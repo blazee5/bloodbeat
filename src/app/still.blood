@@ -5,7 +5,8 @@ fn App.take_still(mut a: App) needs { Mac, std.sys.Fs } {
     let date = std.time.format_civil(std.time.at_offset(std.time.Timestamp { ns: Mac.wall() * 1000000000 }, Mac.zone()), "%Y-%m-%d_%H-%M-%S")
     try {
         std.sys.Fs.make_dir_all(dir)?
-        Mac.shoot(free_path(dir, "bloosu_$date", "png")?)
+        Mac.shoot(free_path(dir, "bloosu_$date", if a.settings.still_kind == 0 { "jpg" } else { "png" })?)
+        a.posed = true
     } catch { std.sys.IoError { path, .. } => a.say("cannot save the screenshot: $path") }
 }
 

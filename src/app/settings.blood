@@ -105,6 +105,8 @@ namespace bloosu
     intro: u64 = 0
     snow: bool = false
     mod_search: bool = true
+    still_kind: u64 = 0
+    still_hand: bool = false
     lane_keys: Vec<Vec<u32>> = []
     perches: Vec<Perch> = []
     click_marks: bool = false
@@ -115,7 +117,7 @@ namespace bloosu
     side_panel: bool = true
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Snapped, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Faint, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, SelfShift, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, SafeHealth, Total, OldScore, Share, Combo, Pp, Progress, Marks, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Crew, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Confine, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, HoldPause, HoldMs, HoldButton, Hide, Smoke, ModKeys, ModSearch, Full, Small, Frames, Style, Lean, LeanTo, Soft, Hand, HandSize, HandTurns, News, Intro, Tips, Snow, Folder, Lottery, Native }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Snapped, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Faint, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, SelfShift, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, SafeHealth, Total, OldScore, Share, Combo, Pp, Progress, Marks, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Crew, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Confine, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, HoldPause, HoldMs, HoldButton, Hide, Smoke, ModKeys, ModSearch, Full, Small, Frames, StillKind, StillHand, Style, Lean, LeanTo, Soft, Hand, HandSize, HandTurns, News, Intro, Tips, Snow, Folder, Lottery, Native }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -126,7 +128,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 106] = [
+const KNOBS: [Knob; 108] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -219,6 +221,8 @@ const KNOBS: [Knob; 106] = [
     Knob { part: 7, id: .Full, name: "Full screen", dial: .Flag },
     Knob { part: 7, id: .Small, name: "Interface size", dial: .Slide(0.6, 1.0, 0.01, .Percent) },
     Knob { part: 7, id: .Frames, name: "Frame limit", dial: .Words("the screen|2x|4x|8x") },
+    Knob { part: 7, id: .StillKind, name: "Screenshot format", dial: .Words("jpg|png") },
+    Knob { part: 7, id: .StillHand, name: "Show menu cursor in screenshots, lazer look", dial: .Flag },
     Knob { part: 8, id: .Style, name: "Look, as in osu!", dial: .Words("lazer|stable|stable in red") },
     Knob { part: 8, id: .Lean, name: "Background parallax", dial: .Slide(0.0, 2.0, 0.01, .Percent) },
     Knob { part: 8, id: .LeanTo, name: "Direction of the parallax", dial: .Words("against the mouse|with the mouse") },
@@ -365,6 +369,8 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Intro => s.intro.to_f64(),
         .Snow => bit(s.snow),
         .ModSearch => bit(s.mod_search),
+        .StillKind => s.still_kind.to_f64(),
+        .StillHand => bit(s.still_hand),
         .Style => s.style.to_f64(),
     }
 }
@@ -469,6 +475,8 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Intro => { s.intro = v.to_u64() }
         .Snow => { s.snow = on }
         .ModSearch => { s.mod_search = on }
+        .StillKind => { s.still_kind = v.to_u64() }
+        .StillHand => { s.still_hand = on }
         .Style => { s.style = v.to_u64() }
     }
 }
