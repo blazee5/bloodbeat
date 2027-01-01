@@ -1,0 +1,44 @@
+namespace bloosu
+
+fn tuneful() -> App {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Menu }
+    for (title, artist, lanes) in [("Zebra", "Ann", 0u64), ("apple", "Bob", 0), ("Mango", "Carl", 4), ("Berry", "Ann", 0)] { a.library.songs.push(Song { title: title.clone(), artist: artist.clone(), mapper: "m", back: "", charts: [Chart { name: "x", stars: 1.0, length: 1000.0, bpm: 100.0, hash: "", md5: "", lanes, mode: if lanes > 0 { MANIA } else { 0 } }] }) }
+    a
+}
+
+test "the list of songs is in order of title, only of the mode you play, and is searched by every word" {
+    let a = tuneful()
+    assert a.playlist("") == [1, 3, 0] && a.playlist("ann") == [3, 0] && a.playlist("ANN zeb") == [0] && a.playlist("mango").is_empty()
+    a.settings.mode = 1
+    assert a.playlist("") == [1, 3, 2, 0]
+    a.settings.converts = false
+    assert a.playlist("") == [2]
+}
+
+test "without shuffle the songs go one after another and around" {
+    let a = tuneful()
+    assert a.after(1, false) == 3 && a.after(3, false) == 0 && a.after(0, false) == 1
+    assert a.after(1, true) == 0 && a.after(0, true) == 3 && a.after(2, false) == 1
+}
+
+test "the player and its list fit every window in both looks, and their buttons do not overlap" {
+    let a = tuneful()
+    a.panel = .Radio
+    a.listed = true
+    a.flow.tunes = 1.0
+    for style in 0..2u64 {
+        a.settings.style = style
+        for (w, h) in WINDOWS {
+            let r = Room { w, h }
+            a.grow = r.sheet().k
+            let (top, list) = (a.radio_area(r), a.tunes_area(r))
+            assert top.x >= 0.0 && top.x + top.w <= w && list.y >= top.y + top.h && list.y + list.h <= h && list.h > 60.0
+            let all = a.radio_spots(r)
+            for i in 0..all.len() {
+                let p = all[i].area.middle()
+                assert top.holds(p) && !reel_of(top).holds(p)
+                for n in 0..all.len() { assert i == n || !all[n].area.holds(p) }
+            }
+        }
+    }
+}

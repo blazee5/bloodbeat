@@ -1,0 +1,69 @@
+namespace bloosu
+
+const WINDOWED: Room = Room { w: 1280.0, h: 800.0 }
+
+fn hard() -> Mods { Mods {}.toggled(.HardRock).toggled(.DoubleTime).with(DT_SPEED, 1.3) }
+
+fn theirs() -> Vec<Preset> { [Preset { name: "farm", about: "fast", rules: hard().json() }, Preset { name: "Easy way", rules: "[{\"acronym\":\"EZ\"}]" }, Preset { name: "keys", rules: "[{\"acronym\":\"NR\"}]", mode: MANIA }, Preset { name: "strange", rules: "[{\"acronym\":\"??\"}]" }, Preset { name: "broken", rules: "{" }] }
+
+fn stocked() -> App {
+    let a = three_songs()
+    a.library.presets = theirs()
+    a.presets = recipes(a.library.presets, Stock {})
+    a.panel = .Mods
+    a
+}
+
+fn names(a: App) -> str { std.text.join([a.presets[i].preset.name.clone() for i in a.own_presets()], ",") }
+
+test "presets of osu! are read with their settings, by name, and only for their mode" {
+    let a = stocked()
+    assert names(a) == "Easy way,farm"
+    assert a.presets[1].mods.same(hard()) && a.presets[1].mods.dials[DT_SPEED] == 1.3
+    a.settings.mode = 1
+    assert names(a) == "keys"
+}
+
+test "a preset is on only while the mods are the same, with their settings" {
+    assert hard().same(hard()) && !hard().same(hard().with(DT_SPEED, 1.4)) && !hard().same(hard().toggled(.Hidden))
+    assert hard().same(hard().with(HT_SPEED, 0.6))
+}
+
+test "a changed preset of osu! becomes an own one, a new one needs a name, and both are kept" {
+    provide { std.sys.MemFs } {
+        let a = stocked()
+        a.sketch = .Some(Sketch { of: 1, name: " quick ", mods: hard().toggled(.Hidden) })
+        assert a.sketched()
+        a.lay_preset()
+        assert a.sketch is .None
+        a.sketch = .Some(Sketch { mods: hard() })
+        assert !a.sketched()
+        write_stock("/home", Stock { presets: [p.preset.clone() for p in a.presets if p.own], gone: a.presets_gone.clone() })?
+        a.presets = recipes(a.library.presets, read_stock("/home")?)
+        assert names(a) == "Easy way,quick"
+        assert a.presets[2].own && a.presets[2].mods.has(.Hidden)
+    }
+}
+
+test "text goes into the field that is open, and the last letter goes away whole" {
+    let k = Sketch {}
+    for code in [65u32, 1103, 9] { k.type_in(code) }
+    k.second = true
+    k.type_in(66)
+    assert k.name == "Aя" && k.about == "B"
+    k.second = false
+    k.erase()
+    assert k.name == "A" && k.about == "B"
+}
+
+test "the column of presets stands left of all the mods, and more of them are reached with the wheel" {
+    let a = stocked()
+    for mode in 0..4u64 { for i in 0..MODS.len() { if MODS[i].id.fits(mode) { assert mod_area(WINDOWED, i, mode, []).x + mod_area(WINDOWED, i, mode, []).w <= WINDOWED.w } } }
+    let first = preset_area(WINDOWED, 0)
+    assert first.x + first.w < mod_area(WINDOWED, 0, 0, []).x && preset_area(WINDOWED, WALL_ROWS.to_u64() - 1).x >= 0.0
+    for i in 0..20u64 { a.presets.push(Recipe { preset: Preset { name: "p$i" }, mods: hard() }) }
+    assert a.presets_shown(WINDOWED).len() == preset_rows(WINDOWED) && a.presets_shown(WINDOWED)[0].0 == 0
+    a.preset_from = 99
+    let shown = a.presets_shown(WINDOWED)
+    assert shown.len() == preset_rows(WINDOWED) && shown[shown.len() - 1].0 == a.own_presets().len() - 1
+}

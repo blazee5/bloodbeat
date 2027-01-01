@@ -72,6 +72,8 @@ pub struct Beatmap {
     mods: Mods = Mods {}
     own: Level = Level {}
     bank: u8 = 1
+    count: u64 = 0
+    count_early: f64 = 0.0
     back: str = ""
     film: str = ""
     film_at: f64 = 0.0
@@ -101,7 +103,16 @@ pub fn ranged(level: f64, low: f64, mid: f64, high: f64) -> f64 {
     mid
 }
 
-fn real(s: str) -> f64 fails { std.Malformed } { std.num.parse_f64(s.trim())? }
+const MOST_READ: f64 = 2147483647.0
+const MOST_AWAY: f64 = 131072.0
+
+fn within(s: str, most: f64) -> f64 fails { std.Malformed } {
+    let v = std.num.parse_f64(s.trim())?
+    if !(v.abs() <= most) { fail std.Malformed { at: 0 } }
+    v
+}
+
+fn real(s: str) -> f64 fails { std.Malformed } { within(s, MOST_READ)? }
 
 fn whole(s: str) -> i64 fails { std.Malformed } { real(s)?.to_i64() }
 
@@ -166,7 +177,7 @@ pub fn tempo(beats: Vec<Beat>, end: f64) -> f64 {
 }
 
 fn Beatmap.place(m: Beatmap, x: str, y: str) -> P fails { std.Malformed } {
-    let p = P { x: real(x)?.to_f32(), y: real(y)?.to_f32() }
+    let p = P { x: within(x, MOST_AWAY)?.to_f32(), y: within(y, MOST_AWAY)?.to_f32() }
     if m.version < LAZER { p = P { x: p.x.trunc(), y: p.y.trunc() } }
     if m.mode != 0 { return p }
     let axes = if m.mods.has(.Mirror) { m.mods.dials[MR_AXES] } else { 3.0 }
@@ -185,6 +196,7 @@ pub fn Beatmap.cast_to(text: str, mods: Mods, mode: u64) -> Beatmap fails { BadM
     let section = ""
     let own_approach = false
     let marks: Vec<(Pace, bool)> = []
+    let bad: u64 = 0
     for i in 1..lines.len() {
         let line = lines[i].trim()
         if line.is_empty() || line.starts_with("//") { continue }
@@ -193,8 +205,9 @@ pub fn Beatmap.cast_to(text: str, mods: Mods, mode: u64) -> Beatmap fails { BadM
             continue
         }
         let ok = try m.read(section, line, shift, mut own_approach, mut marks)
-        if ok.is_err() { fail .Line { at: i + 1 } }
+        if ok.is_err() && bad == 0 { bad = i + 1 }
     }
+    if bad > 0 && m.objects.is_empty() { fail .Line { at: bad } }
     m.mods = m.mods.kept(m.mode)
     m.finish(marks)
     m
@@ -212,6 +225,8 @@ fn Beatmap.read(mut m: Beatmap, section: str, line: str, shift: f64, mut own_app
                     m.cast = false
                 }
             }
+            if key == "Countdown" { m.count = whole(value)?.to_u64() }
+            if key == "CountdownOffset" { m.count_early = real(value)? }
             if key == "LetterboxInBreaks" { m.bands = value == "1" }
             if key == "SampleSet" { m.bank = if value == "Soft" { 2 } else if value == "Drum" { 3 } else { 1 } }
         }
@@ -319,7 +334,7 @@ fn Beatmap.read_object(mut m: Beatmap, cells: Vec<str>, shift: f64) fails { std.
     } else if flags & 2 != 0 {
         if cells.len() < 7 { fail std.Malformed { at: 0 } }
         let spans = std.num.clamp(whole(cells[6])?, 1, 9000).to_u64()
-        let length = if cells.len() > 7 { real(cells[7])?.max(0.0) } else { 0.0 }
+        let length = if cells.len() > 7 { within(cells[7], MOST_AWAY)?.max(0.0) } else { 0.0 }
         let knots = m.read_knots(cells[5], at)?
         let tip = if knots.is_empty() { at } else { at.plus(knots[knots.len() - 1].at) }
         let curve = Curve.build(knots, if length > 0.0 { .Some(length) } else { .None })

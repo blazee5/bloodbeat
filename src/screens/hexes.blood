@@ -1,0 +1,53 @@
+namespace bloosu
+
+const HEX_SHAPE: f32 = 131.0 / 92.0
+const HEX_TIP: f32 = 0.31
+const HEX_GAP: f32 = 3.0
+const HEX_TAIL: f32 = 0.34
+
+fn Mods.hex_note(m: Mods, i: u64) -> str {
+    for (one, twist) in [(Mod.HalfTime, HT_SPEED), (.Daycore, DC_SPEED), (.DoubleTime, DT_SPEED), (.Nightcore, NC_SPEED)] { if MODS[i].id == one && m.dials[twist] != PLAIN[twist] { return "${fixed(m.dials[twist], 2)}x" } }
+    ""
+}
+
+fn Mods.hex_wide(m: Mods, i: u64, h: f32) -> f32 needs { Mac } {
+    let note = m.hex_note(i)
+    h * HEX_SHAPE + (if note.is_empty() { 0.0 } else { measure(note, h * 0.52, .Bold) + h * 0.55 })
+}
+
+fn Mods.hexes_wide(m: Mods, h: f32) -> f32 needs { Mac } {
+    let out: f32 = -HEX_GAP
+    for i in m.codes() { out += m.hex_wide(i, h) + HEX_GAP }
+    out.max(0.0)
+}
+
+fn hex_parts(a: Area) -> [(Area, f32); 4] {
+    let (tip, half) = (a.h * HEX_TIP, a.h / 2.0)
+    let (wide, lean) = (a.w / 2.0, tip / half)
+    let (left, right) = (a.x + tip / 2.0, a.x + a.w - tip / 2.0 - wide)
+    [(Area { x: left, y: a.y, w: wide, h: half + 0.5 }, lean), (Area { x: right, y: a.y, w: wide, h: half + 0.5 }, -lean), (Area { x: left, y: a.y + half - 0.5, w: wide, h: half + 0.5 }, -lean), (Area { x: right, y: a.y + half - 0.5, w: wide, h: half + 0.5 }, lean)]
+}
+
+fn Paint.hex(mut c: Paint, a: Area, tone: u32) { for (part, lean) in hex_parts(a) { c.shadow(part, 0.0, 0.0, tone, lean) } }
+
+fn Paint.hexes(mut c: Paint, m: Mods, at: P, h: f32, align: f32) needs { Mac } {
+    let x = at.x - m.hexes_wide(h) * align
+    let wide = h * HEX_SHAPE
+    for i in m.codes() {
+        let (tone, whole, note) = (PACKS[pack_of(i)].tone, m.hex_wide(i, h), m.hex_note(i))
+        let ink = mixed(0xFF000000, tone, 0.1)
+        if !note.is_empty() {
+            let from = x + wide * (1.0 - HEX_TAIL)
+            c.hex(Area { x: from, y: at.y - h / 2.0, w: x + whole - from, h }, mixed(0xFF000000, tone, 0.26))
+            c.write(note, P { x: x + whole - h * 0.35, y: at.y }, h * 0.52, .Bold, tone, 1.0)
+        }
+        c.hex(Area { x, y: at.y - h / 2.0, w: wide, h }, tone)
+        c.write(MODS[i].short, P { x: x + wide / 2.0, y: at.y }, h * 0.5, .Round, ink, 0.5)
+        if !m.told_twists(i).is_empty() {
+            let spot = P { x: x + wide * 0.86, y: at.y - h * 0.36 }
+            c.disc(spot, h * 0.2, ink)
+            c.icon(ICON_GEAR, spot, h * 0.24, tone)
+        }
+        x += whole + HEX_GAP
+    }
+}

@@ -32,6 +32,7 @@ namespace bloosu
     hide: u32 = TAB
     mod_keys: u64 = 0
     clicks: bool = true
+    wheel: bool = true
     skin: str = ""
     map_sounds: bool = true
     map_colours: bool = true
@@ -65,21 +66,64 @@ namespace bloosu
     lean_to: u64 = 0
     soft: bool = true
     style: u64 = 0
+    news: bool = true
     folder: str = ""
     sort: u64 = 0
     group: u64 = 0
     order: u64 = 0
+    scope: u64 = 0
     mode: u64 = 0
     fall: f64 = 8.0
     upward: u64 = 0
+    even: f64 = 0.2
+    lights: bool = true
+    fountains: bool = true
+    smoke: u32 = 8
+    marks: bool = true
+    judged: bool = false
+    bpm: bool = false
+    pushes: bool = false
+    longest: bool = false
+    rank: bool = false
+    aim: bool = false
+    tones: bool = false
+    faint: f64 = 0.25
+    self_shift: bool = false
+    old_score: u64 = 0
+    safe_health: bool = true
+    snapped: bool = false
+    tips: bool = true
+    lottery: u64 = 0
+    native: bool = false
+    hold_pause: bool = false
+    hold_ms: f64 = 200.0
+    hold_button: bool = false
+    confine: u64 = 1
+    hand: u64 = 0
+    hand_size: f64 = 1.0
+    hand_turns: bool = true
+    crew: bool = true
+    intro: u64 = 0
+    snow: bool = false
+    mod_search: bool = true
+    still_kind: u64 = 0
+    still_hand: bool = false
     lane_keys: Vec<Vec<u32>> = []
+    perches: Vec<Perch> = []
+    click_marks: bool = false
+    frame_marks: bool = false
+    aim_path: bool = false
+    no_cursor: bool = false
+    mark_ms: f64 = 800.0
+    side_panel: bool = true
+    clock: u64 = 0
     pair_keys: Vec<Vec<u32>> = []
     drum_keys: Vec<u32> = []
     plate_keys: Vec<u32> = []
     converts: bool = true
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, PairFour, PairFive, PairSix, PairSeven, PairEight, PairNine, PairTen, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, DrumKeys, PlateKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Folder, Converts }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Snapped, Four, Five, Six, Seven, Eight, Nine, Ten, PairFour, PairFive, PairSix, PairSeven, PairEight, PairNine, PairTen, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Faint, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, SelfShift, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, SafeHealth, Total, OldScore, Share, Combo, Pp, Progress, Marks, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Crew, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Confine, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, HoldPause, HoldMs, HoldButton, Hide, Smoke, ModKeys, ModSearch, DrumKeys, PlateKeys, Full, Small, Frames, StillKind, StillHand, Style, Lean, LeanTo, Soft, Hand, HandSize, HandTurns, News, Intro, Tips, Snow, Folder, Lottery, Native, Converts }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -88,26 +132,29 @@ pub enum Dial { Flag, Slide(f64, f64, f64, Unit), Words(str), Key, Lanes(u64), S
 pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 
 const NO_KEY: u32 = 9999
-const BLOODY: str = "Blood (built in)"
+const OLD_BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 83] = [
+const KNOBS: [Knob; 118] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
+    Knob { part: 0, id: .Even, name: "Even brightness of colours, lazer look", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 0, id: .Cursor, name: "Cursor size", dial: .Slide(0.1, 2.0, 0.01, .Times) },
     Knob { part: 0, id: .FitCursor, name: "Cursor size follows the circle size", dial: .Flag },
     Knob { part: 1, id: .Master, name: "Overall volume", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
+    Knob { part: 1, id: .Faint, name: "Volume when the window is not active", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 1, id: .Music, name: "Music", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 1, id: .Effects, name: "Hit sounds", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 1, id: .Interface, name: "Interface sounds", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 1, id: .Tone, name: "Kind of interface sounds", dial: .Words("wood|water") },
     Knob { part: 1, id: .Offset, name: "Audio offset", dial: .Slide(-500.0, 500.0, 1.0, .Shift) },
+    Knob { part: 1, id: .SelfShift, name: "Set the offset of the map after a play", dial: .Flag },
     Knob { part: 1, id: .Stereo, name: "Hit sounds in stereo", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 1, id: .MapSounds, name: "Hit sounds from the map", dial: .Flag },
     Knob { part: 1, id: .FirstBreak, name: "Always play the first combo break", dial: .Flag },
     Knob { part: 1, id: .MenuMusic, name: "Music in the menu", dial: .Flag },
     Knob { part: 1, id: .Voices, name: "Interface voices", dial: .Flag },
-    Knob { part: 1, id: .ModMusic, name: "Speed mods change the music in song select", dial: .Flag },
+    Knob { part: 1, id: .ModMusic, name: "Speed mods work in song select", dial: .Flag },
     Knob { part: 2, id: .Dim, name: "Background dim", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 2, id: .Blur, name: "Background blur", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 2, id: .Video, name: "Video", dial: .Flag },
@@ -116,20 +163,33 @@ const KNOBS: [Knob; 83] = [
     Knob { part: 2, id: .Danger, name: "Red edges when health is low", dial: .Flag },
     Knob { part: 3, id: .Hud, name: "Show the interface", dial: .Words("always|in breaks|never") },
     Knob { part: 3, id: .HealthBar, name: "Health", dial: .Flag },
+    Knob { part: 3, id: .SafeHealth, name: "Health when one cannot fail", dial: .Flag },
     Knob { part: 3, id: .Total, name: "Score", dial: .Flag },
+    Knob { part: 3, id: .OldScore, name: "Kind of score", dial: .Words("standardised|classic") },
     Knob { part: 3, id: .Share, name: "Accuracy", dial: .Flag },
     Knob { part: 3, id: .Combo, name: "Combo", dial: .Flag },
     Knob { part: 3, id: .Pp, name: "Performance points", dial: .Flag },
     Knob { part: 3, id: .Progress, name: "Progress of the song", dial: .Flag },
+    Knob { part: 3, id: .Marks, name: "Mods in play", dial: .Flag },
     Knob { part: 3, id: .Keys, name: "Pressed keys", dial: .Flag },
-    Knob { part: 3, id: .Rivals, name: "Leaderboard while playing, in the stable look", dial: .Flag },
+    Knob { part: 3, id: .Rivals, name: "Leaderboard while playing", dial: .Flag },
     Knob { part: 3, id: .Errors, name: "Hit error bar", dial: .Flag },
     Knob { part: 3, id: .ErrorSize, name: "Hit error bar size", dial: .Slide(0.5, 2.0, 0.05, .Times) },
     Knob { part: 3, id: .Unstable, name: "Unstable rate", dial: .Flag },
     Knob { part: 3, id: .Fps, name: "Frames per second and latency", dial: .Flag },
+    Knob { part: 3, id: .Judged, name: "Judgement counter", dial: .Flag },
+    Knob { part: 3, id: .Bpm, name: "Beats per minute", dial: .Flag },
+    Knob { part: 3, id: .Pushes, name: "Clicks per second", dial: .Flag },
+    Knob { part: 3, id: .Longest, name: "Longest combo", dial: .Flag },
+    Knob { part: 3, id: .Rank, name: "Rank while playing", dial: .Flag },
+    Knob { part: 3, id: .Aim, name: "Where you hit the notes", dial: .Flag },
+    Knob { part: 3, id: .Tones, name: "Colours of the last hits", dial: .Flag },
     Knob { part: 4, id: .SnakeIn, name: "Sliders grow in", dial: .Flag },
     Knob { part: 4, id: .SnakeOut, name: "Sliders shrink behind the ball", dial: .Flag },
     Knob { part: 4, id: .Bursts, name: "Bursts when hit", dial: .Flag },
+    Knob { part: 4, id: .Lights, name: "Glow under the notes that were hit", dial: .Flag },
+    Knob { part: 4, id: .Fountains, name: "Star fountains", dial: .Flag },
+    Knob { part: 4, id: .Crew, name: "Combo bursts in the look of osu!stable", dial: .Flag },
     Knob { part: 4, id: .Path, name: "Dots between the notes", dial: .Flag },
     Knob { part: 4, id: .FirstRing, name: "Hidden shows the first approach circle", dial: .Flag },
     Knob { part: 4, id: .Trail, name: "Cursor trail", dial: .Flag },
@@ -137,7 +197,9 @@ const KNOBS: [Knob; 83] = [
     Knob { part: 4, id: .Border, name: "Border of the field", dial: .Words("none|corners|full") },
     Knob { part: 5, id: .Raw, name: "Raw mouse", dial: .Flag },
     Knob { part: 5, id: .Sense, name: "Mouse sensitivity", dial: .Slide(0.1, 6.0, 0.01, .Times) },
+    Knob { part: 5, id: .Confine, name: "Keep the mouse in the window", dial: .Words("never|in play|always") },
     Knob { part: 5, id: .Clicks, name: "Hit with mouse buttons", dial: .Flag },
+    Knob { part: 5, id: .Wheel, name: "Mouse wheel changes the volume in play", dial: .Flag },
     Knob { part: 5, id: .Left, name: "Left key", dial: .Key },
     Knob { part: 5, id: .Right, name: "Right key", dial: .Key },
     Knob { part: 5, id: .LeftMore, name: "Second left key", dial: .Key },
@@ -147,10 +209,16 @@ const KNOBS: [Knob; 83] = [
     Knob { part: 5, id: .Retry, name: "Quick retry", dial: .Key },
     Knob { part: 5, id: .Skip, name: "Skip the start", dial: .Key },
     Knob { part: 5, id: .Pause, name: "Pause, besides Esc", dial: .Key },
-    Knob { part: 5, id: .Hide, name: "Show or hide the interface", dial: .Key },
+    Knob { part: 5, id: .HoldPause, name: "Hold the key to pause", dial: .Flag },
+    Knob { part: 5, id: .HoldMs, name: "How long to hold it", dial: .Slide(0.0, 500.0, 50.0, .Ms) },
+    Knob { part: 5, id: .HoldButton, name: "Button \"hold for menu\" in play", dial: .Flag },
+    Knob { part: 5, id: .Hide, name: "Leaderboard, with Shift the interface", dial: .Key },
+    Knob { part: 5, id: .Smoke, name: "Smoke", dial: .Key },
     Knob { part: 5, id: .ModKeys, name: "Keys on the mod screen", dial: .Words("by place|as in osu!stable") },
+    Knob { part: 5, id: .ModSearch, name: "Type to search the mod screen, lazer look", dial: .Flag },
     Knob { part: 6, id: .Fall, name: "Scroll speed", dial: .Slide(1.0, 40.0, 0.1, .Tenth) },
     Knob { part: 6, id: .Upward, name: "Notes move", dial: .Words("down|up") },
+    Knob { part: 6, id: .Snapped, name: "Colour notes by their place in the beat", dial: .Flag },
     Knob { part: 6, id: .Four, name: "Keys for 4K", dial: .Lanes(4) },
     Knob { part: 6, id: .Five, name: "Keys for 5K", dial: .Lanes(5) },
     Knob { part: 6, id: .Six, name: "Keys for 6K", dial: .Lanes(6) },
@@ -168,11 +236,22 @@ const KNOBS: [Knob; 83] = [
     Knob { part: 7, id: .Full, name: "Full screen", dial: .Flag },
     Knob { part: 7, id: .Small, name: "Interface size", dial: .Slide(0.6, 1.0, 0.01, .Percent) },
     Knob { part: 7, id: .Frames, name: "Frame limit", dial: .Words("the screen|2x|4x|8x") },
+    Knob { part: 7, id: .StillKind, name: "Screenshot format", dial: .Words("jpg|png") },
+    Knob { part: 7, id: .StillHand, name: "Show menu cursor in screenshots, lazer look", dial: .Flag },
     Knob { part: 8, id: .Style, name: "Look, as in osu!", dial: .Words("lazer|stable|stable in red") },
     Knob { part: 8, id: .Lean, name: "Background parallax", dial: .Slide(0.0, 2.0, 0.01, .Percent) },
     Knob { part: 8, id: .LeanTo, name: "Direction of the parallax", dial: .Words("against the mouse|with the mouse") },
-    Knob { part: 8, id: .Soft, name: "Blurred background in song select, lazer look", dial: .Flag },
+    Knob { part: 8, id: .Soft, name: "Blur in song select, lazer look", dial: .Flag },
+    Knob { part: 8, id: .Hand, name: "Cursor in the menus", dial: .Words("as in osu!|of the system") },
+    Knob { part: 8, id: .HandSize, name: "Size of the cursor in the menus, lazer look", dial: .Slide(0.5, 2.0, 0.01, .Times) },
+    Knob { part: 8, id: .HandTurns, name: "Turn the cursor when dragging, lazer look", dial: .Flag },
+    Knob { part: 8, id: .News, name: "Download new versions of Bloosu", dial: .Flag },
+    Knob { part: 8, id: .Intro, name: "Intro", dial: .Words("by the look|triangles|welcome|random") },
+    Knob { part: 8, id: .Tips, name: "Tips in the menu", dial: .Flag },
+    Knob { part: 8, id: .Snow, name: "Snow in the menu", dial: .Flag },
     Knob { part: 9, id: .Folder, name: "osu! folder", dial: .Folder },
+    Knob { part: 9, id: .Lottery, name: "Random map", dial: .Words("never repeat|true random") },
+    Knob { part: 9, id: .Native, name: "Titles and artists in the original language", dial: .Flag },
     Knob { part: 9, id: .Converts, name: "Standard maps in the other modes", dial: .Flag },
 ]
 
@@ -189,7 +268,7 @@ const TWENTY: [u32; 20] = [12, 13, 14, 15, 9, 46, 34, 31, 35, 33, 1, 2, 3, 5, 11
 const FIRST_MIDDLE: u32 = 9
 const SECOND_MIDDLE: u32 = 11
 const DRUM_HANDS: [u32; 4] = [2, 3, 38, 40]
-const PLATE_HANDS: [u32; 3] = [LEFT_ARROW, RIGHT_ARROW, SHIFT]
+const PLATE_HANDS: [u32; 3] = [LEFT_ARROW, RIGHT_ARROW, SHIFT_KEY]
 
 fn keys_in(group: u64) -> u64 { if group == DRUM { DRUM_HANDS.len() } else if group == PLATE { PLATE_HANDS.len() } else if group > TWIN { (group - TWIN) * 2 } else { group } }
 
@@ -296,6 +375,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Raw => bit(s.raw),
         .Sense => s.sense,
         .Clicks => bit(s.clicks),
+        .Wheel => bit(s.wheel),
         .Left => s.left.to_f64(),
         .Right => s.right.to_f64(),
         .LeftMore => s.left_more.to_f64(),
@@ -311,6 +391,40 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Lean => s.lean,
         .LeanTo => s.lean_to.to_f64(),
         .Soft => bit(s.soft),
+        .News => bit(s.news),
+        .Even => s.even,
+        .Lights => bit(s.lights),
+        .Fountains => bit(s.fountains),
+        .Smoke => s.smoke.to_f64(),
+        .Marks => bit(s.marks),
+        .Judged => bit(s.judged),
+        .Bpm => bit(s.bpm),
+        .Pushes => bit(s.pushes),
+        .Longest => bit(s.longest),
+        .Rank => bit(s.rank),
+        .Aim => bit(s.aim),
+        .Tones => bit(s.tones),
+        .Faint => s.faint,
+        .SelfShift => bit(s.self_shift),
+        .OldScore => s.old_score.to_f64(),
+        .SafeHealth => bit(s.safe_health),
+        .Snapped => bit(s.snapped),
+        .Tips => bit(s.tips),
+        .Lottery => s.lottery.to_f64(),
+        .Native => bit(s.native),
+        .HoldPause => bit(s.hold_pause),
+        .HoldMs => s.hold_ms,
+        .HoldButton => bit(s.hold_button),
+        .Confine => s.confine.to_f64(),
+        .Hand => s.hand.to_f64(),
+        .HandSize => s.hand_size,
+        .HandTurns => bit(s.hand_turns),
+        .Crew => bit(s.crew),
+        .Intro => s.intro.to_f64(),
+        .Snow => bit(s.snow),
+        .ModSearch => bit(s.mod_search),
+        .StillKind => s.still_kind.to_f64(),
+        .StillHand => bit(s.still_hand),
         .Style => s.style.to_f64(),
     }
 }
@@ -368,6 +482,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Raw => { s.raw = on }
         .Sense => { s.sense = v }
         .Clicks => { s.clicks = on }
+        .Wheel => { s.wheel = on }
         .Left => { s.left = v.to_u32() }
         .Right => { s.right = v.to_u32() }
         .LeftMore => { s.left_more = v.to_u32() }
@@ -383,6 +498,40 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Lean => { s.lean = v }
         .LeanTo => { s.lean_to = v.to_u64() }
         .Soft => { s.soft = on }
+        .News => { s.news = on }
+        .Even => { s.even = v }
+        .Lights => { s.lights = on }
+        .Fountains => { s.fountains = on }
+        .Smoke => { s.smoke = v.to_u32() }
+        .Marks => { s.marks = on }
+        .Judged => { s.judged = on }
+        .Bpm => { s.bpm = on }
+        .Pushes => { s.pushes = on }
+        .Longest => { s.longest = on }
+        .Rank => { s.rank = on }
+        .Aim => { s.aim = on }
+        .Tones => { s.tones = on }
+        .Faint => { s.faint = v }
+        .SelfShift => { s.self_shift = on }
+        .OldScore => { s.old_score = v.to_u64() }
+        .SafeHealth => { s.safe_health = on }
+        .Snapped => { s.snapped = on }
+        .Tips => { s.tips = on }
+        .Lottery => { s.lottery = v.to_u64() }
+        .Native => { s.native = on }
+        .HoldPause => { s.hold_pause = on }
+        .HoldMs => { s.hold_ms = v }
+        .HoldButton => { s.hold_button = on }
+        .Confine => { s.confine = v.to_u64() }
+        .Hand => { s.hand = v.to_u64() }
+        .HandSize => { s.hand_size = v }
+        .HandTurns => { s.hand_turns = on }
+        .Crew => { s.crew = on }
+        .Intro => { s.intro = v.to_u64() }
+        .Snow => { s.snow = on }
+        .ModSearch => { s.mod_search = on }
+        .StillKind => { s.still_kind = v.to_u64() }
+        .StillHand => { s.still_hand = on }
         .Style => { s.style = v.to_u64() }
     }
 }
@@ -401,6 +550,8 @@ pub fn Settings.bind(mut s: Settings, id: Tweak, code: u32) {
     if code != NO_KEY { for k in KNOBS { if k.dial is .Key && k.id != id && s.value(k.id) == code.to_f64() { s.put(k.id, old) } } }
     s.put(id, code.to_f64())
 }
+
+pub fn Settings.shows_health(s: Settings, m: Mods) -> bool { s.health_bar && (s.safe_health || !m.has(.NoFail)) }
 
 pub fn Settings.level(s: Settings) -> f32 { (s.effects * s.master).to_f32() }
 
@@ -425,6 +576,7 @@ fn Settings.told(text: str) -> Settings {
         s.parallax = true
         s.lean = 0.0
     }
+    if s.skin == OLD_BLOODY { s.skin = "" }
     s
 }
 

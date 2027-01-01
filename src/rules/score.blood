@@ -166,6 +166,11 @@ fn Score.plate_total(s: Score, full: Score, chain: f64) -> f64 {
     (1000000.0 - TINY_PART + TINY_PART * (1.0 - tiny)) * chain + TINY_PART * tiny * (if dots == 0.0 { 0.0 } else { s.tally.dots.to_f64() / dots }) + s.bonus.to_f64()
 }
 
+pub fn classic_total(total: u64, notes: u64) -> u64 {
+    let n = notes.to_f64()
+    ((n * n * 32.57 + 100000.0) * total.to_f64() / 1000000.0).round().to_u64()
+}
+
 pub fn Score.grade(s: Score) -> str {
     let a = s.accuracy()
     if s.mode == CATCH { return if a == 1.0 { "SS" } else if a >= 0.98 { "S" } else if a >= 0.94 { "A" } else if a >= 0.9 { "B" } else if a >= 0.85 { "C" } else { "D" } }

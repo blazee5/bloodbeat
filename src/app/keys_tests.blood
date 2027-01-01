@@ -1,0 +1,62 @@
+namespace bloosu
+
+fn key(code: u32, with: u32) -> Touch { Touch { kind: PRESSED, code, x: with.to_f32() } }
+
+fn player() -> App { App { home: "", play: Play.new(Beatmap {}), screen: .Play, now: 10.0 } }
+
+test "modifiers come with keys and never with the mouse" {
+    assert key(KEY_R, CTRL | SHIFT).with() == CTRL | SHIFT && key(KEY_R, 0).with() == 0
+    assert (Touch { kind: PRESSED, code: MOUSE, x: 640.0 }).with() == 0 && (Touch { kind: MOVED, x: 6.0 }).with() == 0
+}
+
+test "the middle button pauses, in a replay it is told apart from the key that skips, and elsewhere it does nothing" {
+    let a = player()
+    let middle = Touch { kind: PRESSED, code: MOUSE_MIDDLE, x: 500.0, y: 300.0 }
+    assert a.told_as(middle).code == ESCAPE && a.told_as(middle).with() == 0
+    a.play.reel = .Some(Reel { frames: [] })
+    assert a.told_as(middle).code == MOUSE_MIDDLE && a.settings.skip == SPACE
+    a.halt = .Menu
+    assert a.told_as(middle).code == MOUSE_MIDDLE
+    a.screen = .Select
+    assert a.told_as(middle).code == MOUSE_MIDDLE
+}
+
+test "side buttons go back and skip" {
+    let a = player()
+    assert a.told_as(Touch { kind: PRESSED, code: MOUSE_BACK }).code == ESCAPE
+    assert a.told_as(Touch { kind: PRESSED, code: MOUSE_FORWARD }).code == SPACE
+    a.settings.skip = NO_KEY
+    assert a.told_as(Touch { kind: PRESSED, code: MOUSE_FORWARD }).code == MOUSE_FORWARD
+    assert a.told_as(Touch { kind: MOVED, x: 3.0 }).x == 3.0
+}
+
+test "the speed changes by steps, passes through no mod and keeps its kind" {
+    let m = Mods {}.toggled(.Hidden).hastened(0.05, false)
+    assert m.has(.DoubleTime) && m.has(.Hidden) && m.rate() == 1.05
+    assert m.hastened(0.05, false).rate() == 1.1
+    let plain_again = m.hastened(-0.05, false)
+    assert !plain_again.has(.DoubleTime) && !plain_again.has(.HalfTime) && plain_again.has(.Hidden) && plain_again.rate() == 1.0
+    assert plain_again.hastened(-0.05, false).has(.HalfTime) && plain_again.hastened(-0.05, true).has(.Daycore) && plain_again.hastened(0.05, true).has(.Nightcore)
+}
+
+test "the speed stays within what the mods allow" {
+    let fast = Mods {}.toggled(.DoubleTime).with(DT_SPEED, 2.0)
+    assert fast.hastened(0.05, false).rate() == 2.0
+    let slow = Mods {}.toggled(.HalfTime).with(HT_SPEED, 0.5)
+    assert slow.hastened(-0.05, false).rate() == 0.5
+    let wound = Mods {}.toggled(.WindUp)
+    assert wound.hastened(0.05, false) == wound
+}
+
+test "a pitch that follows the speed stays when the speed passes one" {
+    let m = Mods {}.toggled(.DoubleTime).with(DT_SPEED, 1.02).with(DT_PITCH, 1.0).hastened(-0.05, false)
+    assert m.has(.HalfTime) && m.on(HT_PITCH) && m.rate() == 0.97
+}
+
+test "the interface can be looked at while a key is held" {
+    let p = Play.new(Beatmap { objects: [Object { at: CENTRE, tip: CENTRE, start: 0.0, end: 0.0, kind: .Circle }] })
+    let s = Settings { hud: 2 }
+    assert p.dash_seen(s, 1000.0) == 0.0
+    p.peek = 1.0
+    assert p.dash_seen(s, 1000.0) == 1.0
+}

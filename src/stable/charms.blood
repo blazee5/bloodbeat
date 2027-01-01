@@ -11,7 +11,7 @@ const CHARM_ROWS: [(bool, str, u32, str); 7] = [
     (true, "Fun", 0xFFFFFFFF, "TR WG SI GR DF WU WD BR AD"),
     (true, "", 0xFFFFFFFF, "MU NS MG RP AS FR BU SY DP BM FF MF"),
 ]
-const CHARM_LOOKS: [(str, str, str, u32); 24] = [
+const CHARM_LOOKS: [(str, str, str, u32); 28] = [
     ("EZ", "easy", "Easy", 0xFF5F8F1B),
     ("NF", "nofail", "No-Fail", 0xFF2B3478),
     ("HT", "halftime", "Half", 0xFF3B3642),
@@ -36,6 +36,10 @@ const CHARM_LOOKS: [(str, str, str, u32); 24] = [
     ("TP", "target", "Target", 0xFF8A2C2C),
     ("CL", "", "Classic", 0xFF4B3E86),
     ("DA", "", "Difficulty", 0xFF4B3E86),
+    ("NR", "", "No Release", 0xFF2B3478),
+    ("IN", "", "Invert", 0xFF4B3E86),
+    ("CS", "", "Constant", 0xFF4B3E86),
+    ("HO", "", "Hold Off", 0xFF4B3E86),
 ]
 const CHARM_STEP: f32 = 105.6
 const CHARM_LEFT: f32 = 384.0

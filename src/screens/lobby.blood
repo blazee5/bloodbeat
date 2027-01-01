@@ -48,8 +48,8 @@ fn App.draw_load(a: App, mut c: Paint) needs { Mac } {
     let grown = 0.7 + 0.3 * k
     c.warp = .Some(Stance { at: P { x, y }, x: grown, y: grown })
     c.veil = a.flow.load
-    c.print(fitted(song.title, 34.0, .Bold, room), P { x, y: y - 112.0 }, 34.0, .Bold, WHITE, 0.5)
-    c.print(fitted(song.artist, 20.0, .Plain, room), P { x, y: y - 74.0 }, 20.0, .Plain, faded(WHITE, 0.85), 0.5)
+    c.print(fitted(song.named(a.settings.native), 34.0, .Bold, room), P { x, y: y - 112.0 }, 34.0, .Bold, WHITE, 0.5)
+    c.print(fitted(song.singer(a.settings.native), 20.0, .Plain, room), P { x, y: y - 74.0 }, 20.0, .Plain, faded(WHITE, 0.85), 0.5)
     let card = Area { x: x - 190.0, y: y - 44.0, w: 380.0, h: 150.0 }
     c.shadow(Area { x: card.x, y: card.y + 5.0, w: card.w, h: card.h }, 14.0, 24.0, 0x99000000, SLANT)
     c.slab(card, 14.0, BASE)
@@ -62,7 +62,7 @@ fn App.draw_load(a: App, mut c: Paint) needs { Mac } {
     let _ = c.stars_tag(P { x: x - wide / 2.0, y: y + 166.0 }, stars, 14.0)
     c.print("mapped by ${song.mapper}", P { x, y: y + 194.0 }, 14.0, .Plain, faded(WHITE, 0.75), 0.5)
     let mods = a.play.game.map.mods
-    if !mods.none() { c.print(mods.names(), P { x, y: y + 220.0 }, 16.0, .Bold, GOOD, 0.5) }
+    if !mods.none() { c.hexes(mods, P { x, y: y + 223.0 }, 24.0, 0.5) }
     if a.play.board.flashes { c.print("this map may have flashing lights", P { x, y: y + 306.0 }, 14.0, .Bold, WARN, 0.5) }
     let turn = (a.now * 1.1).fract().to_f32()
     c.ring(P { x, y: y + 264.0 }, 15.0, 3.0, 0x33FFFFFF)
@@ -76,12 +76,21 @@ fn App.draw_lobby(a: App, mut c: Paint) needs { Mac } {
     a.draw_backdrop(mut c)
     if a.flow.select > 0.01 && !a.library.songs.is_empty() { a.draw_select(mut c) }
     a.draw_load(mut c)
+    if a.settings.snow { a.draw_snow(mut c) }
     a.draw_waves(mut c)
-    if a.flow.menu > 0.01 { a.draw_menu(mut c) }
+    if a.flow.menu > 0.01 {
+        a.draw_jets(mut c)
+        a.draw_menu(mut c)
+    }
     a.draw_mark(mut c)
     if a.retro() && a.screen is .Select { a.draw_charms(mut c) }
+    a.draw_deeds(mut c)
     a.draw_piles(mut c)
+    a.draw_radio(mut c)
+    a.draw_market(mut c)
+    a.draw_gate(mut c)
     a.draw_options(mut c)
     a.draw_quit(mut c)
     a.draw_asks(mut c)
+    a.draw_crown(mut c)
 }

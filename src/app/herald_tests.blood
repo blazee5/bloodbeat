@@ -1,0 +1,20 @@
+namespace bloosu
+
+const TOLD: str = "HTTP/2 302 \r\nserver: github.com\r\nlocation: https://github.com/blazee5/bloosu/releases/tag/v0.10.1\r\ncache-control: no-cache\r\n\r\n"
+
+test "the newest release is read from where GitHub points" {
+    assert version_in(TOLD) == .Some("0.10.1")
+    assert version_in("HTTP/2 302 \r\nlocation: https://github.com/blazee5/bloosu/releases/tag/v0.1") == .None
+    assert version_in("HTTP/2 302 \r\nlocation: https://github.com/blazee5/bloosu/releases/tag/vnext\r\n") == .None
+    assert version_in("HTTP/2 200 \r\n\r\n") == .None
+    assert version_in("") == .None
+}
+
+test "versions are compared as numbers, not as text" {
+    assert is_newer("0.10.0", "0.9.0")
+    assert !is_newer("0.9.0", "0.10.0")
+    assert is_newer("0.10.1", "0.10")
+    assert !is_newer("0.10.0", "0.10")
+    assert !is_newer("0.10.0", "0.10.0")
+    assert is_newer("1.0.0", "0.99.9")
+}

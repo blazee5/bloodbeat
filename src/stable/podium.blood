@@ -148,7 +148,7 @@ fn App.draw_worn(a: App, mut c: Paint, s: Sheet, d: Dye, gone: f64) needs { Mac 
     c.veil = perfect
     if a.whole_combo() { if a.pic("ranking-perfect") is .Some(p) { c.pin(p, s.at(if old { 320.0 } else { 416.0 }, 688.0), P { x: 0.5, y: 0.5 }, s.k, WHITE) } }
     c.step_in(s, gone, 1)
-    a.draw_number(mut c, s, "${added(g.total(), gone)}", 210.0, 128.0 + up, 1.3)
+    a.draw_number(mut c, s, "${added(a.scored(g.total(), g.map.objects.len()), gone)}", 210.0, 128.0 + up, 1.3)
     let counts = g.counts()
     let kind = g.map.kind_of_play()
     for i in 0..6u64 {
@@ -191,7 +191,7 @@ fn App.draw_flat(a: App, mut c: Paint, s: Sheet, d: Dye, gone: f64) needs { Mac 
     c.step_in(s, gone, 0)
     c.plate(s.area(10.0, 112.0, 602.0, 70.0), edge, d.bar)
     c.words(s, "Score", 26.0, 147.0, 30.0, .Plain, faded(d.bar_ink, 0.65), 0.0)
-    c.words(s, grouped(added(g.total(), gone)), 596.0, 147.0, 56.0, .Round, d.bar_ink, 1.0)
+    c.words(s, grouped(added(a.scored(g.total(), g.map.objects.len()), gone)), 596.0, 147.0, 56.0, .Round, d.bar_ink, 1.0)
     c.step_in(s, gone, 1)
     c.plate(s.area(10.0, 197.0, 602.0, 400.0), edge, d.panel)
     let counts = g.counts()
@@ -238,7 +238,7 @@ fn App.draw_podium(a: App, mut c: Paint, now: f64) needs { Mac } {
     if title is .None { c.words(s, "Ranking", s.w - 32.0, 48.0, 58.0, .Plain, WHITE, 1.0) }
     let low = (r.pad / s.k).max(6.0)
     let room = s.w - low - (if title is .None { 270.0 } else { 40.0 })
-    c.cut(s, "${song.artist} - ${song.title} [${song.charts[a.chart].name}]", low, 19.0, 26.0, .Plain, WHITE, room)
+    c.cut(s, "${song.singer(a.settings.native)} - ${song.named(a.settings.native)} [${song.charts[a.chart].name}]", low, 19.0, 26.0, .Plain, WHITE, room)
     c.cut(s, "Beatmap by ${song.mapper}", 6.0, 46.0, 20.5, .Plain, WHITE, room)
     c.cut(s, a.told_play(), 6.0, 69.0, 20.5, .Plain, WHITE, room)
     if title is .Some(p) { c.pin(p, s.at(s.w - 32.0, 0.0), P { x: 1.0 }, s.k, WHITE) }

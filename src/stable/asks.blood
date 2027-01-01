@@ -7,7 +7,7 @@ const ASK_VIOLET: u32 = 0xFFB966C0
 const ASK_WIDE: f32 = 723.0
 const ASK_TALL: f32 = 56.0
 const ASK_STEP: f32 = 80.0
-const ASK_KEYS: [u32; 6] = [18, 19, 20, 21, 23, 22]
+const ASK_KEYS: [u32; 9] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
 const DIMMED: u32 = 0xDC000000
 
 struct Ask { word: str, tone: u32 }
@@ -18,10 +18,26 @@ fn ask_area(r: Room, y: f32) -> Area {
 }
 
 fn App.asks(a: App) -> Vec<Ask> {
-    match a.panel {
-        .Quit => [Ask { word: "Yes", tone: ASK_RED }, Ask { word: "No", tone: ASK_GREY }],
-        .Deeds => [Ask { word: "Manage Collections", tone: ASK_GREEN }, Ask { word: if a.pile.is_empty() { "Show One Collection" } else { "Show All Beatmaps" }, tone: ASK_VIOLET }, Ask { word: "Options", tone: ASK_VIOLET }, Ask { word: "Cancel", tone: ASK_GREY }],
-        _ => [],
+    let ours = a.panel is .Doom && is_ours(a.home, a.library.songs[a.song].folder)
+    [a.ask_of(d, ours) for d in a.deeds()]
+}
+
+fn App.ask_of(a: App, d: Deed, ours: bool) -> Ask {
+    match d {
+        .Piles => Ask { word: "Manage Collections", tone: ASK_GREEN },
+        .Doom => Ask { word: "Delete...", tone: ASK_RED },
+        .Pile => Ask { word: if a.pile.is_empty() { "Show One Collection" } else { "Show All Beatmaps" }, tone: ASK_VIOLET },
+        .Clear => Ask { word: "Clear local scores", tone: ASK_VIOLET },
+        .Settings => Ask { word: "Options", tone: ASK_RED },
+        .Song => Ask { word: if ours { "Delete all difficulties" } else { "Hide all difficulties" }, tone: ASK_RED },
+        .Level => Ask { word: "Hide only this difficulty", tone: ASK_RED },
+        .Restore => Ask { word: "Show hidden beatmaps (${a.hidden.len()})", tone: ASK_GREEN },
+        .Mark => Ask { word: if a.last_here() == 0 { "Remove from Unplayed" } else { "Mark as Unplayed" }, tone: ASK_VIOLET },
+        .Wear => Ask { word: "Use these mods", tone: ASK_GREEN },
+        .Watch => Ask { word: "View replay", tone: ASK_GREEN },
+        .Drop => Ask { word: "Delete score", tone: ASK_RED },
+        .Yes => Ask { word: "Yes", tone: ASK_RED },
+        _ => Ask { word: if a.panel is .Quit | .Sure { "No" } else { "Cancel" }, tone: ASK_GREY },
     }
 }
 
@@ -37,34 +53,20 @@ fn asked(code: u32) -> Option<u64> {
     .None
 }
 
-fn App.reply(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
-    if a.panel is .Quit {
-        if i == 0 { a.quit = true } else { a.panel = .None }
-        return
-    }
-    match i {
-        0 => a.toggle_panel(.Piles),
-        1 => {
-            a.panel = .None
-            if a.pile.is_empty() { a.turn_fold(.Pile) } else { a.pick_pile("") }
-        }
-        2 => a.toggle_panel(.Options),
-        _ => { a.panel = .None }
-    }
-}
-
 fn App.touch_asks(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if t.kind != PRESSED { return }
-    if t.code == ESCAPE {
+    if t.code == ESCAPE || (t.code == F3 && a.panel is .Deeds) {
         a.panel = .None
         return
     }
     if t.code == ENTER || t.code == KEYPAD_ENTER {
-        if a.panel is .Quit { a.quit = true }
+        if a.panel is .Quit | .Sure { a.do_deed(.Yes) }
         return
     }
-    let i = if t.code == MOUSE { (a.spot_at(r) ?? WARMS) - SPOT_HALT } else { asked(t.code) ?? WARMS }
-    if i < a.asks().len() { a.reply(i) }
+    a.mute = true
+    let i = if t.code == MOUSE || t.code == CLICK_RIGHT { (a.spot_at(r) ?? WARMS) - SPOT_HALT } else { asked(t.code) ?? WARMS }
+    let all = a.deeds()
+    if i < all.len() { a.do_deed(all[i]) } else if (t.code == MOUSE || t.code == CLICK_RIGHT) && !a.retro() { a.panel = .None }
 }
 
 fn Paint.ask(mut c: Paint, area: Area, word: str, tone: u32, warm: f32, flash: f32) needs { Mac } {
@@ -88,9 +90,14 @@ fn App.draw_asks(a: App, mut c: Paint) needs { Mac } {
     let (r, s) = (c.room, c.room.sheet())
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(DIMMED, k))
     c.veil = k
-    if a.panel is .Quit { c.heading(s, ["Are you sure you want to exit bloosu?"]) } else {
+    if a.panel is .Quit { c.heading(s, [a.question()]) } else {
         let song = a.library.songs[a.song]
-        c.heading(s, ["${song.artist} - ${song.title}", "What do you want to do with this beatmap?"])
+        let asked = match a.panel {
+            .Sure => a.question(),
+            .Doom => if is_ours(a.home, song.folder) { "What do you want to delete?" } else { "This beatmap belongs to osu!, bloosu can only hide it." },
+            _ => if a.of_past is .Some(_) { "What do you want to do with this score?" } else { "What do you want to do with this beatmap?" },
+        }
+        c.heading(s, ["${song.singer(a.settings.native)} - ${song.named(a.settings.native)}${if a.sure is .Clear { " [${song.charts[a.chart].name}]" } else { "" }}", asked])
     }
     let all = a.asks()
     for i in 0..all.len() {

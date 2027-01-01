@@ -3,6 +3,8 @@ namespace bloosu
 const WITHOUT_SIZES: u32 = 20_191_106
 const WITH_STARS: u32 = 20_140_609
 const TICKS_BEFORE_1970: i64 = 621_355_968_000_000_000
+const TICKS_BEFORE_1601: u64 = 504_911_232_000_000_000
+const TARGETS_BIT: u64 = 1 << 23
 
 fn Tape.moment(mut t: Tape) -> i64 fails { BadReplay } { (t.take(8)?.load_u64_le(0).to_i64() - TICKS_BEFORE_1970) / 10_000_000 }
 
@@ -106,6 +108,31 @@ fn songs_dir(root: str) -> str needs { std.sys.Env, std.sys.Fs } {
     if std.sys.Fs.exists(dir) catch { std.sys.IoError { .. } => false } { dir } else { "$root/Songs" }
 }
 
+pub fn read_olds(bytes: [u8], tapes: Set<str>, dir: str) -> Vec<Past> fails { BadReplay } {
+    let t = Tape { bytes }
+    let _ = t.int()?
+    let out: Vec<Past> = []
+    for _ in 0..t.int()? {
+        let _ = t.text()?
+        for _ in 0..t.int()? {
+            let r = t.play()?
+            let ticks = t.bytes.load_u64_le(t.at - 8)
+            let file = "${r.map}-${ticks - std.num.min(TICKS_BEFORE_1601, ticks)}.osr"
+            let _ = t.take(if r.bits & TARGETS_BIT != 0 { 20 } else { 12 })?
+            if r.mode != 0 && r.mode != 3 { continue }
+            out.push(r.past(if tapes.contains(file) { "$dir/$file" } else { "" }))
+        }
+    }
+    out
+}
+
+fn read_scores(root: str) -> Vec<Past> needs { std.sys.Fs } fails { std.sys.IoError, BadReplay } {
+    if !std.sys.Fs.exists("$root/scores.db")? { return [] }
+    let tapes: Set<str> = Set.new()
+    for e in std.sys.Fs.list("$root/Data/r") catch { std.sys.IoError { .. } => [] } { tapes.insert(e.name.clone()) }
+    read_olds(std.sys.Fs.read("$root/scores.db")?, tapes, "$root/Data/r")?
+}
+
 pub fn read_stable(root: str) -> Library needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, BadReplay } {
     let dir = songs_dir(root)
     let songs: Vec<Song> = []
@@ -118,7 +145,12 @@ pub fn read_stable(root: str) -> Library needs { std.sys.Env, std.sys.Fs } fails
     }
     let piles: Vec<Pile> = []
     if std.sys.Fs.exists("$root/collection.db")? { piles = read_piles(std.sys.Fs.read("$root/collection.db")?)? }
-    Library { root: root.clone(), songs, skins, pasts: [], piles }
+    let l = Library { root: root.clone(), songs, skins, piles }
+    l.pasts = read_scores(root) catch { std.sys.IoError { .. } | BadReplay.Truncated | BadReplay.Malformed => {
+        l.trouble = "cannot read $root/scores.db"
+        []
+    } }
+    l
 }
 
 pub fn read_folders(dir: str) -> Vec<Song> needs { std.sys.Fs } {

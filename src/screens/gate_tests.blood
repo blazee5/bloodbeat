@@ -1,0 +1,126 @@
+namespace bloosu
+
+fn at_gate() -> App {
+    let a = three_songs()
+    a.screen = .Menu
+    a.panel = .Gate
+    a.gate.proof = "s"
+    a
+}
+
+fn someone() -> Member { Member { pass: Pass { id: "12", secret: "abc", token: "t", renew: "r", until: 9 }, player: Player { id: 3, name: "Someone", books: [Standing { pp: 100.0, rank: 5 }, Standing {}, Standing {}, Standing { pp: 7.0 }] } } }
+
+fn App.typed(mut a: App, text: str) { for c in text.chars() { a.type_gate(c) } }
+
+test "the two fields take only what osu! gives" {
+    let a = at_gate()
+    a.typed(" 12x3\n4ё")
+    assert a.gate.id == "1234" && a.gate.secret.is_empty()
+    a.gate.second = true
+    a.typed("aB 3\t$")
+    assert a.gate.secret == "aB3$" && a.gate.id == "1234"
+    assert shorter("aё") == "a" && shorter("") == ""
+}
+
+test "one button signs in through the app all players share" {
+    provide { std.sys.MemFs, Mac } {
+        let a = at_gate()
+        a.do_gate(GATE_ENTER)
+        let .Enter(turn, pass, proof) = a.asks[0] else { return assert false }
+        assert a.gate.waits && turn == a.gate.turn && pass.id == OURS && pass.shared() && proof == "s"
+        a.hear_gate(.Heard(turn + 1))
+        assert !a.gate.heard
+        a.hear_gate(.Heard(turn))
+        assert a.gate.heard
+        a.do_gate(GATE_STOP)
+        a.gate.proof = "s2"
+        a.knock()
+        assert a.gate.waits && !a.gate.heard
+    }
+}
+
+test "the fields of an own app are typed in only where they are seen" {
+    provide { std.sys.MemFs, Mac } {
+        let a = at_gate()
+        let key = Touch { kind: TYPED, code: '7' }
+        a.touch_gate(key, Room { w: 1280.0, h: 720.0 })
+        assert a.gate.id.is_empty()
+        a.do_gate(GATE_OWN)
+        a.touch_gate(key, Room { w: 1280.0, h: 720.0 })
+        assert a.gate.id == "7"
+    }
+}
+
+test "a player with an own app keeps it, one with the shared app has nothing to fill in" {
+    let a = at_gate()
+    a.remember_me(someone())
+    assert a.gate.own && a.app_pass().secret == "abc"
+    let b = at_gate()
+    let m = someone()
+    m.pass.id = OURS.clone()
+    m.pass.secret = ""
+    b.remember_me(m)
+    assert !b.gate.own && b.gate.id.is_empty() && b.my_name() == "Someone"
+}
+
+test "signing in with an own app starts only with both fields and a random proof" {
+    let a = at_gate()
+    a.gate.own = true
+    a.knock()
+    a.gate.id = "12"
+    a.knock()
+    assert a.asks.is_empty() && !a.gate.waits && a.gate.second
+    a.gate.secret = "abc"
+    a.gate.proof = ""
+    a.knock()
+    assert a.asks.is_empty() && !a.gate.waits
+    a.gate.proof = "s"
+    a.knock()
+    assert a.gate.waits && a.asks.len() == 1
+    let .Enter(turn, pass, proof) = a.asks[0] else { return assert false }
+    assert turn == a.gate.turn && pass.id == "12" && pass.secret == "abc" && pass.token.is_empty() && proof == "s"
+}
+
+test "a cancelled sign-in lets nobody in later" {
+    provide { std.sys.MemFs, Mac } {
+        let a = at_gate()
+        a.knock()
+        let old = a.gate.turn
+        a.do_gate(GATE_STOP)
+        assert !a.gate.waits && a.gate.proof.is_empty()
+        a.hear_gate(.Welcome(old, someone()))
+        assert a.gate.member is .None
+        a.hear_gate(.Shut(old, .Stopped))
+        assert a.gate.snag is .None
+    }
+}
+
+test "signing out forgets the player here and at osu!" {
+    provide { std.sys.MemFs, Mac } {
+        let a = at_gate()
+        a.home = "/home"
+        keep_member(a.home, someone())?
+        a.remember_me(read_member(a.home)?)
+        assert a.my_name() == "Someone" && a.book().rank == 5
+        a.settings.mode = 1
+        assert a.book().pp == 7.0
+        let turn = a.gate.turn
+        a.sign_out()
+        assert a.gate.member is .None && a.gate.turn > turn && a.my_name() == "Guest" && !a.gate.own
+        assert read_member(a.home)?.pass.token.is_empty()
+        assert a.asks[a.asks.len() - 1] is .Leave(_)
+        a.hear_gate(.Welcome(turn, someone()))
+        assert a.gate.member is .None
+    }
+}
+
+test "without a connection the saved player stays, with a refused token it does not" {
+    provide { std.sys.MemFs, Mac } {
+        let a = at_gate()
+        a.remember_me(someone())
+        a.hear_gate(.Shut(a.gate.turn, .Offline))
+        assert a.my_name() == "Someone" && a.gate.snag == .Some(.Offline)
+        a.hear_gate(.Shut(a.gate.turn, .Refused))
+        assert a.my_name() == "Guest" && a.gate.id == "12" && a.gate.secret == "abc"
+    }
+}

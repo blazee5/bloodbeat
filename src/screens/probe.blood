@@ -1,0 +1,120 @@
+namespace bloosu
+
+pub struct Probe { text: str = "", held: bool = false, whole: bool = false, mods: Vec<bool> = [] }
+
+const PROBE_ROOM: u64 = 60
+const PROBE_WIDE: f32 = 280.0
+const FUN_PACK: u64 = 4
+
+fn words_in(text: str) -> Vec<str> { [w.clone() for w in std.text.ascii_lower_str(text).split(" ") if !w.is_empty()] }
+
+fn Card.terms(m: Card) -> str { "${m.title}\n${m.title.replace(" ", "")}\n${m.short}" }
+
+fn named_by(terms: str, words: Vec<str>) -> bool {
+    let all = std.text.ascii_lower_str(terms)
+    for w in words { if !all.contains(w) { return false } }
+    true
+}
+
+fn sifted_mods(text: str) -> Vec<bool> {
+    let words = words_in(text)
+    if words.is_empty() { return [] }
+    [named_by(m.terms(), words) for m in MODS]
+}
+
+fn sees(mods: Vec<bool>, i: u64) -> bool { mods.is_empty() || mods[i] }
+
+fn Probe.finds(p: Probe, one: Recipe) -> bool {
+    let words = words_in(p.text)
+    if words.is_empty() { return true }
+    let terms: Vec<str> = [one.preset.name.clone(), one.preset.about.clone()]
+    for i in one.mods.codes() { terms.push("${MODS[i].title}\n${MODS[i].short}\n${MODS[i].about}") }
+    named_by(std.text.join(terms, "\n"), words)
+}
+
+fn App.probing(a: App) -> bool { !a.retro() && a.panel is .Mods && a.probe.held && !a.tuning && a.sketch is .None }
+
+fn App.best_mod(a: App) -> u64 {
+    let text = std.text.ascii_lower_str(a.probe.text.trim())
+    if text.is_empty() { return std.u64.MAX }
+    let first = std.u64.MAX
+    for i in 0..MODS.len() {
+        if !a.offers(i) { continue }
+        if std.text.ascii_lower_str(MODS[i].short) == text || std.text.ascii_lower_str(MODS[i].title) == text { return i }
+        if first == std.u64.MAX { first = i }
+    }
+    first
+}
+
+fn App.probe_for(mut a: App, text: str) {
+    a.probe.text = text.clone()
+    a.probe.whole = false
+    a.probe.mods = sifted_mods(text)
+    a.preset_from = 0
+    a.row = a.best_mod()
+}
+
+fn App.hold_probe(mut a: App, held: bool) {
+    a.probe.held = held
+    a.probe.whole = false
+    a.row = if held { a.best_mod() } else { std.u64.MAX }
+}
+
+fn App.type_probe(mut a: App, code: u32) {
+    let text = if a.probe.whole { "" } else { a.probe.text.clone() }
+    if code < 32 || (code == 32 && text.is_empty()) || text.len() >= PROBE_ROOM { return }
+    std.text.push_scalar(mut text, code)
+    a.probe_for(text)
+}
+
+fn App.touch_probe(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
+    if a.retro() || !(a.sketch is .None) { return false }
+    if t.kind == PRESSED && t.code == TAB {
+        if !a.tuning { a.hold_probe(!a.probe.held) }
+        return true
+    }
+    if !a.probing() { return false }
+    if t.kind == TYPED {
+        if !a.mute { a.type_probe(t.code) }
+        return true
+    }
+    if t.kind != PRESSED || t.code >= MOUSE { return false }
+    match t.code {
+        UP | DOWN | LEFT_ARROW | RIGHT_ARROW | F1 => { return false }
+        ESCAPE => {
+            if a.probe.text.is_empty() { return false }
+            a.probe_for("")
+        }
+        BACKSPACE => a.probe_for(if a.probe.whole { "" } else { shortened(a.probe.text) }),
+        ENTER | KEYPAD_ENTER => {
+            a.enter_mods()
+            a.probe.whole = !a.probe.text.is_empty()
+        }
+        _ => {}
+    }
+    true
+}
+
+fn App.enter_mods(mut a: App) needs { Mac, std.sys.Fs } { if a.row < MODS.len() { a.flip_mod(a.row) } else if !a.retro() && a.probe.text.is_empty() { a.panel = .None } }
+
+fn probe_area(r: Room) -> Area {
+    let tune = tune_area(r)
+    Area { x: tune.x - 232.0 - PROBE_WIDE, y: tune.y, w: PROBE_WIDE, h: HEAD_H }
+}
+
+fn App.draw_probe(a: App, mut c: Paint) needs { Mac } {
+    let box = probe_area(c.room)
+    let y = box.y + box.h / 2.0
+    let ink = if a.tuning { 0.5 } else { 1.0 }
+    let live = a.probing()
+    c.rim(box, 8.0, lit(BRIGHT, a.warm[SPOT_PROBE]), if live { ROSE } else { 0 }, if live { 1.5 } else { 0.0 })
+    c.icon(ICON_SEARCH, P { x: box.x + box.w - 26.0, y }, 15.0, faded(WHITE, 0.8 * ink))
+    let from = box.x + 18.0
+    let text = tail_of(a.probe.text, 14.0, box.w - 70.0)
+    let wide = measure(text, 14.0, .Plain)
+    if text.is_empty() { c.write(if live { "type to search" } else { "tab to search..." }, P { x: from, y }, 14.0, .Plain, faded(WHITE, 0.5 * ink), 0.0) } else {
+        if live && a.probe.whole { c.plate(Area { x: from - 2.0, y: y - 10.0, w: wide + 4.0, h: 20.0 }, 3.0, faded(ROSE, 0.55)) }
+        c.write(text, P { x: from, y }, 14.0, .Plain, faded(WHITE, ink), 0.0)
+    }
+    if live && !a.probe.whole && (a.now * 1.6).fract() < 0.6 { c.plate(Area { x: from + 1.0 + wide, y: y - 9.0, w: 2.0, h: 18.0 }, 1.0, WHITE) }
+}

@@ -2,7 +2,7 @@ namespace bloosu
 
 const CHOICE: f32 = 28.0
 const MOST_CHOICES: u64 = 7
-const NO_SKIN: str = "built in"
+const OWN_SKIN: str = "Blood"
 const ANY_SKIN: str = "random skin"
 
 struct Choice { at: u64, name: str }
@@ -12,16 +12,14 @@ fn Knob.lists(k: Knob) -> bool { k.dial is .Skin | .Words(_) }
 fn App.skin_names(a: App) -> Vec<str> {
     let own = [s.name.clone() for s in a.library.skins]
     own.sort_by { a, b => std.text.ascii_lower_str(a).cmp(std.text.ascii_lower_str(b)) }
-    let out = [BLOODY.clone()]
-    for name in own { out.push(name.clone()) }
-    out
+    own
 }
 
 fn App.choices(a: App, i: u64) -> Vec<Choice> {
     let all: Vec<str> = []
     match KNOBS[i].dial {
         .Skin => {
-            all.push(NO_SKIN.clone())
+            all.push(OWN_SKIN.clone())
             all.push(ANY_SKIN.clone())
             for name in a.skin_names() { all.push(name.clone()) }
         }
@@ -95,7 +93,7 @@ fn App.unroll(mut a: App, i: u64) {
 
 fn App.any_skin(mut a: App) -> str {
     let others: Vec<str> = []
-    for name in a.skin_names() { if name != a.settings.skin && name != BLOODY { others.push(name.clone()) } }
+    for name in a.skin_names() { if name != a.settings.skin { others.push(name.clone()) } }
     if others.is_empty() { a.settings.skin.clone() } else { others[a.draw_lot() % others.len()].clone() }
 }
 

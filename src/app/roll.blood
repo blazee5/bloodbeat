@@ -10,7 +10,7 @@ const FLING: f64 = 0.285
 const LAZIEST: f64 = 100.0
 const PRECISE: u32 = 1
 
-@derive(Copy, Eq) pub enum Roll { Songs, Board, Options }
+@derive(Copy, Eq) pub enum Roll { Songs, Board, Options, Tunes, Offers }
 
 @derive(Copy) pub struct Drift { at: f32 = 0.0, to: f32 = 0.0, slow: f64 = STEADY }
 
@@ -35,13 +35,15 @@ pub fn Drift.fling(mut d: Drift, speed: f64, most: f32) {
     d.aim(to, ((to - d.at).to_f64() / speed).clamp(TOUCHPAD, FLING))
 }
 
-fn Touch.pace(t: Touch) -> f64 { if t.code == PRECISE { TOUCHPAD } else { WHEEL } }
+fn Touch.pace(t: Touch) -> f64 { if t.code & PRECISE != 0 { TOUCHPAD } else { WHEEL } }
 
 fn App.drift(a: App, roll: Roll) -> Drift {
     match roll {
         .Songs => a.scroll,
         .Board => a.stack,
         .Options => a.slid,
+        .Tunes => a.tuned_to,
+        .Offers => a.market.roll,
     }
 }
 
@@ -50,6 +52,8 @@ fn App.send_off(mut a: App, roll: Roll, d: Drift) {
         .Songs => { a.scroll = d }
         .Board => { a.stack = d }
         .Options => { a.slid = d }
+        .Tunes => { a.tuned_to = d }
+        .Offers => { a.market.roll = d }
     }
 }
 
@@ -58,8 +62,13 @@ fn App.reach_of(a: App, r: Room, roll: Roll) -> Reach {
     let (top, tall) = (a.crest(r), a.rows_tall(r))
     match roll {
         .Songs => Reach { rail: Area { x: r.w - 9.0, y: top + 10.0, w: 5.0, h: r.h - top - 210.0 }, most: a.rack().whole(), at },
-        .Board => Reach { rail: Area { x: if a.retro() { ROW_WIDE * a.grow + 2.0 } else { 5.0 }, y: a.rows_top(), w: 5.0, h: tall }, most: (a.board.len().to_f32() * a.row_step() - (if a.retro() { 5.0 * a.grow } else { GAP }) - tall).max(0.0), at },
+        .Board => Reach { rail: Area { x: if a.retro() { ROW_WIDE * a.grow + 2.0 } else { 5.0 }, y: a.rows_top(), w: 5.0, h: tall }, most: (a.rows().to_f32() * a.row_step() - (if a.retro() { 5.0 * a.grow } else { GAP }) - tall).max(0.0), at },
+        .Offers => a.market_reach(r),
         .Options => Reach { rail: if a.retro() { Area { x: a.panel_wide() - 8.0, y: 4.0, w: 5.0, h: r.h - 8.0 } } else { Area { x: PANEL - 9.0, y: ROWS, w: 5.0, h: r.h - ROWS - 10.0 } }, most: a.slide_end(), at },
+        .Tunes => {
+            let box = a.tunes_area(r)
+            Reach { rail: Area { x: box.x + box.w - 9.0, y: box.y + 8.0, w: 5.0, h: box.h - 16.0 }, most: (a.tunes.len().to_f32() * a.tune_line() + RADIO.2 * 2.0 - box.h).max(0.0), at }
+        }
     }
 }
 

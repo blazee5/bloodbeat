@@ -1,0 +1,20 @@
+namespace bloosu
+
+fn reel() -> Reel {
+    let keys: [u8; 7] = [0, LEFT, LEFT | HELD, LEFT | RIGHT | SMOKE, IDLE_KEYS, RIGHT, LEFT]
+    Reel { frames: [Frame { at: i.to_f64() * 100.0, spot: P { x: i.to_f32() }, keys: keys[i] } for i in 0..keys.len()] }
+}
+
+test "a trace is a click only where a key goes down, and frames between them are not" {
+    let all = reel().traces(0.0, 1000.0)
+    assert all.len() == 5
+    assert [t.fresh for t in all] == [0, LEFT, RIGHT, 0, LEFT]
+    assert [t.keys for t in all] == [0, LEFT, LEFT | RIGHT, RIGHT, LEFT]
+}
+
+test "a window in the middle knows what was held before it" {
+    let all = reel().traces(150.0, 500.0)
+    assert [t.at for t in all] == [300.0, 500.0]
+    assert all[0].fresh == RIGHT && all[1].fresh == 0
+    assert reel().traces(700.0, 900.0).is_empty() && (Reel { frames: [] }).traces(0.0, 900.0).is_empty()
+}

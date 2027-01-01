@@ -47,7 +47,7 @@ fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
     c.veil = k
     c.slide = P { y: (1.0 - k) * -30.0 }
     c.print(if failed { "failed" } else if a.drill is .Some(_) { "practice" } else { "paused" }, P { x: r.w / 2.0, y: top - 106.0 }, 40.0, .Bold, if failed { 0xFFFF7088 } else { WHITE }, 0.5)
-    c.print(fitted("${song.artist} – ${song.title}", 16.0, .Plain, r.w * 0.7), P { x: r.w / 2.0, y: top - 64.0 }, 16.0, .Plain, faded(WHITE, 0.75), 0.5)
+    c.print(fitted("${song.singer(a.settings.native)} – ${song.named(a.settings.native)}", 16.0, .Plain, r.w * 0.7), P { x: r.w / 2.0, y: top - 64.0 }, 16.0, .Plain, faded(WHITE, 0.75), 0.5)
     c.print(song.charts[a.chart].title(a.play.game.map.lanes), P { x: r.w / 2.0, y: top - 40.0 }, 14.0, .Bold, faded(WHITE, 0.75), 0.5)
     for i in 0..orders.len() {
         let h = a.warm[SPOT_HALT + i]
@@ -210,44 +210,11 @@ fn Paint.come(mut c: Paint, k: f32) {
     c.slide = P { x: (1.0 - k) * 80.0 }
 }
 
-fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
-    if a.retro() {
-        a.draw_podium(mut c, now)
-        return
-    }
-    let r = c.room
-    let song = a.library.songs[a.song]
-    let chart = song.charts[a.chart]
-    let gone = now - a.since
-    c.ramp(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xFF3A1620, 0xFF12070B, false, 0.0)
-    c.cover(a.leaned(r), 0.0, a.soft, a.light)
-    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0x40000000, arrives(gone, 0.0, 0.5)))
+fn App.draw_numbers(a: App, mut c: Paint, from: P, wide: f32, gone: f64, grown: f64) needs { Mac } {
     let p = a.play
+    let (x, y) = (from.x, from.y)
     let s = p.game.score
-    let mods = p.game.map.mods
     let t = s.tally
-    let grown = counted(gone)
-    let y = r.h / 2.0 - 292.0
-    a.draw_wheel(mut c, P { x: r.w / 2.0 - 340.0, y: r.h / 2.0 - 36.0 }, 190.0, now)
-    let x = r.w / 2.0 - 90.0
-    let wide: f32 = 640.0
-    c.come(arrives(gone, 0.05, 0.6))
-    c.print(fitted(song.title, 32.0, .Bold, wide), P { x: x + 22.0, y: y + 22.0 }, 32.0, .Bold, WHITE, 0.0)
-    c.print(fitted(song.artist, 17.0, .Plain, wide), P { x: x + 16.0, y: y + 54.0 }, 17.0, .Plain, faded(WHITE, 0.85), 0.0)
-    let tag = c.stars_tag(P { x: x + 10.0, y: y + 86.0 }, p.strength.stars, 13.0)
-    let name = fitted(chart.title(p.game.map.lanes), 15.0, .Bold, wide * 0.6)
-    c.print(name, P { x: x + 20.0 + tag, y: y + 86.0 }, 15.0, .Bold, WHITE, 0.0)
-    c.print(fitted("mapped by ${song.mapper}", 13.0, .Plain, 200.0), P { x: x + 32.0 + tag + measure(name, 15.0, .Bold), y: y + 86.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.0)
-    c.come(arrives(gone, 0.1, 0.6))
-    c.print(grouped((p.game.total().to_f64() * grown).round().to_u64()), P { x: x - 2.0, y: y + 148.0 }, 64.0, .Bold, WHITE, 0.0)
-    let after = x + 22.0 + measure(grouped(p.game.total()), 64.0, .Bold)
-    if !mods.none() {
-        let label = mods.names()
-        c.slab(Area { x: after, y: y + 128.0, w: measure(label, 15.0, .Bold) + 28.0, h: 30.0 }, 7.0, 0xFFB2FF66)
-        c.write(label, P { x: after + 14.0, y: y + 143.0 }, 15.0, .Bold, INK, 0.0)
-    }
-    let note = if a.watches() { a.replay_name() } else if a.record { "new best" } else { "" }
-    c.print(note, P { x: after, y: y + 172.0 }, 15.0, .Bold, if a.record { 0xFFFFD35A } else { faded(WHITE, 0.7) }, 0.0)
     let third = (wide - 20.0) / 3.0
     let best = std.num.max(p.game.full.best, 1)
     let most = p.strength.most(p.game.map).max(1.0)
@@ -263,12 +230,51 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     if p.game.map.mode == CATCH {
         c.write("Health", P { x: chart_area.x + 32.0, y: chart_area.y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
         a.draw_life(mut c, Area { x: chart_area.x + 26.0, y: chart_area.y + 36.0, w: wide - 56.0, h: 72.0 }, 3.0, GOOD, arrives(gone, 0.5, 1.2))
-    } else {
-        let (mean, width) = spread(p.slips)
-        c.write("Timing", P { x: chart_area.x + 32.0, y: chart_area.y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
-        c.write("${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, ±${fixed(width, 1)}", P { x: chart_area.x + wide - 18.0, y: chart_area.y + 18.0 }, 12.5, .Plain, faded(WHITE, 0.75), 1.0)
-        draw_spread(mut c, p.slips, p.game.windows, Area { x: chart_area.x + 26.0, y: chart_area.y + 32.0, w: wide - 56.0, h: 58.0 }, arrives(gone, 0.5, 1.2))
+        return
     }
+    let (mean, width) = spread(p.slips)
+    c.icon(ICON_RIGHT, P { x: chart_area.x + 78.0 + 8.0, y: chart_area.y + 18.0 }, 9.0, faded(WHITE, if a.over_panel(c.room) { 1.0 } else { 0.5 }))
+    c.write("Timing", P { x: chart_area.x + 32.0, y: chart_area.y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
+    c.write("${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, ±${fixed(width, 1)}", P { x: chart_area.x + wide - 18.0, y: chart_area.y + 18.0 }, 12.5, .Plain, faded(WHITE, 0.75), 1.0)
+    draw_spread(mut c, p.slips, p.game.windows, Area { x: chart_area.x + 26.0, y: chart_area.y + 32.0, w: wide - 56.0, h: 58.0 }, arrives(gone, 0.5, 1.2))
+}
+
+fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
+    if a.retro() {
+        a.draw_podium(mut c, now)
+        return
+    }
+    let r = c.room
+    let song = a.library.songs[a.song]
+    let chart = song.charts[a.chart]
+    let gone = now - a.since
+    c.ramp(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xFF3A1620, 0xFF12070B, false, 0.0)
+    c.cover(a.leaned(r), 0.0, a.soft, a.light)
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0x40000000, arrives(gone, 0.0, 0.5)))
+    let p = a.play
+    let mods = p.game.map.mods
+    let grown = counted(gone)
+    let y = r.h / 2.0 - 292.0
+    a.draw_wheel(mut c, P { x: r.w / 2.0 - 340.0, y: r.h / 2.0 - 36.0 }, 190.0, now)
+    let x = r.w / 2.0 - 90.0
+    let wide: f32 = 640.0
+    c.come(arrives(gone, 0.05, 0.6))
+    c.print(fitted(song.named(a.settings.native), 32.0, .Bold, wide), P { x: x + 22.0, y: y + 22.0 }, 32.0, .Bold, WHITE, 0.0)
+    c.print(fitted(song.singer(a.settings.native), 17.0, .Plain, wide), P { x: x + 16.0, y: y + 54.0 }, 17.0, .Plain, faded(WHITE, 0.85), 0.0)
+    let tag = c.stars_tag(P { x: x + 10.0, y: y + 86.0 }, p.strength.stars, 13.0)
+    let name = fitted(chart.title(p.game.map.lanes), 15.0, .Bold, wide * 0.6)
+    c.print(name, P { x: x + 20.0 + tag, y: y + 86.0 }, 15.0, .Bold, WHITE, 0.0)
+    c.print(fitted("mapped by ${song.mapper}", 13.0, .Plain, 200.0), P { x: x + 32.0 + tag + measure(name, 15.0, .Bold), y: y + 86.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.0)
+    c.come(arrives(gone, 0.1, 0.6))
+    let total = a.scored(p.game.total(), p.game.map.objects.len())
+    c.print(grouped((total.to_f64() * grown).round().to_u64()), P { x: x - 2.0, y: y + 148.0 }, 64.0, .Bold, WHITE, 0.0)
+    let after = x + 22.0 + measure(grouped(total), 64.0, .Bold)
+    if !mods.none() {
+        c.hexes(mods, P { x: after, y: y + 143.0 }, 30.0, 0.0)
+    }
+    let note = if a.watches() { a.replay_name() } else if a.record { "new best" } else { "" }
+    c.print(note, P { x: after, y: y + 172.0 }, 15.0, .Bold, if a.record { 0xFFFFD35A } else { faded(WHITE, 0.7) }, 0.0)
+    if a.stats { a.draw_stats(mut c, P { x, y: y + 200.0 }, wide, now - a.stats_at) } else { a.draw_numbers(mut c, P { x, y }, wide, if a.stats_at > 0.0 { now - a.stats_at + 0.1 } else { gone }, grown) }
     c.veil = 1.0
     c.slide = P { y: (1.0 - arrives(gone, 0.0, 0.5)) * 110.0 }
     c.foot()
@@ -282,7 +288,7 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
 fn App.touch_results(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if t.kind != PRESSED { return }
     let over = if t.code == MOUSE { a.spot_at(r) ?? WARMS } else { WARMS }
-    if t.code == a.settings.retry || t.code == SPACE || over == SPOT_RETRY {
+    if t.code == a.settings.retry || t.code == SPACE || (t.with() == CTRL && t.code == KEY_R) || over == SPOT_RETRY {
         a.start()
         return
     }
@@ -292,6 +298,12 @@ fn App.touch_results(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     }
     if t.code == F2 || over == SPOT_SAVE {
         a.save_replay()
+        return
+    }
+    if !a.retro() && (t.code == ENTER || t.code == KEYPAD_ENTER || (t.code == ESCAPE && a.stats) || (t.code == MOUSE && a.over_panel(r))) {
+        a.stats = !a.stats
+        a.stats_at = a.now
+        a.awake = a.now + 3.0
         return
     }
     if t.code == ESCAPE || t.code == ENTER || over == SPOT_BACK { a.leave() }

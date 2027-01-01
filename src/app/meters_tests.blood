@@ -1,0 +1,83 @@
+namespace bloosu
+
+fn menu_of(style: u64) -> App {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Menu, now: 10.0 }
+    a.settings.style = style
+    a
+}
+
+test "one notch of the wheel is one percent, a quick spin goes faster and a pause slows it down again" {
+    let l = Loud {}
+    assert l.roll(1.0, false, 1.0) == 1.0
+    let quick = l.roll(1.0, false, 1.05) + l.roll(1.0, false, 1.1) + l.roll(1.0, false, 1.15)
+    assert quick > 8.0 && quick < 12.0
+    let calm = Loud {}
+    for i in 0..5u64 { assert calm.roll(-1.0, false, i.to_f64()) == -1.0 }
+}
+
+test "small steps of a touchpad add up instead of being lost" {
+    let l = Loud {}
+    let sum = 0.0
+    for i in 0..30u64 { sum += l.roll(1.0, true, i.to_f64()) }
+    assert sum >= 2.0 && sum <= 3.0
+}
+
+test "the wheel changes the volume where there is no list to roll" {
+    let a = menu_of(0)
+    assert a.wheel_is_free()
+    a.panel = .Options
+    assert !a.wheel_is_free()
+    a.panel = .None
+    a.screen = .Select
+    assert !a.wheel_is_free()
+    a.screen = .Play
+    assert a.wheel_is_free()
+    a.settings.wheel = false
+    assert !a.wheel_is_free()
+    a.halt = .Menu
+    assert a.wheel_is_free()
+}
+
+test "plain arrows change the volume in the stable look only, and never when they hit notes" {
+    assert !menu_of(0).arrow_is_free(UP) && menu_of(1).arrow_is_free(UP)
+    let a = menu_of(1)
+    a.screen = .Play
+    assert a.arrow_is_free(UP)
+    a.settings.left = UP
+    assert !a.arrow_is_free(UP) && a.arrow_is_free(DOWN)
+}
+
+test "a circle is under the pointer only while it is shown, and never in the middle of a play" {
+    for style in 0..2u64 {
+        let a = menu_of(style)
+        let r = Room { w: 1280.0, h: 800.0 }
+        for i in 0..a.meters().len() {
+            let area = a.meter_area(r, i)
+            assert area.x >= 0.0 && area.y >= 0.0 && area.x + area.w <= r.w && area.y + area.h <= r.h
+            a.pointer = P { x: area.x + area.w / 2.0, y: area.y + 10.0 }
+            a.loud.at = -10.0
+            assert a.meter_at(r) is .None
+            a.show_meters()
+            assert a.meter_at(r) == .Some(a.meters()[i].0)
+            a.pointer = P { x: area.x + 1.0, y: area.y + 1.0 }
+            assert a.meter_at(r) is .None
+        }
+        a.pointer = P { x: a.meter_area(r, 0).x + 40.0, y: a.meter_area(r, 0).y + 40.0 }
+        assert a.meter_at(r) is .Some(_)
+        a.screen = .Play
+        assert a.meter_at(r) is .None
+    }
+}
+
+test "the circles open on the overall volume and the arrows walk over them" {
+    let a = menu_of(0)
+    a.loud.on = .Effects
+    a.show_meters()
+    assert a.loud.on is .Master
+    for want in [Tweak.Music, .Interface, .Effects, .Master] {
+        a.next_meter(true)
+        assert a.loud.on == want
+    }
+    a.next_meter(false)
+    assert a.loud.on is .Effects
+}

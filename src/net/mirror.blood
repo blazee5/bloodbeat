@@ -1,0 +1,91 @@
+namespace bloosu
+
+const MIRROR: str = "https://osu.direct"
+const COVERS: str = "https://assets.ppy.sh/beatmaps"
+const VOICES: str = "https://b.ppy.sh/preview"
+const PAGE_OF: u64 = 30
+const STATES: [(str, str); 6] = [("Any", ""), ("Ranked", "1,2"), ("Qualified", "3"), ("Loved", "4"), ("Pending", "0,-1"), ("Graveyard", "-2")]
+const TASTES: [(str, str); 7] = [("Relevance", ""), ("Title", "title"), ("Artist", "artist"), ("Difficulty", "beatmaps.difficulty_rating"), ("Ranked", "ranked_date"), ("Plays", "play_count"), ("Favourites", "favourite_count")]
+const TASTE_RANKED: u64 = 4
+const LONGEST_NAME: u64 = 120
+
+@derive(Copy, Eq) pub struct Wish { mode: u64 = 0, rank: u64 = 1, taste: u64 = TASTE_RANKED, up: bool = false }
+
+pub struct Rung { name: str, mode: u64, stars: f64, md5: str, length: f64, size: f64, approach: f64, hard: f64, drain: f64, notes: u64 }
+
+pub struct Offer { id: u64, title: str, artist: str, mapper: str, status: str, bpm: f64, plays: u64, likes: u64, date: i64, film: bool, story: bool, rungs: Vec<Rung>, owned: bool = false }
+
+pub fn Wish.url(w: Wish, host: str, text: str, from: u64) -> str {
+    let out = "$host/api/v2/search?amount=$PAGE_OF&offset=$from&mode=${w.mode}"
+    let words = text.trim()
+    if !words.is_empty() {
+        out.push("&q=")
+        std.url.encode_component(mut out, words)
+    }
+    if w.rank > 0 { out.push("&status=${STATES[w.rank % STATES.len()].1}") }
+    if w.taste > 0 { out.push("&sort=${TASTES[w.taste % TASTES.len()].1}:${if w.up { "asc" } else { "desc" }}") }
+    out
+}
+
+fn moment(text: Option<str>) -> i64 {
+    let .Some(s) = text else { return 0 }
+    let t = std.time.parse_rfc3339(s) catch { std.Malformed { .. } => return 0 }
+    t.ns / 1000000000
+}
+
+fn read_rung(c: std.json.Cursor) -> Rung fails { std.json.Bad } {
+    Rung {
+        name: c.str_or("version", "")?,
+        mode: c.u64_or("mode_int", 0)?,
+        stars: c.f64_or("difficulty_rating", 0.0)?,
+        md5: c.opt_str("checksum")? ?? "",
+        length: c.f64_or("total_length", 0.0)? * 1000.0,
+        size: c.f64_or("cs", 0.0)?,
+        approach: c.f64_or("ar", 0.0)?,
+        hard: c.f64_or("accuracy", 0.0)?,
+        drain: c.f64_or("drain", 0.0)?,
+        notes: c.u64_or("count_circles", 0)? + c.u64_or("count_sliders", 0)? + c.u64_or("count_spinners", 0)?,
+    }
+}
+
+fn read_offer(c: std.json.Cursor) -> Offer fails { std.json.Bad } {
+    let rungs: Vec<Rung> = []
+    let all = c.field("beatmaps")?
+    while all.next_elem()? is .Some(one) {
+        let rung = read_rung(one)?
+        if rung.mode <= MANIA { rungs.push(move rung) }
+    }
+    rungs.sort_by { x, y => order(x.stars, y.stars) }
+    let ranked = c.opt_str("ranked_date")?
+    Offer {
+        id: c.field("id")?.as_u64()?,
+        title: c.str_or("title", "")?,
+        artist: c.str_or("artist", "")?,
+        mapper: c.str_or("creator", "")?,
+        status: c.str_or("status", "")?,
+        bpm: c.f64_or("bpm", 0.0)?,
+        plays: c.u64_or("play_count", 0)?,
+        likes: c.u64_or("favourite_count", 0)?,
+        date: moment(if ranked is .Some(_) { ranked } else { c.opt_str("last_updated")? }),
+        film: c.bool_or("video", false)?,
+        story: c.bool_or("storyboard", false)?,
+        rungs,
+    }
+}
+
+pub fn read_offers(text: str) -> (Vec<Offer>, u64) fails { std.json.Bad } {
+    let out: Vec<Offer> = []
+    let seen: u64 = 0
+    let all = std.json.Cursor.new(std.bytes.of_str(text))
+    while all.next_elem()? is .Some(one) {
+        seen += 1
+        let offer = read_offer(one)?
+        if !offer.rungs.is_empty() { out.push(move offer) }
+    }
+    (out, seen)
+}
+
+pub fn Offer.file(o: Offer) -> str {
+    let name = stem_of("${o.id} ${o.artist} - ${o.title}".replace("/", "_").replace("\\", "_"))
+    stem_of(name[..name.floor_char_boundary(std.num.min(name.len(), LONGEST_NAME))])
+}

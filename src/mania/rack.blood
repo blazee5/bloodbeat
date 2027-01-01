@@ -90,7 +90,9 @@ fn Play.draw_caps(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, at: f64) {
     }
 }
 
-fn Play.draw_tail(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, i: u64, now: f64, at: f64, m: Mist) {
+fn Play.cap_tone(p: Play, i: u64, end: bool, lost: bool, alpha: f32, plain: u32, s: Settings) -> u32 { if lost || !s.snapped { plain } else { faded(p.note_tone(i, end, plain, s), alpha) } }
+
+fn Play.draw_tail(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, s: Settings, i: u64, now: f64, at: f64, m: Mist) {
     let o = p.game.map.objects[i]
     let fate = p.game.fates[i]
     let lost = !fate.tracking && (fate.broken || fate.head is .Miss)
@@ -112,11 +114,11 @@ fn Play.draw_tail(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, i: u64, now: 
         if top > from { c.slice(d, body, Cut { x, w, low: from, high: top, foot: (top - from) / reach.max(1.0), head: 0.0 }, if body.id < PICTURES { tint } else { faded(own, 0.5) }, m, false) }
     }
     let from = end.max(bottom)
-    if end + over > from { c.slice(d, tail, Cut { x, w, low: from, high: end + over, foot: (from - end) / over, head: 1.0 }, if tail.id < PICTURES { tint } else { own }, m, false) }
-    c.slice(d, cap, Cut { x, w, low, high: low + tall }, if cap.id < PICTURES { tint } else { own }, m, false)
+    if end + over > from { c.slice(d, tail, Cut { x, w, low: from, high: end + over, foot: (from - end) / over, head: 1.0 }, p.cap_tone(i, true, lost, alpha, if tail.id < PICTURES { tint } else { own }, s), m, false) }
+    c.slice(d, cap, Cut { x, w, low, high: low + tall }, p.cap_tone(i, false, lost, alpha, if cap.id < PICTURES { tint } else { own }, s), m, false)
 }
 
-fn Play.draw_falls(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, at: f64) {
+fn Play.draw_falls(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, s: Settings, at: f64) {
     let m = p.mist(d)
     let now = depth_of(p.stage.turns, at)
     let (veil, slide) = (c.veil, c.slide)
@@ -124,7 +126,7 @@ fn Play.draw_falls(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, at: f64) {
         for i in p.falling(d, k, now, at) {
             p.tip(mut c, d, i, g.left_of(d, k) + g.wide[k] * g.scale(d) / 2.0, now, veil)
             if p.game.map.objects[i].kind is .Hold {
-                p.draw_tail(mut c, d, g, l, i, now, at, m)
+                p.draw_tail(mut c, d, g, l, s, i, now, at, m)
                 continue
             }
             let fate = p.game.fates[i]
@@ -132,7 +134,7 @@ fn Play.draw_falls(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, at: f64) {
             let alpha = if fate.done { 1.0 - part_of(at, fate.done_at, MISSED_FOR) } else { 1.0 }
             let pic = if g.notes[k].is_empty() { Pic {} } else { l.frame(g.notes[k], at) }
             let low = d.far(p.stage.falls[i].0 - now)
-            c.slice(d, pic, Cut { x: g.left_of(d, k), w: g.wide[k] * g.scale(d), low, high: low + g.high(d, pic) }, faded(if pic.id < PICTURES { WHITE } else { d.tone(k) }, alpha), m, false)
+            c.slice(d, pic, Cut { x: g.left_of(d, k), w: g.wide[k] * g.scale(d), low, high: low + g.high(d, pic) }, faded(p.note_tone(i, false, if pic.id < PICTURES { WHITE } else { d.tone(k) }, s), alpha), m, false)
         }
     }
     c.warp = .None
@@ -214,7 +216,7 @@ fn Play.draw_shelf(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, s: Settings,
     p.draw_back(mut c, d, g, at)
     if g.bar > 0.0 { for high in p.bars_ahead(d, at) { c.plate(d.span(d.x, d.w, high, high + g.bar * k), 0.0, g.tone("colourbarline", WHITE)) } }
     if g.under { p.draw_caps(mut c, d, g, l, at) }
-    p.draw_falls(mut c, d, g, l, at)
+    p.draw_falls(mut c, d, g, l, s, at)
     if !g.under { p.draw_caps(mut c, d, g, l, at) }
     if !g.bottom.is_empty() {
         let (pic, big) = (l.frame(g.bottom, at), STABLE * k)

@@ -1,0 +1,225 @@
+namespace bloosu
+
+@derive(Copy, Eq) pub enum Deed { Piles, Pile, Doom, Clear, Settings, Play, Song, Level, Restore, Mark, Wear, Watch, Drop, Yes, Cancel }
+
+pub fn read_hidden(home: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let path = "${folder(home)}/hidden.json"
+    if std.sys.Fs.exists(path)? { std.json.decode<Vec<str>>(std.sys.Fs.read_text(path)?)? } else { [] }
+}
+
+pub fn write_hidden(home: str, hidden: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(folder(home))?
+    std.sys.Fs.write_atomic("${folder(home)}/hidden.json", std.bytes.of_str(std.json.encode(hidden)))?
+}
+
+pub fn spared(songs: [Song], gone: [str]) -> Vec<Song> {
+    let out: Vec<Song> = []
+    let lost: Set<str> = Set.new()
+    for m in gone { lost.insert(m.clone()) }
+    for s in songs {
+        let one = s.clone()
+        one.charts = [c.clone() for c in s.charts if !lost.contains(c.md5)]
+        if !one.charts.is_empty() { out.push(move one) }
+    }
+    out
+}
+
+fn Past.on(p: Past, c: Chart, mode: u64) -> bool { c.is(p.chart) && p.mode == mode }
+
+fn App.own_scores(a: App) -> u64 {
+    let c = a.library.songs[a.song].charts[a.chart]
+    let n: u64 = 0
+    for p in a.library.pasts { if p.own && p.on(c, a.mode_of(c)) { n += 1 } }
+    n
+}
+
+fn is_ours(home: str, dir: str) -> bool {
+    let songs = "${folder(home)}/Songs/"
+    dir.starts_with(songs) && dir.len() > songs.len() && is_safe(dir[songs.len()..]) && !dir[songs.len()..].contains("/")
+}
+
+fn App.past_deeds(a: App, p: Past) -> Vec<Deed> {
+    let out: Vec<Deed> = []
+    if p.played() is .Some(m) && !m.lasting().none() { out.push(.Wear) }
+    if !p.replay.is_empty() { out.push(.Watch) }
+    if p.own { out.push(.Drop) }
+    if a.retro() { out.push(.Cancel) }
+    out
+}
+
+fn App.deeds(a: App) -> Vec<Deed> {
+    if a.panel is .Deeds && a.of_past is .Some(i) { return a.past_deeds(a.library.pasts[i]) }
+    let out: Vec<Deed> = []
+    match a.panel {
+        .Deeds if a.pinned is .Some(_) && !a.retro() => { out = [.Play, .Piles, .Mark, .Clear, .Level, .Song] }
+        .Deeds => if a.retro() { out = [.Piles, .Doom, .Mark, .Pile, .Clear, .Settings, .Cancel] } else {
+            out = [.Piles, .Settings]
+            if !a.hidden.is_empty() { out.push(.Restore) }
+            for d in [Deed.Song, .Play, .Mark, .Clear, .Level] { out.push(d) }
+        },
+        .Doom => {
+            out = [.Song, .Level]
+            if !a.hidden.is_empty() { out.push(.Restore) }
+            out.push(.Cancel)
+        }
+        .Quit | .Sure => { out = [.Yes, .Cancel] }
+        _ => {}
+    }
+    out
+}
+
+fn Mods.lasting(m: Mods) -> Mods {
+    let out = m
+    for one in [Mod.Auto, .Cinema] { if out.has(one) { out = out.toggled(one) } }
+    out
+}
+
+fn App.ask_about(mut a: App, past: Option<u64>) needs { Mac } {
+    a.toggle_panel(.Deeds)
+    a.of_past = past
+    a.pinned = .Some(a.pointer)
+    if a.deeds().is_empty() { a.panel = .None }
+}
+
+fn App.drop_past(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
+    let gone = a.library.pasts[i].clone()
+    let left = [a.library.pasts[k].clone() for k in 0..a.library.pasts.len() if k != i]
+    write_scores(a.home, [p.clone() for p in left if p.own]) catch { std.sys.IoError { .. } => {
+        a.say("cannot save in ${folder(a.home)}")
+        return
+    } }
+    if !gone.replay.is_empty() { std.sys.Fs.remove(play_file(a.home, gone.replay)) catch { std.sys.IoError { .. } => {} } }
+    a.library.pasts = left
+    a.of_past = .None
+    a.rank()
+    a.say("score deleted")
+}
+
+fn App.beside_gone(a: App, gone: Vec<str>) -> str {
+    let charts = a.library.songs[a.song].charts
+    for i in 1..charts.len() {
+        let c = charts[(a.chart + i) % charts.len()]
+        if !gone.contains(c.md5) { return c.hash.clone() }
+    }
+    if a.shelves.is_empty() { return "" }
+    let (shelf, entry) = a.beside(true)
+    let e = a.shelves[shelf].entries[entry]
+    a.library.songs[e.song].charts[e.charts[0]].hash.clone()
+}
+
+fn App.part_with(mut a: App, gone: Vec<str>) needs { Mac, std.sys.Fs } {
+    let next = a.beside_gone(gone)
+    let left = Library { root: a.library.root.clone(), songs: spared(a.library.songs, gone), skins: a.library.skins.clone(), pasts: [p.clone() for p in a.library.pasts if !p.own], piles: a.library.piles.clone(), presets: a.library.presets.clone() }
+    let empty = left.songs.is_empty()
+    a.refill(move left, next)
+    if empty { a.go(.Menu) }
+}
+
+fn App.keep_hidden(mut a: App) needs { Mac, std.sys.Fs } { write_hidden(a.home, a.hidden) catch { std.sys.IoError { .. } => a.say("cannot save in ${folder(a.home)}") } }
+
+fn App.hide_maps(mut a: App, maps: Vec<str>, told: str) needs { Mac, std.sys.Fs } {
+    for m in maps { if !a.hidden.contains(m) { a.hidden.push(m.clone()) } }
+    a.keep_hidden()
+    a.part_with(maps)
+    a.say(told)
+}
+
+fn App.drop_song(mut a: App) needs { Mac, std.sys.Fs } {
+    let song = a.library.songs[a.song].clone()
+    if !is_ours(a.home, song.folder) { return }
+    std.sys.Fs.remove_tree(song.folder) catch { std.sys.IoError { path, .. } => {
+        a.say("cannot remove $path")
+        return
+    } }
+    let gone: Vec<str> = []
+    for s in a.library.songs { if s.folder == song.folder { for c in s.charts { gone.push(c.md5.clone()) } } }
+    a.part_with(gone)
+    a.say("deleted ${song.named(a.settings.native)}")
+}
+
+fn App.clear_scores(mut a: App) needs { Mac, std.sys.Fs } {
+    let c = a.library.songs[a.song].charts[a.chart].clone()
+    let gone = [p.clone() for p in a.library.pasts if p.own && p.on(c, a.mode_of(c))]
+    let left = [p.clone() for p in a.library.pasts if !(p.own && p.on(c, a.mode_of(c)))]
+    write_scores(a.home, [p.clone() for p in left if p.own]) catch { std.sys.IoError { .. } => {
+        a.say("cannot save in ${folder(a.home)}")
+        return
+    } }
+    for p in gone { if !p.replay.is_empty() { std.sys.Fs.remove(play_file(a.home, p.replay)) catch { std.sys.IoError { .. } => {} } } }
+    a.library.pasts = left
+    a.rank()
+    a.say("${gone.len()} ${if gone.len() == 1 { "score" } else { "scores" }} deleted")
+}
+
+fn App.do_deed(mut a: App, d: Deed) needs { Mac, std.sys.Fs } {
+    match d {
+        .Piles => a.toggle_panel(.Piles),
+        .Settings => a.toggle_panel(.Options),
+        .Doom => a.toggle_panel(.Doom),
+        .Yes => {
+            if a.panel is .Quit {
+                a.quit = true
+                return
+            }
+            a.panel = .None
+            match a.sure {
+                .Song => a.drop_song(),
+                .Drop => { if a.of_past is .Some(i) { a.drop_past(i) } }
+                _ => a.clear_scores(),
+            }
+        }
+        .Clear => if a.own_scores() == 0 {
+            a.panel = .None
+            a.say("no scores from bloosu on this difficulty")
+        } else { a.ask_sure(.Clear) },
+        .Song => if is_ours(a.home, a.library.songs[a.song].folder) { a.ask_sure(.Song) } else {
+            a.panel = .None
+            let song = a.library.songs[a.song].clone()
+            a.hide_maps([c.md5.clone() for c in song.charts], "${song.named(a.settings.native)} is hidden, its files stay in osu!")
+        },
+        .Level => {
+            a.panel = .None
+            let chart = a.library.songs[a.song].charts[a.chart].clone()
+            a.hide_maps([chart.md5.clone()], "${chart.name} is hidden")
+        }
+        .Restore => {
+            a.panel = .None
+            a.hidden = []
+            a.keep_hidden()
+            a.fresh.again = true
+        }
+        .Pile => {
+            a.panel = .None
+            if a.pile.is_empty() { a.turn_fold(.Pile) } else { a.pick_pile("") }
+        }
+        .Play => {
+            a.panel = .None
+            a.start_chosen()
+        }
+        .Mark => {
+            a.panel = .None
+            let on = a.last_here() == 0
+            a.mark_played(on)
+        }
+        .Wear => {
+            a.panel = .None
+            if a.of_past is .Some(i) && a.library.pasts[i].played() is .Some(m) { a.mods = m.lasting() }
+            a.peek()
+        }
+        .Watch => {
+            a.panel = .None
+            if a.of_past is .Some(i) { let _ = a.open_past(i, false) }
+        }
+        .Drop => a.ask_sure(.Drop),
+        .Cancel => { a.panel = .None }
+    }
+}
+
+fn App.ask_sure(mut a: App, d: Deed) needs { Mac } {
+    a.toggle_panel(.Sure)
+    a.sure = d
+    let n = a.own_scores()
+    a.doubt = if d is .Song { "Delete this song and its files?" } else if d is .Drop { "Delete this score?" } else { "Delete $n ${if n == 1 { "score" } else { "scores" }} of this difficulty?" }
+}
+
+fn App.question(a: App) -> str { if a.sure is .Song | .Clear | .Drop { a.doubt.clone() } else if a.retro() { "Are you sure you want to exit bloosu?" } else { "Quit Bloosu?" } }

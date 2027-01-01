@@ -28,7 +28,10 @@ fn App.halt_place(a: App, r: Room, i: u64) -> Area {
 
 fn App.over_halt(a: App, r: Room, i: u64, at: P) -> bool { if a.retro() { a.halt_place(r, i).holds(at) } else { a.halt_place(r, i).catches(at) } }
 
-fn App.marked(a: App, r: Room) -> Option<u64> { if !a.retro() || a.pointer.far(a.rest) <= 2.0 || a.over_halt(r, a.row, a.pointer) { .Some(a.row) } else { .None } }
+fn App.marked(a: App, r: Room) -> Option<u64> {
+    if !(a.halt is .Menu | .Failed) { return .None }
+    if !a.retro() || a.pointer.far(a.rest) <= 2.0 || a.over_halt(r, a.row, a.pointer) { .Some(a.row) } else { .None }
+}
 
 fn App.quits_at(a: App) -> u64 {
     let orders = a.orders()

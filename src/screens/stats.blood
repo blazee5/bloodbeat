@@ -1,0 +1,110 @@
+namespace bloosu
+
+const MINT: u32 = 0xFF66FFCC
+const HEAT_DOTS: u64 = 33
+const INNER: f32 = 0.8
+const LIGHTEN: f32 = 0.95
+const STATS_TALL: f32 = 352.0
+
+pub struct HeatMap { dots: Vec<u32>, most: u32 = 0 }
+
+pub fn heat_map(aims: Vec<Shot>) -> HeatMap {
+    let out = HeatMap { dots: Vec.filled(HEAT_DOTS * HEAT_DOTS, 0u32) }
+    let middle = (HEAT_DOTS - 1).to_f32() / 2.0
+    for s in aims {
+        if s.first { continue }
+        let at = s.turned.rotated(-std.f32.PI / 4.0).times(middle * INNER)
+        let (x, y) = ((middle + at.x).round(), (middle + at.y).round())
+        if x < 0.0 || y < 0.0 || x >= HEAT_DOTS.to_f32() || y >= HEAT_DOTS.to_f32() { continue }
+        let i = y.to_u64() * HEAT_DOTS + x.to_u64()
+        out.dots[i] += 1
+        out.most = std.num.max(out.most, out.dots[i])
+    }
+    out
+}
+
+pub fn heat_tone(n: u32, most: u32) -> u32 {
+    let amount = rushed((0.2 * (n.to_f32() / 10.0).min(1.0) + 0.8 * n.to_f32() / std.num.max(most, 1).to_f32()).min(1.0))
+    faded(mixed(MINT, WHITE, (amount - LIGHTEN).max(0.0)), (amount / LIGHTEN).min(1.0))
+}
+
+fn App.over_panel(a: App, r: Room) -> bool { a.pointer.x > r.w / 2.0 - 160.0 && a.pointer.x < r.w / 2.0 + 560.0 && a.pointer.y > r.h / 2.0 - 92.0 && a.pointer.y < r.h / 2.0 - 92.0 + STATS_TALL }
+
+pub fn pay_parts(got: Pay, most: Pay, falls: bool) -> Vec<(str, f64)> {
+    if falls { return [("Difficulty", if most.whole > 0.0 { got.whole / most.whole } else { 0.0 })] }
+    let out: Vec<(str, f64)> = []
+    for (name, have, whole) in [("Aim", got.aim, most.aim), ("Speed", got.speed, most.speed), ("Accuracy", got.exact, most.exact), ("Flashlight Bonus", got.light, most.light), ("Reading", got.reading, most.reading)] { if whole > 0.00001 { out.push((name.clone(), have / whole)) } }
+    out
+}
+
+fn draw_heat_map(mut c: Paint, h: HeatMap, middle: P, side: f32, grown: f32) needs { Mac } {
+    let r = side * INNER / 2.0
+    c.disc(middle, r, 0xFF202624)
+    c.ring(middle, r, 2.0, WHITE)
+    let reach = side / 2.0
+    let way = reach * (std.f32.PI / 4.0).cos()
+    c.bar(middle, -std.f32.PI / 4.0, -reach, side, 2.0, WHITE)
+    c.bar(middle, std.f32.PI / 4.0, -reach, side, 2.0, faded(WHITE, 0.6))
+    let tip = P { x: middle.x + way, y: middle.y - way }
+    c.bar(tip, std.f32.PI, 0.0, 10.0, 2.0, WHITE)
+    c.bar(tip, std.f32.PI / 2.0, 0.0, 10.0, 2.0, WHITE)
+    c.write("Overshoot", P { x: tip.x + 2.0, y: tip.y - 9.0 }, 11.0, .Plain, faded(WHITE, 0.85), 0.5)
+    c.write("Undershoot", P { x: middle.x - way - 2.0, y: middle.y + way + 9.0 }, 11.0, .Plain, faded(WHITE, 0.85), 0.5)
+    let step = side / HEAT_DOTS.to_f32()
+    for i in 0..h.dots.len() {
+        if h.dots[i] == 0 { continue }
+        let at = P { x: middle.x + ((i % HEAT_DOTS).to_f32() + 0.5) * step - side / 2.0, y: middle.y + ((i / HEAT_DOTS).to_f32() + 0.5) * step - side / 2.0 }
+        if at.far(middle) <= r { c.disc(at, step / 2.0 * grown, heat_tone(h.dots[i], h.most)) } else { c.icon(ICON_CLOSE, at, step * 1.5 * grown, 0xCCFF6666) }
+    }
+}
+
+fn App.draw_stats(a: App, mut c: Paint, from: P, wide: f32, gone: f64) needs { Mac } {
+    let p = a.play
+    let map = p.game.map
+    let falls = map.lanes > 0
+    let got = p.strength.pay(map, p.haul())
+    let most = p.strength.pay(map, p.strength.flawless(map))
+    let parts = pay_parts(got, most, falls)
+    let grown = arrives(gone, 0.15, 0.9)
+    let tall: f32 = 52.0 + std.num.max(parts.len(), 2).to_f32() * 20.0
+    c.come(arrives(gone, 0.0, 0.5))
+    let top = Area { x: from.x - 16.0 - (tall - 68.0) / 2.0 * SLANT, y: from.y, w: wide, h: tall }
+    c.slab(top, 9.0, faded(BASE, 0.94))
+    c.write("Performance Breakdown", P { x: top.x + 30.0, y: top.y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
+    for i in 0..parts.len() {
+        let part = parts[i].1.clamp(0.0, 1.0).to_f32()
+        let y = top.y + 44.0 + i.to_f32() * 20.0
+        c.write(parts[i].0, P { x: top.x + 28.0, y }, 13.0, .Plain, WHITE, 0.0)
+        c.plate(Area { x: top.x + 142.0, y: y - 2.5, w: 180.0, h: 5.0 }, 2.5, faded(WHITE, 0.5))
+        if part > 0.0 { c.plate(Area { x: top.x + 142.0, y: y - 2.5, w: (180.0 * part * grown).max(5.0), h: 5.0 }, 2.5, MINT) }
+        c.write("${fixed(parts[i].1 * 100.0, 0)}%", P { x: top.x + 366.0, y }, 13.0, .Bold, WHITE, 1.0)
+    }
+    let right = top.x + wide - 28.0
+    for (i, name, value, tone) in [(0u64, "Achieved PP", p.pp, MINT), (1, "Maximum", most.whole, 0xFFB3B3B3u32)] {
+        let y = top.y + 44.0 + i.to_f32() * 20.0
+        c.write(name, P { x: top.x + 410.0, y }, 13.0, .Plain, tone, 0.0)
+        c.write(fixed(value, 0), P { x: right, y }, 13.0, .Plain, tone, 1.0)
+    }
+    c.come(arrives(gone, 0.06, 0.5))
+    let low = STATS_TALL - tall - 8.0
+    let y = top.y + tall + 8.0
+    let x = from.x - 16.0 - (y - from.y + (low - 68.0) / 2.0) * SLANT
+    let side = if falls { 0.0 } else { low + 30.0 }
+    let left = Area { x, y, w: wide - side - (if falls { 0.0 } else { 10.0 }), h: low }
+    c.slab(left, 9.0, faded(BASE, 0.94))
+    c.write("Timing Distribution", P { x: left.x + 38.0, y: y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
+    draw_spread(mut c, p.slips, p.game.windows, Area { x: left.x + 34.0, y: y + 36.0, w: left.w - 68.0, h: low - 122.0 }, grown)
+    let (mean, wobble) = spread(p.slips)
+    let none = p.slips.is_empty()
+    for (i, name, value) in [(0u64, "Average Hit Error", if none { "(not available)" } else { "${fixed(mean.abs(), 2)} ms ${if mean < 0.0 { "early" } else { "late" }}" }), (1, "Unstable Rate", if none { "(not available)" } else { fixed(wobble * 10.0, 2) })] {
+        let row = y + low - 42.0 + i.to_f32() * 20.0
+        c.write(name, P { x: left.x + 24.0, y: row }, 13.0, .Plain, WHITE, 0.0)
+        c.write(value, P { x: left.x + left.w - 38.0, y: row }, 13.0, .Bold, WHITE, 1.0)
+    }
+    if falls { return }
+    c.come(arrives(gone, 0.12, 0.5))
+    let card = Area { x: left.x + left.w + 10.0, y, w: side, h: low }
+    c.slab(card, 9.0, faded(BASE, 0.94))
+    c.write("Accuracy Heatmap", P { x: card.x + 38.0, y: y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
+    draw_heat_map(mut c, heat_map(p.aims), P { x: card.x + card.w / 2.0, y: y + 18.0 + low / 2.0 }, low - 62.0, grown)
+}

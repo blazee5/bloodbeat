@@ -32,10 +32,10 @@ test "the arrows steer the catcher and Shift dashes" {
     let keys = a.settings.keys_for(PLATE)
     assert [a.hand_of(k) for k in keys] == [GOES_LEFT, GOES_RIGHT, DASHES]
     p.press(1000.0, a.hand_of(RIGHT_ARROW), true)
-    p.press(1000.0, a.hand_of(SHIFT), true)
+    p.press(1000.0, a.hand_of(SHIFT_KEY), true)
     p.reach(1050.0)
     assert p.game.cursor.x == 306.0
-    p.press(1050.0, a.hand_of(SHIFT), false)
+    p.press(1050.0, a.hand_of(SHIFT_KEY), false)
     p.press(1050.0, a.hand_of(MOUSE), true)
     p.reach(1100.0)
     assert p.game.cursor.x == 356.0

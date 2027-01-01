@@ -12,7 +12,13 @@ fn fold_area(r: Room, i: u64) -> Area {
     Area { x: left + i.to_f32() * (wide + 8.0), y: 98.0, w: wide, h: 30.0 }
 }
 
+fn scope_area(r: Room) -> Area { Area { x: (wing(r) - 375.0).max(150.0), y: 252.0, w: 180.0, h: 38.0 } }
+
 fn fold_line(r: Room, fold: Fold, i: u64) -> Area {
+    if fold is .Rank {
+        let y = 294.0 + i.to_f32() * FOLD_STEP
+        return Area { x: scope_area(r).x + 10.0 - SLANT * (y - 252.0), y, w: 170.0, h: FOLD_STEP - 2.0 }
+    }
     let top = fold_area(r, match fold {
         .Group => 1,
         .Pile => 2,
@@ -25,12 +31,27 @@ fn fold_line(r: Room, fold: Fold, i: u64) -> Area {
 
 fn plus_area(line: Area) -> Area { Area { x: line.x + line.w - 38.0, y: line.y, w: 38.0, h: line.h } }
 
+fn App.fold_codes(a: App, fold: Fold) -> Vec<u64> {
+    let old = a.retro()
+    match fold {
+        .Sort => if old { OLD_SORT_LIST.to_vec() } else { SORT_LIST.to_vec() },
+        .Group => {
+            let out = if old { OLD_GROUP_LIST.to_vec() } else { GROUP_LIST.to_vec() }
+            if a.mode() == MANIA { out.push(GROUP_KEYS) }
+            if old { out.push(NOWHERE) }
+            out
+        }
+        _ => [],
+    }
+}
+
 fn App.fold_names(a: App, fold: Fold) -> Vec<str> {
     if a.retro() && !(fold is .None | .Pile) { return a.old_names(fold) }
     match fold {
-        .None | .Rank => [],
-        .Sort => SORTS.to_vec(),
-        .Group => GROUPS.to_vec(),
+        .None => [],
+        .Rank => SCOPES.to_vec(),
+        .Sort => [SORTS[i].clone() for i in a.fold_codes(fold)],
+        .Group => [GROUPS[i].clone() for i in a.fold_codes(fold)],
         .Pile => {
             let out: Vec<str> = ["All maps"]
             for p in a.piles { out.push(p.name.clone()) }
@@ -78,16 +99,17 @@ fn App.pick_line(mut a: App, fold: Fold, i: u64) needs { Mac, std.sys.Fs } {
             a.pick_pile(name)
             return
         }
-        .Sort => { a.settings.sort = at }
+        .Sort => { a.settings.sort = a.fold_codes(fold)[at] }
         .Group => {
-            if at >= GROUPS.len() {
+            let code = a.fold_codes(fold)[at]
+            if code == NOWHERE {
                 a.turn_fold(.Pile)
                 return
             }
-            a.settings.group = at
+            a.settings.group = code
         }
         .Rank => {
-            a.settings.order = at
+            a.pick_rank(at)
             a.stack.jump(0.0)
             a.keep()
             a.peek()
@@ -101,7 +123,7 @@ fn App.pick_line(mut a: App, fold: Fold, i: u64) needs { Mac, std.sys.Fs } {
 fn App.fold_value(a: App, fold: Fold) -> str {
     let own = a.retro()
     match fold {
-        .Rank => OLD_ORDERS[a.settings.order % OLD_ORDERS.len()].clone(),
+        .Rank => if own { OLD_ORDERS[a.old_rank()].clone() } else { SCOPES[a.scope()].clone() },
         .Sort if own => OLD_SORTS[a.settings.sort % OLD_SORTS.len()].clone(),
         .Group if own => OLD_GROUPS[a.settings.group % GROUPS.len()].clone(),
         .Sort => SORTS[a.settings.sort % SORTS.len()].clone(),

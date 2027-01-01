@@ -1,0 +1,110 @@
+namespace bloosu
+
+const KEY_S: u32 = 1
+const GROWS: f64 = 0.05
+const SNAP: f32 = 6.0
+
+fn App.toggle_sorting(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.sorting {
+        a.sorting = false
+        a.carried = .None
+        a.keep()
+        return
+    }
+    if !(a.screen is .Play) || !(a.halt is .None | .Still | .Menu) {
+        a.say("start a map or a replay to move its interface")
+        return
+    }
+    if a.halt is .None { if a.watches() { a.freeze() } else { a.stop(.Menu) } }
+    a.sorting = true
+}
+
+fn App.gem_now(a: App, r: Room, n: u64) -> Area needs { Mac } { a.settings.perch(a.perch_of(n)).area(a.gem_area(r, GEMS[n].0), r) }
+
+fn App.gem_at(a: App, r: Room, at: P) -> Option<u64> needs { Mac } {
+    let (found, least): (Option<u64>, f32) = (.None, std.f32.INFINITY)
+    for n in 0..GEMS.len() {
+        let box = a.gem_now(r, n)
+        let much = box.w * box.h
+        if a.belongs(GEMS[n].0) && box.inset(-4.0).holds(at) && much < least {
+            found = .Some(n)
+            least = much
+        }
+    }
+    found
+}
+
+pub fn kept_in(box: Area, r: Room) -> P { P { x: (-box.x).max(0.0) - (box.x + box.w - r.w).max(0.0), y: (-box.y).max(0.0) - (box.y + box.h - r.h).max(0.0) } }
+
+fn App.carry(mut a: App, r: Room, n: u64) needs { Mac } {
+    let p = a.settings.perch(a.perch_of(n))
+    p.x = ((a.pointer.x - a.grabbed.x) / r.w).to_f64()
+    p.y = ((a.pointer.y - a.grabbed.y) / r.h).to_f64()
+    let base = a.gem_area(r, GEMS[n].0)
+    let box = p.area(base, r)
+    let back = kept_in(box, r)
+    p.x += (back.x / r.w).to_f64()
+    p.y += (back.y / r.h).to_f64()
+    if (p.x.to_f32() * r.w).abs() < SNAP { p.x = 0.0 }
+    if (p.y.to_f32() * r.h).abs() < SNAP { p.y = 0.0 }
+    a.settings.seat(move p)
+}
+
+fn App.touch_sorting(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    if !a.sorting { return false }
+    if t.kind == PRESSED && t.code == ESCAPE {
+        a.toggle_sorting()
+        return true
+    }
+    if a.carried is .Some(n) && t.points() { a.carry(r, n) }
+    if t.kind == RELEASED && t.code == MOUSE { a.carried = .None }
+    let over = a.gem_at(r, a.pointer)
+    if t.kind == PRESSED && t.code == KEY_R && t.with() == SHIFT {
+        let own = a.perch_of(0)
+        a.settings.perches = [p.clone() for p in a.settings.perches if p.gem / OLD_PERCH != own / OLD_PERCH]
+    }
+    let n = over ?? return true
+    let p = a.settings.perch(a.perch_of(n))
+    if t.kind == SCROLLED {
+        p.size = ((p.size + (if t.y > 0.0 { GROWS } else { -GROWS })) * 100.0).round() / 100.0
+        p.size = p.size.clamp(SMALLEST, LARGEST)
+        a.settings.seat(move p)
+        return true
+    }
+    if t.kind != PRESSED { return true }
+    match t.code {
+        MOUSE => {
+            a.carried = .Some(n)
+            a.grabbed = P { x: a.pointer.x - p.x.to_f32() * r.w, y: a.pointer.y - p.y.to_f32() * r.h }
+        }
+        CLICK_RIGHT => a.settings.put(GEMS[n].1, 1.0 - a.settings.value(GEMS[n].1)),
+        KEY_R if t.with() == 0 => a.settings.seat(Perch { gem: a.perch_of(n) }),
+        _ => {}
+    }
+    true
+}
+
+fn App.draw_sorting(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let over = if a.carried is .Some(_) { a.carried } else { a.gem_at(r, a.pointer) }
+    for n in 0..GEMS.len() {
+        let (gem, id) = GEMS[n]
+        if !a.belongs(gem) { continue }
+        let box = a.gem_now(r, n).inset(-3.0)
+        let lit = over == .Some(n)
+        let shown = a.settings.value(id) > 0.5
+        c.frame(box, 4.0, faded(ROSE, if lit { 0.18 } else { 0.0 }), faded(if lit { ROSE } else { WHITE }, if lit { 1.0 } else if shown { 0.45 } else { 0.2 }), 1.5)
+        if !lit { continue }
+        let p = a.settings.perch(a.perch_of(n))
+        let text = "${KNOBS[knob_of(id)].name}, ${percent(p.size)}${if shown { "" } else { ", hidden" }}"
+        let wide = measure(text, 13.0, .Bold) + 16.0
+        let x = (box.x + box.w / 2.0 - wide / 2.0).clamp(4.0, r.w - wide - 4.0)
+        let y = if box.y > 34.0 { box.y - 28.0 } else { box.y + box.h + 4.0 }
+        c.plate(Area { x, y, w: wide, h: 24.0 }, 6.0, 0xF01B1315)
+        c.write(text, P { x: x + wide / 2.0, y: y + 12.0 }, 13.0, .Bold, WHITE, 0.5)
+    }
+    let told = "drag to move  ·  wheel to resize  ·  right click to show or hide  ·  R to put back, Shift+R all  ·  Esc to finish"
+    let wide = measure(told, 14.0, .Bold) + 32.0
+    c.plate(Area { x: r.w / 2.0 - wide / 2.0, y: r.h * 0.5 - 18.0, w: wide, h: 36.0 }, 10.0, 0xF01B1315)
+    c.write(told, P { x: r.w / 2.0, y: r.h * 0.5 }, 14.0, .Bold, WHITE, 0.5)
+}

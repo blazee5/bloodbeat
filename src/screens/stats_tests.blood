@@ -1,0 +1,29 @@
+namespace bloosu
+
+fn landed(x: f32, y: f32) -> Shot { Shot { at: 0.0, off: P {}, turned: P { x, y } } }
+
+fn dot(h: HeatMap, x: u64, y: u64) -> u32 { h.dots[y * HEAT_DOTS + x] }
+
+test "a hit past the middle of a note is up and right on the heat map, one before it is down and left" {
+    let h = heat_map([landed(1.0, 0.0), landed(-1.0, 0.0), landed(0.0, 0.0), landed(0.0, 0.0), landed(0.0, -1.0), Shot { at: 0.0, off: P {}, turned: P {}, first: true }])
+    let far = (16.0f32 * INNER * (std.f32.PI / 4.0).cos()).round().to_u64()
+    assert dot(h, 16 + far, 16 - far) == 1 && dot(h, 16 - far, 16 + far) == 1 && dot(h, 16 - far, 16 - far) == 1
+    assert dot(h, 16, 16) == 2 && h.most == 2
+    assert heat_map([landed(1.9, 1.9)]).most == 0
+}
+
+test "the place hit most is the brightest, and one hit can still be seen" {
+    assert heat_tone(20, 20) >> 24 == 255 && heat_tone(1, 20) >> 24 > 60 && heat_tone(1, 20) >> 24 < heat_tone(5, 20) >> 24
+}
+
+test "a perfect play gets all of every part, and parts that are not in the map are left out" {
+    let m = Beatmap.modded("$HEAD$CIRCLE\n300,300,9000,1,0\n100,100,9300,1,0\n400,50,9500,1,0\n", Mods {})?
+    let p = Play.new(move m)
+    p.earn(4)
+    let most = p.strength.pay(p.game.map, p.strength.flawless(p.game.map))
+    assert most.whole == p.strength.most(p.game.map) && most.whole > 0.0
+    let parts = pay_parts(most, most, false)
+    assert parts.len() >= 2
+    for (name, part) in parts { assert part == 1.0 && name != "Flashlight Bonus" }
+    assert pay_parts(Pay { whole: 30.0 }, Pay { whole: 40.0 }, true)[0].1 == 0.75
+}

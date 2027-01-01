@@ -62,7 +62,7 @@ test "mods of osu!stable replays are understood" {
     }
     let coop = Replay { mode: 3, version: 20260101, map: "", legacy: Tally {}, total: 0, best: 0, bits: 1 << 20 | 1 << 25 }
     assert (coop.asked() ?? Mods {}).names() == "FICLDS" && Replay { mode: 0, ..coop.clone() }.asked() is .None
-    for unknown in [1u64 << 21, 1 << 29] { assert Mods.from_old(unknown) is .None }
+    for unknown in [1u64 << 21, 1 << 29, 1 << 31] { assert Mods.from_old(unknown) is .None }
     for (one, _) in OLD_MODS { assert Mods.from_old(Mods {}.toggled(one).old_bits()) == .Some(Mods {}.toggled(one)) }
 }
 
@@ -81,9 +81,9 @@ test "a file name keeps no signs that a disk refuses" {
     assert file_name("Guest playing A/B - C: \"D\"? (e) [f]") == "Guest playing AB - C D (e) [f]"
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/out")?
-        assert free_path("/out", "x")? == "/out/x.osr"
+        assert free_path("/out", "x", "osr")? == "/out/x.osr"
         std.sys.Fs.write_atomic("/out/x.osr", [1u8])?
-        assert free_path("/out", "x")? == "/out/x (1).osr"
+        assert free_path("/out", "x", "osr")? == "/out/x (1).osr"
     }
 }
 

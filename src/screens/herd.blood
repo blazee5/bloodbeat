@@ -63,7 +63,7 @@ pub fn fled(gone: f64, now: f64) -> f32 {
     FLED * (1.0 - left * left)
 }
 
-fn App.head_who(a: App, i: u64) -> Who { Who { breed: .Head, one: a.settings.group, two: (a.shelves[i].label.order + LATER).to_u64() } }
+fn App.head_who(a: App, i: u64) -> Who { Who { breed: .Head, one: a.settings.group, two: if a.settings.group == GROUP_SOURCE { i } else { (a.shelves[i].label.order + LATER).to_u64() } } }
 
 fn Seat.who(e: Seat) -> Who { Who { breed: .Set, one: e.song, two: if e.solo { e.charts[0] + 1 } else { 0 } } }
 

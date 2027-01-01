@@ -1,0 +1,80 @@
+namespace bloosu
+
+test "a hidden difficulty goes away and a song with nothing left goes with it" {
+    let songs = [easy_and_hard("Alpha", 1.0), easy_and_hard("beta", 2.0)]
+    let left = spared(songs, ["Alpha 1", "beta 1", "beta 2"])
+    assert left.len() == 1 && left[0].title == "Alpha"
+    assert left[0].charts.len() == 1 && left[0].charts[0].name == "Hard"
+}
+
+test "only folders of Bloosu itself can be deleted" {
+    assert is_ours("/home", "/home/Bloosu/Songs/12 a - b")
+    for dir in ["", "/home/osu!/Songs/12 a - b", "/home/Bloosu/Songs/", "/home/Bloosu/Songs", "/home/Bloosu/Songs/..", "/home/Bloosu/Songs/a/b", "/home/Bloosu/Songs/../x"] { assert !is_ours("/home", dir) }
+}
+
+test "hidden maps are kept between starts" {
+    provide { std.sys.MemFs } {
+        assert read_hidden("/home")?.is_empty()
+        write_hidden("/home", ["a", "b"])?
+        assert read_hidden("/home")? == ["a", "b"]
+    }
+}
+
+test "after a difficulty goes the next one is chosen, and after a song the next song" {
+    let a = three_songs()
+    a.sift()
+    a.song = 1
+    a.seat()
+    assert a.beside_gone(["beta 1"]) == "beta 2"
+    a.chart = 1
+    assert a.beside_gone(["beta 2"]) == "beta 1"
+    assert a.beside_gone(["beta 1", "beta 2"]) == "7th 1"
+}
+
+test "scores are counted for one difficulty and only those made here" {
+    let a = three_songs()
+    a.library.pasts = [Past { chart: "Alpha 1", own: true }, Past { chart: "Alpha 1" }, Past { chart: "Alpha 2", own: true }, Past { chart: "Alpha 1", own: true, mode: MANIA }]
+    assert a.own_scores() == 1
+}
+
+test "the menu of a map offers to show hidden maps only when there are some" {
+    let a = three_songs()
+    a.panel = .Deeds
+    assert !a.deeds().contains(.Restore)
+    a.hidden = ["x"]
+    assert a.deeds().contains(.Restore)
+    a.settings.style = 1
+    a.panel = .Doom
+    assert a.deeds() == [.Song, .Level, .Restore, .Cancel]
+}
+
+test "a score offers its mods, its replay and, if it was made here, to be deleted" {
+    let a = three_songs()
+    a.library.pasts = [Past { chart: "Alpha 1", own: true, replay: "x", mods: "HD AT", rules: Mods {}.toggled(.Hidden).toggled(.Auto).json() }, Past { chart: "Alpha 1" }]
+    a.panel = .Deeds
+    a.of_past = .Some(0)
+    assert a.deeds() == [.Wear, .Watch, .Drop]
+    assert (a.library.pasts[0].played() ?? Mods {}).lasting() == Mods {}.toggled(.Hidden)
+    a.of_past = .Some(1)
+    assert a.deeds().is_empty()
+    a.settings.style = 1
+    assert a.deeds() == [.Cancel]
+}
+
+test "a map marked as not played stays so until the next play" {
+    let a = three_songs()
+    let c = a.library.songs[0].charts[0].clone()
+    a.library.songs[0].charts[0].played = 500
+    assert a.last_here() == 500
+    a.memos.insert(c.hash.clone(), Memo { chart: c.hash.clone(), unseen: 900 })
+    assert a.last_here() == 0
+    a.memos.insert(c.hash.clone(), Memo { chart: c.hash.clone(), unseen: 900, last: 1000 })
+    assert a.last_here() == 1000
+}
+
+test "a menu under the pointer stays on the screen" {
+    let r = Room { w: 1280.0, h: 800.0 }
+    for at in [P { x: 300.0, y: 200.0 }, P { x: 1270.0, y: 790.0 }, P { x: 1270.0, y: 20.0 }] {
+        for box in deed_areas(r, [.Play, .Piles, .Mark, .Clear, .Level, .Song], .Some(at)) { assert box.x >= 0.0 && box.x + box.w <= r.w && box.y >= 0.0 && box.y + box.h <= r.h }
+    }
+}

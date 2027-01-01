@@ -1,0 +1,165 @@
+namespace bloosu
+
+const LOVED_INK: u32 = 0xFF1B1315
+const OWNED_TONE: u32 = 0xFF6FB53A
+
+fn Paint.fetch_sign(mut c: Paint, at: P, size: f32, tone: u32) {
+    let k = size / 16.0
+    c.plate(Area { x: at.x - 1.25 * k, y: at.y - 7.0 * k, w: 2.5 * k, h: 9.0 * k }, 1.0 * k, tone)
+    c.chevron(P { x: at.x, y: at.y + 0.5 * k }, 5.0 * k, 2.5 * k, std.f32.PI / 2.0, tone)
+    c.plate(Area { x: at.x - 6.0 * k, y: at.y + 5.5 * k, w: 12.0 * k, h: 2.5 * k }, 1.0 * k, tone)
+}
+
+fn Paint.wait_sign(mut c: Paint, at: P, r: f32, now: f64, tone: u32) {
+    c.ring(at, r, r / 5.0, faded(tone, 0.2))
+    c.arc(at, r, r / 5.0, (now * 1.1).fract().to_f32(), 0.28, tone)
+}
+
+fn Load.part(l: Load) -> f32 { if l.whole == 0 { 0.0 } else { (l.got.to_f64() / l.whole.to_f64()).clamp(0.0, 1.0).to_f32() } }
+
+fn Paint.status_tag(mut c: Paint, at: P, text: str, size: f32, tone: u32, ink: u32) -> f32 needs { Mac } {
+    let w = measure(text, size, .Bold) + size * 1.3
+    c.plate(Area { x: at.x, y: at.y - size * 0.75, w, h: size * 1.5 }, size * 0.75, tone)
+    c.write(text, P { x: at.x + w / 2.0, y: at.y }, size, .Bold, ink, 0.5)
+    w
+}
+
+fn App.cover_of(a: App, o: Offer) -> str { if a.market.covers.lookup(o.id) ?? false { cover_file(a.larder, o.id) } else { "" } }
+
+fn App.draw_offer(a: App, mut c: Paint, area: Area, i: u64) needs { Mac } {
+    let o = a.market.offers[i]
+    let id = MARKET_LOT + i * LOT_PARTS
+    let (body, voice, fetch) = (a.heat(id + LOT_BODY), a.heat(id + LOT_VOICE), a.heat(id + LOT_FETCH))
+    let warm = body.warm.max(voice.warm).max(fetch.warm)
+    let cover = a.cover_of(o)
+    let load = a.load_of(o.id)
+    c.shadow(Area { x: area.x, y: area.y + 2.0, w: area.w, h: area.h }, 10.0, 10.0, 0x59000000, 0.0)
+    let side = if o.owned { OWNED_TONE } else { mixed(BRIGHT, ROSE, if load is .Some(_) { 0.5 } else { fetch.warm }) }
+    c.plate(area, 10.0, side)
+    let whole = Area { x: area.x, y: area.y, w: area.w - LOT_SIDE + 4.0, h: area.h }
+    let base = mixed(BASE, RAISED, 0.35 + 0.65 * warm)
+    c.plate(whole, 10.0, base)
+    c.thumb(whole, 10.0, cover, 0.8 + 0.1 * warm, 0.0)
+    c.ramp(Area { x: whole.x + LOT_TALL - 10.0, y: whole.y, w: whole.w - LOT_TALL + 10.0, h: whole.h }, 10.0, faded(base, 0.93), faded(base, 0.72), true, 0.0)
+    let hub = P { x: area.x + LOT_TALL / 2.0 - 5.0, y: area.y + LOT_TALL / 2.0 }
+    let sings = a.market.voice == .Some(o.id)
+    let shown = if sings { 1.0 } else { warm }
+    if shown > 0.01 {
+        c.plate(Area { x: area.x, y: area.y, w: LOT_TALL - 10.0, h: LOT_TALL }, 10.0, faded(0x90000000, shown))
+        if sings && !a.market.sings { c.wait_sign(hub, 15.0, a.now, WHITE) } else { c.icon(if sings { ICON_PAUSE } else { ICON_PLAY }, hub, 24.0 + 4.0 * voice.warm, faded(WHITE, shown)) }
+    }
+    let (x, room) = (area.x + LOT_TALL + 2.0, area.w - LOT_TALL - LOT_SIDE - 12.0)
+    c.print(fitted(o.title, 15.5, .Bold, room), P { x, y: area.y + 19.0 }, 15.5, .Bold, WHITE, 0.0)
+    c.print(fitted("by ${o.artist}", 12.5, .Bold, room), P { x, y: area.y + 38.0 }, 12.5, .Bold, faded(WHITE, 0.9), 0.0)
+    c.print(fitted("mapped by ${o.mapper}", 11.5, .Plain, room), P { x, y: area.y + 56.0 }, 11.5, .Plain, faded(WHITE, 0.75), 0.0)
+    let y = area.y + 85.0
+    let at = x + c.status_tag(P { x, y }, o.status, 10.5, status_tone(o.status), LOVED_INK) + 8.0
+    let told = "${count_of(o.plays)} plays"
+    let end = whole.x + whole.w - 12.0 - measure(told, 11.0, .Plain)
+    for k in 0..o.rungs.len() {
+        if at + 7.0 > end - 8.0 { break }
+        c.plate(Area { x: at, y: y - 7.0, w: 6.0, h: 14.0 }, 3.0, star_tone(o.rungs[k].stars))
+        at += 9.0
+    }
+    c.print(told, P { x: end, y }, 11.0, .Plain, faded(WHITE, 0.75), 0.0)
+    let key = P { x: area.x + area.w - LOT_SIDE / 2.0 + 2.0, y: area.y + area.h / 2.0 }
+    if load is .Some(n) {
+        let l = a.market.loads[n]
+        if l.whole == 0 || l.got >= l.whole { c.wait_sign(key, 10.0, a.now, WHITE) } else {
+            c.ring(key, 10.0, 2.5, faded(WHITE, 0.25))
+            c.arc(key, 10.0, 2.5, 0.0, l.part(), WHITE)
+        }
+    } else if o.owned { c.icon(ICON_RIGHT, key, 15.0 + 3.0 * fetch.warm, WHITE) } else { c.fetch_sign(key, 16.0 + 3.0 * fetch.warm, WHITE) }
+    let flash = body.flash.max(voice.flash).max(fetch.flash)
+    if flash > 0.01 { c.plate(area, 10.0, faded(WHITE, 0.25 * flash)) }
+}
+
+fn App.draw_rungs(a: App, mut c: Paint, r: Room) needs { Mac } {
+    let .Some(i) = a.market.picked else { return }
+    if i >= a.market.offers.len() { return }
+    let o = a.market.offers[i]
+    let card = a.lot_area(r, i)
+    let h = o.rungs.len().to_f32() * 24.0 + 16.0
+    let down = card.y + card.h + 4.0 + h < r.h - 8.0
+    let box = Area { x: card.x, y: if down { card.y + card.h + 4.0 } else { card.y - 4.0 - h }, w: card.w, h }
+    if card.y + card.h < a.lots_top(r) || card.y > r.h { return }
+    c.shadow(box, 10.0, 18.0, 0xB0000000, 0.0)
+    c.plate(box, 10.0, DEEP)
+    for n in 0..o.rungs.len() {
+        let s = o.rungs[n]
+        let y = box.y + 20.0 + n.to_f32() * 24.0
+        let x = box.x + 12.0 + c.stars_tag(P { x: box.x + 12.0, y }, s.stars, 11.0) + 8.0
+        let told = if s.mode == MANIA { "${fixed(s.size, 0)}K  ${clock(s.length)}" } else { "AR ${brief(s.approach)}  CS ${brief(s.size)}  ${clock(s.length)}" }
+        let end = box.x + box.w - 12.0
+        c.write(told, P { x: end, y }, 11.0, .Plain, faded(WHITE, 0.7), 1.0)
+        c.write(fitted(s.name, 12.5, .Bold, end - x - measure(told, 11.0, .Plain) - 10.0), P { x, y }, 12.5, .Bold, WHITE, 0.0)
+    }
+}
+
+fn App.market_words(a: App) -> str {
+    if a.market.snag is .Some(s) { return "Cannot search: ${s.told()}" }
+    if a.market.waits { "" } else { "... nope, nothing found." }
+}
+
+fn App.draw_market_head(a: App, mut c: Paint, box: Area) needs { Mac } {
+    c.plate(Area { x: box.x, y: box.y, w: box.w, h: MARKET_HEAD - 8.0 }, 14.0, BASE)
+    c.plate(Area { x: box.x, y: box.y + 30.0, w: box.w, h: MARKET_HEAD - 38.0 }, 0.0, BASE)
+    c.ramp(Area { x: box.x, y: box.y + MARKET_HEAD - 8.0, w: box.w, h: 14.0 }, 0.0, 0x80000000, 0, false, 0.0)
+    c.icon(ICON_SEARCH, P { x: box.x + 36.0, y: box.y + 32.0 }, 22.0, ROSE)
+    c.write("beatmap listing", P { x: box.x + 58.0, y: box.y + 32.0 }, 23.0, .Plain, WHITE, 0.0)
+    let file = file_area(box)
+    let h = a.heat(MARKET_FILE)
+    c.plate(file, 8.0, mixed(lit(BRIGHT, h.warm), WHITE, 0.4 * h.flash))
+    c.icon(ICON_FOLDER, P { x: file.x + 20.0, y: file.y + 16.0 }, 15.0, WHITE)
+    c.write("open a file", P { x: file.x + 36.0, y: file.y + 16.0 }, 13.0, .Bold, WHITE, 0.0)
+    let field = Area { x: box.x + 24.0, y: box.y + 60.0, w: box.w - 48.0, h: 40.0 }
+    let y = field.y + 20.0
+    c.plate(field, 8.0, DEEP)
+    let shown = fitted(a.market.text, 16.0, .Bold, field.w - 80.0)
+    if a.market.text.is_empty() { c.write("type in keywords...", P { x: field.x + 16.0, y }, 16.0, .Plain, faded(WHITE, 0.45), 0.0) } else { c.write(shown, P { x: field.x + 16.0, y }, 16.0, .Bold, WHITE, 0.0) }
+    if (a.now * 1.6).fract() < 0.6 { c.plate(Area { x: field.x + 14.0 + measure(shown, 16.0, .Bold), y: y - 10.0, w: 2.0, h: 20.0 }, 1.0, WHITE) }
+    if a.market.waits { c.wait_sign(P { x: field.x + field.w - 22.0, y }, 9.0, a.now, WHITE) } else { c.icon(ICON_SEARCH, P { x: field.x + field.w - 22.0, y }, 17.0, faded(WHITE, 0.7)) }
+    let w = a.market.wish
+    for (id, top, title, names) in market_rows() {
+        let areas = choice_row(box, top, names)
+        let on = if id == MARKET_MODE { w.mode } else if id == MARKET_STATE { w.rank } else { w.taste }
+        if id == MARKET_TASTE { c.plate(Area { x: box.x, y: box.y + top - 5.0, w: box.w, h: 36.0 }, 0.0, DEEP) }
+        c.write(title, P { x: box.x + 28.0, y: box.y + top + 13.0 }, 13.0, .Plain, faded(WHITE, 0.75), 0.0)
+        for i in 0..areas.len() {
+            let h = a.heat(id + i)
+            let chosen = i == on
+            let mid = areas[i].y + 13.0
+            c.write(names[i], P { x: areas[i].x + 10.0, y: mid }, 14.0, .Bold, if chosen { ROSE } else { faded(WHITE, 0.7 + 0.3 * h.warm) }, 0.0)
+            if chosen && id == MARKET_TASTE && i > 0 { c.chevron(P { x: areas[i].x + areas[i].w - 3.0, y: mid }, 4.5, 2.0, if w.up { -std.f32.PI / 2.0 } else { std.f32.PI / 2.0 }, ROSE) }
+        }
+    }
+}
+
+fn App.draw_market(a: App, mut c: Paint) needs { Mac } {
+    let k = a.flow.market
+    if k <= 0.01 { return }
+    let r = c.room
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0xA0000000, k))
+    if a.retro() {
+        a.draw_direct(mut c)
+        return
+    }
+    let box = a.market_area(r)
+    c.slide = P { y: (1.0 - k) * (r.h - box.y) }
+    c.shadow(box, 14.0, 30.0, 0xB0000000, 0.0)
+    c.plate(Area { x: box.x, y: box.y, w: box.w, h: box.h + 20.0 }, 14.0, mixed(DEEP, BASE, 0.45))
+    let top = a.lots_top(r)
+    for i in 0..a.market.offers.len() {
+        let area = a.lot_area(r, i)
+        if area.y > r.h || area.y + area.h < top { continue }
+        c.veil = if a.market.waits && a.market.seen == 0 { 0.4 } else { 1.0 }
+        a.draw_offer(mut c, area, i)
+    }
+    c.veil = 1.0
+    a.draw_rungs(mut c, r)
+    if a.market.offers.is_empty() || a.market.snag is .Some(_) { c.write(a.market_words(), P { x: r.w / 2.0, y: if a.market.offers.is_empty() { top + 70.0 } else { r.h - 30.0 } }, 17.0, .Plain, faded(WHITE, 0.8), 0.5) }
+    if a.market.offers.is_empty() && a.market.waits { c.wait_sign(P { x: r.w / 2.0, y: top + 90.0 }, 20.0, a.now, WHITE) }
+    a.draw_market_head(mut c, box)
+    a.draw_rail(mut c, .Offers)
+    c.slide = P {}
+}

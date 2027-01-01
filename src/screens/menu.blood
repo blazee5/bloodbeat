@@ -1,17 +1,26 @@
 namespace bloosu
 
-const VERSION: str = "0.9.0"
-const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 136.0, AMBER, ICON_RANDOM, "random"), (424.0, 136.0, LIME, ICON_FOLDER, "add map"), (560.0, 136.0, PINK, ICON_CLOSE, "exit")]
+const VERSION: str = "0.11.0"
+const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 136.0, AMBER, ICON_RANDOM, "random"), (424.0, 136.0, LIME, ICON_SEARCH, "browse"), (560.0, 136.0, PINK, ICON_CLOSE, "exit")]
 const HIGH: f32 = 100.0
 const WIDEN: f32 = 0.3
 const ROCK: f32 = 0.14
-const SHELF: f32 = 40.0
+const TIP_WAITS: f64 = 0.6
+const TIP_COMES: f64 = 0.8
+const TIP_LETTER: f64 = 0.08
+const TIP_TONE: u32 = 0xFFFF99C7
+const FLAKES: u64 = 90
 const KEY_P: u32 = 35
+const KEY_B: u32 = 11
 const KEY_O: u32 = 31
 const KEY_Q: u32 = 12
 const KEY_W: u32 = 13
+const KEY_Z: u32 = 6
+const KEY_X: u32 = 7
+const KEY_C: u32 = 8
+const KEY_V: u32 = 9
 
-fn menu_middle(r: Room) -> f32 { r.h / 2.0 + 18.0 }
+fn menu_middle(r: Room) -> f32 { r.h / 2.0 }
 
 fn App.strip_area(a: App, r: Room, i: u64) -> Area {
     let more = STRIP[i].1 * WIDEN * a.springs[SPOT_STRIP + i].at
@@ -20,12 +29,13 @@ fn App.strip_area(a: App, r: Room, i: u64) -> Area {
     Area { x, y: menu_middle(r) - HIGH / 2.0, w: STRIP[i].1 + more, h: HIGH }
 }
 
-fn control_area(r: Room, i: u64) -> Area { Area { x: r.w - 18.0 - 15.0 - (2 - i).to_f32() * 32.0 - 8.0, y: 102.0, w: 31.0, h: 31.0 } }
+fn control_area(r: Room, i: u64) -> Area { Area { x: r.w - 18.0 - 15.0 - (2 - i).to_f32() * 32.0 - 8.0, y: 62.0, w: 31.0, h: 31.0 } }
 
 fn App.menu_spots(a: App, r: Room) -> Vec<Button> {
     if a.retro() { return a.foyer_spots(r) }
-    let out = [Button { id: SPOT_GEAR, area: Area { x: r.pad, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_HOME, area: Area { x: r.pad + 46.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_NOTE, area: Area { x: r.w - 148.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }]
+    let out: Vec<Button> = []
     if !a.library.songs.is_empty() { for i in 0..3u64 { out.push(Button { id: SPOT_LAST + i, area: control_area(r, i), lean: false }) } }
+    for one in a.release_spots(r) { out.push(one) }
     if a.opened { for i in 0..STRIP.len() { out.push(Button { id: SPOT_STRIP + i, area: a.strip_area(r, i) }) } }
     out
 }
@@ -40,7 +50,7 @@ fn App.any_song(mut a: App) -> u64 {
 fn App.next_song(mut a: App) needs { Mac, std.sys.Fs } {
     if a.library.songs.is_empty() { return }
     a.trail.push(a.song)
-    let next = a.any_song()
+    let next = if a.shuffled { a.any_song() } else { a.after(a.song, false) }
     a.held = false
     a.choose(next, 0)
 }
@@ -48,7 +58,7 @@ fn App.next_song(mut a: App) needs { Mac, std.sys.Fs } {
 fn App.last_song(mut a: App) needs { Mac, std.sys.Fs } {
     if a.library.songs.is_empty() { return }
     a.held = false
-    let last = a.trail.pop() ?? a.any_song()
+    let last = if a.shuffled { a.trail.pop() ?? a.any_song() } else { a.after(a.song, true) }
     a.choose(last, 0)
 }
 
@@ -85,20 +95,22 @@ fn App.do_menu(mut a: App, id: u64, r: Room) needs { Mac, std.sys.Fs } {
             a.push_mark()
             if !a.opened { a.opened = true } else if a.retro() && !a.lining { a.lining = true } else { a.to_select() }
         }
-        SPOT_GEAR => a.toggle_panel(.Options),
-        SPOT_HOME => { a.opened = false }
-        SPOT_NOTE | SPOT_PAUSE => a.hold_music(),
+        SPOT_NOTE => a.toggle_radio(r),
+        SPOT_PAUSE => a.hold_music(),
+        SPOT_FACE => a.toggle_panel(.Gate),
+        SPOT_DIRECT => a.open_market(),
         SPOT_LAST => a.last_song(),
         SPOT_NEXT => a.next_song(),
         SPOT_RUN => { if a.held { a.hold_music() } }
         SPOT_STOP => a.stop_music(),
         SPOT_REEL => a.seek_music(r),
+        SPOT_RELEASE => a.do_release(),
         _ if a.retro() => a.do_plank(id - SPOT_STRIP),
         _ => match id - SPOT_STRIP {
             0 => a.toggle_panel(.Options),
             1 => a.to_select(),
             2 => a.shuffle(),
-            3 => Mac.pick(0),
+            3 => a.open_market(),
             _ => { a.quit = true }
         },
     }
@@ -111,19 +123,16 @@ fn App.touch_menu(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         ENTER | KEYPAD_ENTER | SPACE | KEY_P => a.do_menu(WARM_MARK, r),
         KEY_O => a.toggle_panel(.Options),
         KEY_Q => { a.quit = a.opened }
-        LEFT_ARROW => a.last_song(),
-        RIGHT_ARROW => a.next_song(),
+        LEFT_ARROW | F1 => a.last_song(),
+        RIGHT_ARROW | F5 => a.next_song(),
+        F3 => a.hold_music(),
+        KEY_Z if a.retro() => a.last_song(),
+        KEY_X if a.retro() => a.do_menu(SPOT_RUN, r),
+        KEY_C if a.retro() => a.hold_music(),
+        KEY_V if a.retro() => a.stop_music(),
+        KEY_B => if a.retro() { a.next_song() } else { a.open_market() },
+        KEY_J if a.retro() => a.toggle_radio(r),
         MOUSE => { if a.spot_at(r) is .Some(id) { a.do_menu(id, r) } }
-        _ => {}
-    }
-}
-
-fn App.touch_quit(mut a: App, t: Touch, r: Room) {
-    if t.kind != PRESSED { return }
-    match t.code {
-        ENTER | KEYPAD_ENTER => { a.quit = true }
-        ESCAPE => { a.panel = .None }
-        MOUSE => if a.spot_at(r) is .Some(SPOT_HALT) { a.quit = true } else { a.panel = .None },
         _ => {}
     }
 }
@@ -132,12 +141,13 @@ fn App.draw_quit(a: App, mut c: Paint) needs { Mac } {
     let k = a.flow.quit
     if k <= 0.01 { return }
     let r = c.room
+    let asks = a.sure is .Song | .Clear | .Drop
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0xC2000000, k))
     c.veil = k
     c.slide = P { y: (1.0 - k) * -30.0 }
-    c.print("Quit Bloosu?", P { x: r.w / 2.0, y: r.h / 2.0 - 148.0 }, 34.0, .Bold, WHITE, 0.5)
-    c.print("Enter to quit, Esc to stay", P { x: r.w / 2.0, y: r.h / 2.0 - 110.0 }, 14.0, .Plain, faded(WHITE, 0.75), 0.5)
-    for (i, word, tone, icon) in [(0u64, "Quit", HALT_TONES[2].0, ICON_CLOSE), (1, "Stay", HALT_TONES[0].0, ICON_PLAY)] { c.choice(halt_area(r, i, 3), a.warm[SPOT_HALT + i], P { x: (1.0 - soften(stagger(k, i))) * (if i == 0 { -260.0 } else { 260.0 }) }, word, tone, icon) }
+    c.print(a.question(), P { x: r.w / 2.0, y: r.h / 2.0 - 148.0 }, 34.0, .Bold, WHITE, 0.5)
+    c.print(if asks { "Enter to delete, Esc to keep" } else { "Enter to quit, Esc to stay" }, P { x: r.w / 2.0, y: r.h / 2.0 - 110.0 }, 14.0, .Plain, faded(WHITE, 0.75), 0.5)
+    for (i, word, tone, icon) in [(0u64, if asks { "Delete" } else { "Quit" }, HALT_TONES[2].0, ICON_CLOSE), (1, if asks { "Keep" } else { "Stay" }, HALT_TONES[0].0, if asks { ICON_BACK } else { ICON_PLAY })] { c.choice(halt_area(r, i, 3), a.warm[SPOT_HALT + i], P { x: (1.0 - soften(stagger(k, i))) * (if i == 0 { -260.0 } else { 260.0 }) }, word, tone, icon) }
     c.slide = P {}
     c.veil = 1.0
 }
@@ -174,21 +184,25 @@ fn App.draw_strip(a: App, mut c: Paint) needs { Mac } {
     }
 }
 
-fn App.draw_shelf(a: App, mut c: Paint) needs { Mac } {
+fn App.draw_tip(a: App, mut c: Paint) needs { Mac } {
+    if !a.settings.tips || a.library.songs.is_empty() { return }
+    let tip = TIPS[(a.since * 1000.0).max(0.0).to_u64() % TIPS.len()]
+    let gone = a.now - a.since - TIP_WAITS
+    let stays = TIP_COMES + 1.0 + TIP_LETTER * tip.len().to_f64()
+    let shown = arrives(gone, 0.0, TIP_COMES) * (1.0 - arrives(gone, stays, 2.0))
+    if gone <= 0.0 || shown <= 0.01 { return }
     let r = c.room
-    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: SHELF }, 0.0, 0xDC140E10)
-    for (i, icon) in [(SPOT_GEAR, ICON_GEAR), (SPOT_HOME, ICON_HOME)] {
-        let x = r.pad + (i - SPOT_GEAR).to_f32() * 46.0
-        let lit = (0.12 * a.warm[i]).max(if i == SPOT_HOME && !a.opened { 0.14 } else { 0.0 })
-        c.plate(Area { x: x + 2.0, y: 3.0, w: 42.0, h: 34.0 }, 6.0, faded(WHITE, lit))
-        c.icon(icon, P { x: x + 23.0, y: SHELF / 2.0 }, 18.0, faded(WHITE, 0.85))
-    }
-    c.plate(Area { x: r.w - 146.0, y: 3.0, w: 42.0, h: 34.0 }, 6.0, faded(WHITE, 0.12 * a.warm[SPOT_NOTE]))
-    c.icon(ICON_NOTE, P { x: r.w - 125.0, y: SHELF / 2.0 }, 18.0, faded(WHITE, if a.held { 0.35 } else { 0.85 }))
-    let day = (Mac.wall() + Mac.zone()) % 86400
-    let gone = (a.now - a.born).max(0.0).to_i64()
-    c.write("${two(day / 3600)}:${two(day / 60 % 60)}", P { x: r.w - 16.0, y: 14.0 }, 14.0, .Bold, WHITE, 1.0)
-    c.write("running ${gone / 3600}:${two(gone / 60 % 60)}:${two(gone % 60)}", P { x: r.w - 16.0, y: 29.0 }, 9.5, .Plain, faded(WHITE, 0.6), 1.0)
+    let size: f32 = 16.0
+    let box = Area { x: r.w / 2.0 - measure(tip, size, .Plain) / 2.0 - 14.0, y: r.h - (if a.notice().is_empty() { 104.0 } else { 118.0 }), w: measure(tip, size, .Plain) + 28.0, h: 58.0 }
+    let veil = c.veil
+    c.veil = veil * shown
+    let grown = 0.9 + 0.1 * arrives(gone, 0.0, 0.5)
+    c.warp = .Some(Stance { at: P { x: r.w / 2.0, y: box.y + box.h / 2.0 }, x: grown, y: grown })
+    c.plate(box, 10.0, 0xBF171A1C)
+    c.write("A tip for you", P { x: r.w / 2.0, y: box.y + 18.0 }, size, .Bold, TIP_TONE, 0.5)
+    c.write(tip, P { x: r.w / 2.0, y: box.y + 40.0 }, size, .Plain, WHITE, 0.5)
+    c.warp = .None
+    c.veil = veil
 }
 
 fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
@@ -199,18 +213,20 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
     c.veil = a.flow.menu
     a.draw_strip(mut c)
-    a.draw_shelf(mut c)
-    c.print("bloosu $VERSION", P { x: r.w / 2.0, y: r.h - 23.0 }, 12.0, .Plain, faded(WHITE, 0.62), 0.5)
+    a.draw_tip(mut c)
+    if a.notice().is_empty() { c.print(a.signature(), P { x: r.w / 2.0, y: r.h - 23.0 }, 12.0, if a.herald.errand is .Page { .Bold } else { .Plain }, faded(WHITE, if a.herald.errand is .Page { 0.85 + 0.15 * a.warm[SPOT_RELEASE] } else { 0.62 }), 0.5) }
+    a.draw_notice(mut c)
     if a.library.songs.is_empty() {
         let y = menu_middle(r) + (if a.opened { 170.0 } else { 270.0 })
         c.print("No maps yet", P { x: r.w / 2.0, y }, 26.0, .Bold, WHITE, 0.5)
-        c.print("Drop an .osz file here or press add map. Maps are at osu.ppy.sh/beatmapsets", P { x: r.w / 2.0, y: y + 32.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.5)
+        c.print("Press browse to find some, or drop an .osz file here", P { x: r.w / 2.0, y: y + 32.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.5)
         c.print("If you have osu!, drop its folder here or choose it in the settings", P { x: r.w / 2.0, y: y + 54.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.5)
     } else {
         let song = a.library.songs[a.song]
         let fresh = rushed(((a.now - a.swapped) / 0.6).clamp(0.0, 1.0).to_f32())
-        c.print(fitted(song.title, 21.0, .Bold, r.w * 0.4), P { x: r.w - 18.0 + 40.0 * (1.0 - fresh), y: 67.0 }, 21.0, .Bold, faded(WHITE, fresh), 1.0)
-        c.print(fitted(song.artist, 14.0, .Plain, r.w * 0.4), P { x: r.w - 18.0 + 70.0 * (1.0 - fresh), y: 90.0 }, 14.0, .Plain, faded(WHITE, 0.85 * fresh), 1.0)
+        c.veil = a.flow.menu * (1.0 - a.flow.shade)
+        c.print(fitted(song.named(a.settings.native), 21.0, .Bold, r.w * 0.4), P { x: r.w - 18.0 + 40.0 * (1.0 - fresh), y: 27.0 }, 21.0, .Bold, faded(WHITE, fresh), 1.0)
+        c.print(fitted(song.singer(a.settings.native), 14.0, .Plain, r.w * 0.4), P { x: r.w - 18.0 + 70.0 * (1.0 - fresh), y: 50.0 }, 14.0, .Plain, faded(WHITE, 0.85 * fresh), 1.0)
         for i in 0..3u64 {
             let spot = control_area(r, i)
             let icon = if i == 0 { ICON_BACK } else if i == 2 { ICON_NEXT } else if a.held { ICON_PLAY } else { ICON_PAUSE }
@@ -222,4 +238,19 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
         }
     }
     c.veil = 1.0
+}
+
+fn flake(i: u64, now: f64, r: Room) -> (P, f32) {
+    let size = luck_in(i * 5 + 70001, 1.5, 4.5)
+    let fall = (now * luck_in(i * 5 + 70002, 0.04, 0.1).to_f64() + hazard(i * 5 + 70003).to_f64()).fract().to_f32()
+    let sway = (now * luck_in(i * 5 + 70004, 0.3, 0.9).to_f64() + i.to_f64()).sin().to_f32() * 24.0
+    (P { x: hazard(i * 5 + 70005) * r.w + sway, y: lerp(-10.0, r.h + 10.0, fall) }, size)
+}
+
+fn App.draw_snow(a: App, mut c: Paint) {
+    if a.flow.menu <= 0.01 { return }
+    for i in 0..FLAKES {
+        let (at, size) = flake(i, a.now, c.room)
+        c.glow(at, size, size * 0.8, faded(WHITE, 0.8 * a.flow.menu))
+    }
 }

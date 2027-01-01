@@ -20,11 +20,15 @@ pub struct Song {
     sent: i64 = 0
 }
 
+pub fn Song.named(s: Song, native: bool) -> str { if native && !s.own_title.is_empty() { s.own_title.clone() } else { s.title.clone() } }
+
+pub fn Song.singer(s: Song, native: bool) -> str { if native && !s.own_artist.is_empty() { s.own_artist.clone() } else { s.artist.clone() } }
+
 pub struct Skin { name: str, maker: str, files: Map<str, str> }
 
-@derive(std.Json) pub struct Past { by: str = "", chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", rules: str = "", grade: str = "", replay: str = "", old: u64 = 0, own: bool = false, mode: u64 = 0 }
+@derive(std.Json) pub struct Past { by: str = "", chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", rules: str = "", grade: str = "", replay: str = "", old: u64 = 0, own: bool = false, mode: u64 = 0, @std.Json(omit_empty) lost: Option<u64> = .None }
 
-pub struct Library { root: str = "", songs: Vec<Song> = [], skins: Vec<Skin> = [], pasts: Vec<Past> = [], piles: Vec<Pile> = [], trouble: str = "" }
+pub struct Library { root: str = "", songs: Vec<Song> = [], skins: Vec<Skin> = [], pasts: Vec<Past> = [], piles: Vec<Pile> = [], presets: Vec<Preset> = [], trouble: str = "" }
 
 const FILES: str = "class_RealmNamedFileUsage"
 const CHARTS: str = "class_Beatmap"
@@ -37,7 +41,7 @@ const NO_STATUS: i64 = -3
 
 fn stored(root: str, hash: str) -> str { if hash.len() < 2 { "" } else { "$root/files/${hash[..1]}/${hash[..2]}/$hash" } }
 
-pub fn Library.replay(l: Library, hash: str) -> str { stored(l.root, hash) }
+pub fn Library.replay(l: Library, name: str) -> str { if name.contains("/") { name.clone() } else { stored(l.root, name) } }
 
 pub fn Chart.is(c: Chart, id: str) -> bool { c.hash == id || c.md5 == id }
 
@@ -82,13 +86,22 @@ fn Library.join(mut l: Library, more: Library) {
     for p in more.piles { l.piles.push(p.clone()) }
 }
 
+fn Past.mark(p: Past) -> str { "${p.date} ${p.old} ${p.best}" }
+
+pub fn unlike(pasts: Vec<Past>, others: Vec<Past>) -> Vec<Past> {
+    let known: Set<str> = Set.new()
+    for p in others { if p.old > 0 { known.insert(p.mark()) } }
+    [p.clone() for p in pasts if p.old == 0 || !known.contains(p.mark())]
+}
+
 pub fn Library.gather(roots: Vec<str>, home: str) -> Library needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, realm.Error } {
     let l = Library {}
     for root in roots {
         if std.sys.Fs.exists("$root/client.realm")? {
             let more = Library.read(root)?
             l.root = root.clone()
-            l.pasts = more.pasts.clone()
+            l.pasts = [p.clone() for p in unlike(l.pasts, more.pasts)]
+            for p in more.pasts { l.pasts.push(p.clone()) }
             l.join(more)
             continue
         }
@@ -96,6 +109,8 @@ pub fn Library.gather(roots: Vec<str>, home: str) -> Library needs { std.sys.Env
             l.trouble = "cannot read $root/osu!.db"
             continue
         } }
+        if !more.trouble.is_empty() { l.trouble = more.trouble.clone() }
+        for p in unlike(more.pasts, l.pasts) { l.pasts.push(p.clone()) }
         l.join(more)
     }
     l.join(Library { songs: read_folders("${folder(home)}/Songs") })
@@ -139,7 +154,11 @@ pub fn Library.read(root: str) -> Library needs { std.sys.Fs } fails { std.sys.I
         realm.Error.NoTable | realm.Error.NoColumn => []
         e => fail e
     }
-    Library { root: root.clone(), songs: gather_songs(db, files)?, skins: gather_skins(db, files)?, pasts: gather_pasts(db, files)?, piles }
+    let presets = gather_presets(db) catch {
+        realm.Error.NoTable | realm.Error.NoColumn => []
+        e => fail e
+    }
+    Library { root: root.clone(), songs: gather_songs(db, files)?, skins: gather_skins(db, files)?, pasts: gather_pasts(db, files)?, piles, presets }
 }
 
 struct Files { root: str, names: Map<u64, str>, links: Map<u64, i64>, hashes: Map<u64, str> }
@@ -253,6 +272,7 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
     let added = db.times(SETS, "DateAdded")?
     let files = db.lists(SETS, "Files")?
     let gone = db.ints(SETS, "DeletePending")?
+    let guarded = spare(try db.ints(SETS, "Protected"))?
     let modes = db.ints("class_Ruleset", "OnlineID")?
     let mode_link = db.ints(CHARTS, "Ruleset")?
     let set_link = db.ints(CHARTS, "BeatmapSet")?
@@ -302,7 +322,7 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
             3 => lanes_in(if linked(level_link, key) is .Some(l) { sizes.lookup(l) ?? 0.0 } else { 0.0 }),
             _ => continue,
         }
-        if (hidden.lookup(key) ?? 0) != 0 || (gone.lookup(set) ?? 1) != 0 { continue }
+        if (hidden.lookup(key) ?? 0) != 0 || (gone.lookup(set) ?? 1) != 0 || (guarded.lookup(set) ?? 0) != 0 { continue }
         let hash = text_of(map_hash, key)
         let chart = Chart { name: text_of(names, key), stars: stars.lookup(key) ?? 0.0, length: lengths.lookup(key) ?? 0.0, bpm: bpms.lookup(key) ?? 0.0, hash, md5: text_of(md5, key), file: stored(all.root, hash), played: played.lookup(key) ?? 0, mode: mode.to_u64(), lanes, snap: snaps.lookup(key) ?? 0, status: statuses.lookup(key) ?? NO_STATUS, tags: voted.lookup(meta) ?? [], audio: text_of(audio, meta), preview: (previews.lookup(meta) ?? -1).to_f64() }
         if linked(level_link, key) is .Some(l) { chart.level = Level { size: sizes.lookup(l) ?? 5.0, drain: drains.lookup(l) ?? 5.0, hard: hards.lookup(l) ?? 5.0, approach: approaches.lookup(l) ?? 5.0 } }

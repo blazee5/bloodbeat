@@ -1,11 +1,12 @@
 namespace bloosu
 
 const KEYS: [str; 51] = ["A", "S", "D", "F", "H", "G", "Z", "X", "C", "V", "§", "B", "Q", "W", "E", "R", "Y", "T", "1", "2", "3", "4", "6", "5", "=", "9", "7", "-", "8", "0", "]", "O", "U", "[", "I", "P", "Return", "L", "J", "'", "K", ";", "\\", ",", "/", "N", "M", ".", "Tab", "Space", "`"]
-const MORE_KEYS: [(u32, str); 46] = [(SHIFT, "Left shift"), (RIGHT_SHIFT, "Right shift"), (51, "Backspace"), (76, "Keypad Enter"), (122, "F1"), (120, "F2"), (99, "F3"), (118, "F4"), (96, "F5"), (97, "F6"), (98, "F7"), (100, "F8"), (101, "F9"), (109, "F10"), (103, "F11"), (111, "F12"), (123, "Left arrow"), (124, "Right arrow"), (125, "Down arrow"), (126, "Up arrow"), (115, "Home"), (119, "End"), (116, "Page up"), (121, "Page down"), (117, "Delete"), (82, "Keypad 0"), (83, "Keypad 1"), (84, "Keypad 2"), (85, "Keypad 3"), (86, "Keypad 4"), (87, "Keypad 5"), (88, "Keypad 6"), (89, "Keypad 7"), (91, "Keypad 8"), (92, "Keypad 9"), (65, "Keypad ."), (67, "Keypad *"), (69, "Keypad +"), (75, "Keypad /"), (78, "Keypad -"), (81, "Keypad ="), (71, "Num lock"), (105, "F13"), (107, "F14"), (113, "F15"), (114, "Insert")]
+const MORE_KEYS: [(u32, str); 56] = [(56, "Left shift"), (60, "Right shift"), (59, "Left ctrl"), (62, "Right ctrl"), (58, "Left alt"), (61, "Right alt"), (425, "Left shift"), (429, "Right shift"), (424, "Left ctrl"), (428, "Right ctrl"), (426, "Left alt"), (430, "Right alt"), (51, "Backspace"), (76, "Keypad Enter"), (122, "F1"), (120, "F2"), (99, "F3"), (118, "F4"), (96, "F5"), (97, "F6"), (98, "F7"), (100, "F8"), (101, "F9"), (109, "F10"), (103, "F11"), (111, "F12"), (123, "Left arrow"), (124, "Right arrow"), (125, "Down arrow"), (126, "Up arrow"), (115, "Home"), (119, "End"), (116, "Page up"), (121, "Page down"), (117, "Delete"), (82, "Keypad 0"), (83, "Keypad 1"), (84, "Keypad 2"), (85, "Keypad 3"), (86, "Keypad 4"), (87, "Keypad 5"), (88, "Keypad 6"), (89, "Keypad 7"), (91, "Keypad 8"), (92, "Keypad 9"), (65, "Keypad ."), (67, "Keypad *"), (69, "Keypad +"), (75, "Keypad /"), (78, "Keypad -"), (81, "Keypad ="), (71, "Num lock"), (105, "F13"), (107, "F14"), (113, "F15"), (114, "Insert")]
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
-const NICKNAMES: [(Tweak, str); 21] = [
+const NICKNAMES: [(Tweak, str); 49] = [
+    (.News, "updates release"),
     (.Fps, "fps framerate counter"),
     (.Frames, "fps framerate"),
     (.Style, "lazer stable"),
@@ -27,6 +28,33 @@ const NICKNAMES: [(Tweak, str); 21] = [
     (.Folder, "files directory"),
     (.MenuMusic, "intro welcome"),
     (.Voices, "intro welcome"),
+    (.StillKind, "screenshots picture jpeg f12"),
+    (.Snow, "winter"),
+    (.Crew, "pictures for a combo"),
+    (.HandTurns, "rotate cursor"),
+    (.HandSize, "menu cursor"),
+    (.Hand, "pointer"),
+    (.Confine, "lock"),
+    (.HoldButton, "hold button"),
+    (.HoldMs, "hold activation time"),
+    (.HoldPause, "hold escape"),
+    (.Native, "unicode japanese"),
+    (.Lottery, "algorithm"),
+    (.Tips, "hints"),
+    (.Snapped, "snap"),
+    (.SafeHealth, "no fail relax"),
+    (.OldScore, "mode display"),
+    (.SelfShift, "automatic beatmap"),
+    (.Faint, "background unfocused"),
+    (.Tones, "colour hit error"),
+    (.Aim, "aim error meter"),
+    (.Rank, "grade"),
+    (.Pushes, "cps kps"),
+    (.Bpm, "bpm tempo"),
+    (.Judged, "hit counter 300 100 50 miss"),
+    (.Fountains, "kiai"),
+    (.Lights, "hit lighting"),
+    (.Even, "combo colour normalisation"),
 ]
 @derive(Copy) struct Line { at: u64, y: f32, h: f32, opens: bool, heads: bool = false, part: u64 = 0, row: u64 = 0 }
 
@@ -65,7 +93,7 @@ fn App.value_text(a: App, k: Knob) -> str {
         .Words(words) => word_of(words, v.to_u64()),
         .Key => if a.waiting is .Some(id) && id == k.id { "press a key" } else { key_name(v.to_u32()) },
         .Lanes(n) => if a.waiting is .Some(id) && id == k.id { "press key ${a.taken.len() + 1} of ${keys_in(n)}" } else { std.text.join([key_name(code) for code in a.settings.keys_for(n)], " ") },
-        .Skin => if a.settings.skin.is_empty() { NO_SKIN.clone() } else { a.settings.skin.clone() },
+        .Skin => if a.settings.skin.is_empty() { OWN_SKIN.clone() } else { a.settings.skin.clone() },
         .Folder => if a.settings.folder.is_empty() { "found by itself" } else { a.settings.folder.clone() },
         .Seed | .Own(_) => "",
     }
@@ -266,16 +294,21 @@ fn App.click_options(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
     if a.panel is .Mods { return a.touch_mods(t, r) }
-    if a.retro() && a.panel is .Quit | .Deeds {
+    if a.panel is .Quit | .Deeds | .Doom | .Sure {
         a.touch_asks(t, r)
-        return true
-    }
-    if a.panel is .Quit {
-        a.touch_quit(t, r)
         return true
     }
     if a.panel is .Piles {
         a.touch_piles(t, r)
+        return true
+    }
+    if a.panel is .Radio { return a.touch_radio(t, r) }
+    if a.panel is .Market {
+        a.touch_market(t, r)
+        return true
+    }
+    if a.panel is .Gate {
+        a.touch_gate(t, r)
         return true
     }
     if a.dragged is .Some(i) {

@@ -1,0 +1,50 @@
+namespace bloosu
+
+test "a piece of the interface is moved by parts of the screen and grows from its middle" {
+    let s = Settings {}
+    let r = Room { w: 1000.0, h: 500.0 }
+    let base = Area { x: 100.0, y: 50.0, w: 40.0, h: 20.0 }
+    let still = s.perch(3).area(base, r)
+    assert still.x == 100.0 && still.y == 50.0 && still.w == 40.0
+    s.seat(Perch { gem: 3, x: 0.1, y: -0.02, size: 2.0 })
+    let moved = s.perch(3).area(base, r)
+    assert moved.x == 180.0 && moved.y == 30.0 && moved.w == 80.0 && moved.h == 40.0
+    assert s.perch(4).size == 1.0 && s.perches.len() == 1
+    let back = Settings.told(std.json.encode(s))
+    assert back.perch(3).x == 0.1 && back.perch(3).size == 2.0
+    s.seat(Perch { gem: 3 })
+    assert s.perches.is_empty()
+}
+
+test "a piece dragged off the screen is pulled back" {
+    let r = Room { w: 1000.0, h: 500.0 }
+    let back = kept_in(Area { x: -30.0, y: 490.0, w: 100.0, h: 40.0 }, r)
+    assert back.x == 30.0 && back.y == -30.0
+    let fine_there = kept_in(Area { x: 10.0, y: 10.0, w: 100.0, h: 40.0 }, r)
+    assert fine_there.x == 0.0 && fine_there.y == 0.0
+}
+
+test "clicks of the last second are counted, in time of the song" {
+    let p = Play.new(Beatmap.modded("$HEAD$CIRCLE\n", Mods {}.toggled(.DoubleTime))?)
+    for i in 0..10u64 {
+        let when = 1000.0 + i.to_f64() * 300.0
+        p.press(when, 1, true)
+        p.press(when + 50.0, 1, false)
+    }
+    assert p.pushed(3700.0) == 6 && p.pushed(1000.0) == 1 && p.pushed(9000.0) == 0
+}
+
+test "the place of a hit is kept in parts of the note and turned along the jump" {
+    let p = Play.new(Beatmap.modded("${HEAD}100,100,2000,1,0\n100,200,3000,1,0\n", Mods {})?)
+    let r = p.game.map.radius()
+    p.aim(1990.0, at(100.0 + r / 2.0, 100.0))
+    p.press(2000.0, 1, true)
+    p.press(2050.0, 1, false)
+    p.aim(2900.0, at(100.0, 200.0 + r / 2.0))
+    p.press(3000.0, 1, true)
+    for e in p.game.events { p.aimed(e) }
+    assert p.aims.len() == 2
+    assert (p.aims[0].off.x - 0.5).abs() < 0.02 && p.aims[0].off.y.abs() < 0.02
+    assert (p.aims[1].off.y - 0.5).abs() < 0.02 && (p.aims[1].turned.x - 0.5).abs() < 0.02 && p.aims[1].turned.y.abs() < 0.02
+    assert p.judged()[0].1 == 2 && p.judged()[3].1 == 0
+}

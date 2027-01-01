@@ -166,7 +166,7 @@ fn App.draw_tray(a: App, mut c: Paint) needs { Mac } {
 
 fn App.moves_area(a: App, r: Room, i: u64) -> Area {
     let k = r.sheet().k
-    Area { x: r.w - 118.0 * k, y: (a.crawl_at() + (if a.play.game.map.mods.none() { 20.0 } else { 86.0 }) + i.to_f32() * 32.0) * k, w: 98.0 * k, h: 26.0 * k }
+    Area { x: r.w - 150.0 * k, y: (a.crawl_at() + (if a.play.game.map.mods.none() { 20.0 } else { 86.0 }) + i.to_f32() * 32.0) * k, w: 130.0 * k, h: 26.0 * k }
 }
 
 fn App.old_moves(a: App, r: Room) -> Vec<Button> { if a.retro() && a.watches() && !a.play.game.map.mods.has(.Cinema) { [Button { id: SPOT_PACE + i, area: a.moves_area(r, i), lean: false } for i in 0..2u64] } else { [] } }

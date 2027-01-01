@@ -51,7 +51,7 @@ pub struct Fate {
     used: Vec<bool> = []
 }
 
-@derive(Copy) pub struct Event { at: f64, object: u64, verdict: Verdict, place: P, offset: f64 = 0.0, node: u64 = 0, whole: bool = false }
+@derive(Copy) pub struct Event { at: f64, object: u64, verdict: Verdict, place: P, offset: f64 = 0.0, node: u64 = 0, whole: bool = false, cursor: P = P {} }
 
 pub struct Game {
     map: Beatmap
@@ -177,7 +177,7 @@ fn Game.note(mut g: Game, i: u64, verdict: Verdict, place: P, offset: f64, node:
     if verdict is .SmallBonus | .LargeBonus { g.lean_on(i, 2) }
     g.feel(i, verdict, stop, whole)
     g.life.push(Breath { at: g.now, level: g.health.level.to_f32() })
-    g.events.push(Event { at: g.now, object: i, verdict, place, offset, node, whole: whole && g.map.objects[i].kind is .Slider })
+    g.events.push(Event { at: g.now, object: i, verdict, place, offset, node, whole: whole && g.map.objects[i].kind is .Slider, cursor: g.cursor })
 }
 
 fn Game.locks(g: Game) -> bool { g.map.mods.asks(.Classic, CL_LOCK) }

@@ -1,0 +1,192 @@
+namespace bloosu
+
+fn climbing() -> App {
+    let a = three_songs()
+    a.settings.scope = WORLD
+    a.gate.member = .Some(someone())
+    for i in 0..a.library.songs.len() { for k in 0..a.library.songs[i].charts.len() { a.library.songs[i].charts[k].md5 = "m$i$k" } }
+    a.now = 10.0
+    a
+}
+
+fn App.wait_for(mut a: App, passed: f64) {
+    a.now += passed
+    a.mind_ranks()
+}
+
+fn climbed(total: u64) -> Ladder { Ladder { rows: [Climber { past: Past { by: "Best", total: total * 2, mods: "HDCL" }, user: 7, face: "https://a/7" }, Climber { past: Past { by: "Next", total }, user: 8, face: "https://a/8" }] } }
+
+fn asked_quest(a: App) -> Quest { if a.asks[a.asks.len() - 1] is .Climb(_, q) { q.clone() } else { Quest { chart: "none" } } }
+
+test "a ranking is asked for once, after the player stops on a map" {
+    let a = climbing()
+    a.wait_for(0.0)
+    assert a.asks.is_empty() && a.board_told() == "Loading"
+    a.chart = 1
+    a.wait_for(PAUSED - 0.1)
+    a.wait_for(PAUSED - 0.1)
+    assert a.asks.is_empty()
+    a.wait_for(0.2)
+    a.wait_for(5.0)
+    assert a.asks.len() == 1 && asked_quest(a).chart == "m01" && asked_quest(a).me == 3 && asked_quest(a).id == 0
+}
+
+test "the local ranking and other screens never go online" {
+    for (scope, screen) in [(HERE, Screen.Select), (WORLD, .Menu), (WORLD, .Play)] {
+        let a = climbing()
+        a.settings.scope = scope
+        a.screen = screen
+        a.wait_for(0.0)
+        a.wait_for(9.0)
+        assert a.asks.is_empty()
+    }
+}
+
+test "an answer for another map is kept but not shown" {
+    let a = climbing()
+    a.wait_for(0.0)
+    a.wait_for(1.0)
+    let first = asked_quest(a)
+    a.chart = 1
+    a.wait_for(0.1)
+    a.hear_ranks(.Climbed(first, 75, climbed(100)))
+    assert a.rows() == 0 && a.board_told() == "Loading"
+    a.asks.clear()
+    a.chart = 0
+    a.wait_for(0.1)
+    assert a.rows() == 2 && a.row_past(0).total == 200 && a.ahead_by(0) == "+100" && a.ahead_by(1) == "-"
+    a.wait_for(9.0)
+    for ask in a.asks { assert !(ask is .Climb(_, _)) }
+    a.chart = 1
+    a.wait_for(0.0)
+    a.chart = 0
+    a.wait_for(LADDER_LASTS)
+    a.wait_for(1.0)
+    assert asked_quest(a).chart == "m00" && asked_quest(a).id == 75
+}
+
+test "an old sign-in is renewed once before the ranking gives up" {
+    let a = climbing()
+    a.wait_for(0.0)
+    a.wait_for(1.0)
+    let q = asked_quest(a)
+    a.hear_ranks(.Slipped(q.clone(), .Refused))
+    assert a.asks[a.asks.len() - 1] is .Greet(_, _) && a.gate.greets && a.board_told() == "Loading"
+    let asked = a.asks.len()
+    a.wait_for(9.0)
+    assert a.asks.len() == asked
+    provide { std.sys.MemFs, Mac } { a.hear_gate(.Welcome(a.gate.turn, someone())) }
+    a.wait_for(0.1)
+    assert a.asks[a.asks.len() - 1] is .Climb(_, _)
+    a.hear_ranks(.Slipped(q, .Refused))
+    assert a.board_told() == "Cannot load: access refused" && a.asks[a.asks.len() - 1] is .Climb(_, _)
+}
+
+test "what stands in the way of a ranking is told, and nothing is asked" {
+    let a = climbing()
+    a.settings.scope = LAND
+    a.wait_for(0.0)
+    a.wait_for(1.0)
+    assert a.board_told() == "This ranking is for osu!supporters" && a.asks.is_empty()
+    a.settings.scope = WORLD
+    a.gate.member = .None
+    a.wait_for(0.0)
+    a.wait_for(1.0)
+    assert a.board_told() == "Sign in from the main menu first" && a.asks.is_empty()
+    a.gate.member = .Some(someone())
+    a.wait_for(0.0)
+    a.wait_for(1.0)
+    let q = asked_quest(a)
+    a.hear_ranks(.Slipped(q.clone(), .Missing))
+    assert a.board_told() == "This map is not on osu!, or was changed"
+    a.hear_ranks(.Climbed(q, 1, Ladder { listed: false }))
+    assert a.board_told() == "This map has no online ranking" && !a.pins()
+    a.settings.scope = HERE
+    assert a.board_told() == "No scores yet"
+}
+
+test "the site is not asked more than it allows" {
+    let a = climbing()
+    for i in 0..100u64 {
+        a.song = i % 3
+        a.chart = i / 3 % 2
+        a.mods = Mods {}
+        a.settings.scope = if i % 2 == 0 { WORLD } else { MODDED }
+        a.wait_for(0.0)
+        a.wait_for(PAUSED)
+    }
+    assert a.asks.len() == BUDGET
+    a.wait_for(MINUTE)
+    assert a.asks.len() == BUDGET + 1
+}
+
+test "only the mods of the ranking with mods matter" {
+    let a = climbing()
+    let plain = a.quest().key()
+    a.mods = Mods {}.toggled(.Easy)
+    assert a.quest().key() == plain
+    a.settings.scope = MODDED
+    let one = a.quest().key()
+    a.mods = Mods {}
+    assert a.quest().key() != one
+}
+
+test "faces are asked once and only for the rows in sight" {
+    let a = climbing()
+    a.room = Room { w: 1280.0, h: 800.0, scale: 2.0 }
+    let l = climbed(1)
+    l.rows = [Climber { past: Past { total: 1 }, user: 100 + i, face: "https://a/$i" } for i in 0..50u64]
+    a.wait_for(0.0)
+    a.hear_ranks(.Climbed(a.quest(), 5, l))
+    a.wait_for(0.1)
+    a.wait_for(0.1)
+    let .Faces(all) = a.asks[0] else { return assert false }
+    assert a.asks.len() == 1 && all.len() >= 7 && all.len() <= 9 && all[0].0 == 100
+    a.hear_ranks(.Seen([100]))
+    a.larder = "/l"
+    assert a.face_of(100) == "/l/player-100" && a.face_of(101).is_empty()
+}
+
+test "the choice of the stable look holds the orders of local scores and the online rankings" {
+    let a = climbing()
+    a.settings.style = 1
+    a.pick_rank(2)
+    assert a.settings.order == 2 && !a.online() && a.old_rank() == 2
+    a.pick_rank(5)
+    assert a.scope() == WORLD && a.settings.order == 2 && OLD_ORDERS[a.old_rank()] == "Global ranking"
+    a.pick_rank(7)
+    assert a.scope() == FRIENDS && OLD_ORDERS[a.old_rank()] == "Friend ranking" && a.old_rank() == OLD_ORDERS.len() - 1
+    a.settings.style = 0
+    a.pick_rank(LAND)
+    assert a.scope() == LAND && listed_mods("HDDTCL") == "HD,DT" && listed_mods("CL").is_empty()
+}
+
+test "a personal best takes its place under the rows, not over them" {
+    for (style, h) in [(0u64, 800.0f32), (0, 600.0), (1, 800.0), (1, 600.0)] {
+        let a = climbing()
+        a.settings.style = style
+        let r = Room { w: 1280.0, h, scale: 2.0 }
+        a.fit(r)
+        let all = a.rows_tall(r)
+        a.wait_for(0.0)
+        a.ranks.shown.mine = .Some(Climber { past: Past { total: 5 } })
+        a.ranks.there = true
+        assert a.pins() && a.rows_tall(r) < all
+        let k = if style == 0 { 1.0 } else { r.sheet().k }
+        let end = a.rows_top() + a.rows_tall(r) + (GAP + BEST_HEAD + LINE) * k
+        assert end <= a.sole(r) + (if style == 0 { 0.0 } else { 5.0 * k })
+    }
+}
+
+test "in play the rivals come from the ranking that was chosen" {
+    let a = climbing()
+    a.library.pasts.push(Past { total: 5 })
+    a.board = [0]
+    a.wait_for(0.0)
+    a.hear_ranks(.Climbed(a.quest(), 5, climbed(100)))
+    a.gather_rivals()
+    assert [past.total for past in a.rivals] == [200, 100]
+    a.settings.scope = HERE
+    a.gather_rivals()
+    assert [past.total for past in a.rivals] == [5]
+}

@@ -1,0 +1,332 @@
+namespace bloosu
+
+@derive(Copy, Eq) pub enum Gem { Health, Total, Share, Progress, Combo, Pp, Unstable, Marks, Keys, Errors, Rivals, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones }
+
+@derive(Copy, std.Json) pub struct Perch { gem: u64, x: f64 = 0.0, y: f64 = 0.0, size: f64 = 1.0 }
+
+@derive(Copy) pub struct Shot { at: f64, off: P, turned: P, first: bool = false }
+
+const MARK_TALL: f32 = 26.0
+const GEMS: [(Gem, Tweak); 18] = [(.Health, .HealthBar), (.Total, .Total), (.Share, .Share), (.Progress, .Progress), (.Combo, .Combo), (.Pp, .Pp), (.Unstable, .Unstable), (.Marks, .Marks), (.Keys, .Keys), (.Errors, .Errors), (.Rivals, .Rivals), (.Judged, .Judged), (.Bpm, .Bpm), (.Pushes, .Pushes), (.Longest, .Longest), (.Rank, .Rank), (.Aim, .Aim), (.Tones, .Tones)]
+const OLD_PERCH: u64 = 100
+const SMALLEST: f64 = 0.5
+const LARGEST: f64 = 2.0
+const SIDE_GAP: f32 = 28.0
+const TARGET: f32 = 42.5
+const AIMS: u64 = 30
+const DOTS: u64 = 20
+const BEAD: f32 = 8.0
+const BOARD_ROWS: u64 = 7
+const PLAQUE: f32 = 38.0
+const PLAQUE_GAP: f32 = 2.5
+
+pub fn App.old_dash(a: App) -> bool { a.retro() || !a.play.album.look.score.is_empty() }
+
+fn App.perch_of(a: App, n: u64) -> u64 { n + (if a.old_dash() { OLD_PERCH } else { 0 }) }
+
+pub fn Settings.perch(s: Settings, gem: u64) -> Perch {
+    for p in s.perches { if p.gem == gem { return p.clone() } }
+    Perch { gem }
+}
+
+pub fn Settings.seat(mut s: Settings, move to: Perch) {
+    s.perches = [p.clone() for p in s.perches if p.gem != to.gem]
+    if to.x != 0.0 || to.y != 0.0 || to.size != 1.0 { s.perches.push(move to) }
+}
+
+pub fn Perch.area(p: Perch, a: Area, r: Room) -> Area {
+    let (w, h) = (a.w * p.size.to_f32(), a.h * p.size.to_f32())
+    Area { x: a.x + (a.w - w) / 2.0 + p.x.to_f32() * r.w, y: a.y + (a.h - h) / 2.0 + p.y.to_f32() * r.h, w, h }
+}
+
+fn App.belongs(a: App, g: Gem) -> bool {
+    let p = a.play
+    let falls = p.game.map.lanes > 0
+    match g {
+        .Health => (!falls || p.album.rig.on) && (a.settings.safe_health || !p.game.map.mods.has(.NoFail)),
+        .Combo => p.names_combo() && (a.sorting || p.combo_seen >= 0.5),
+        .Pp => p.game.map.whole is .None,
+        .Keys => !falls,
+        .Aim => p.game.map.mode == 0,
+        .Errors | .Unstable | .Tones => p.game.map.mode != CATCH,
+        .Rivals => !a.rivals.is_empty(),
+        .Marks => !p.game.map.mods.none(),
+        _ => true,
+    }
+}
+
+fn App.lines_above(a: App, g: Gem) -> f32 {
+    let out: f32 = 0.0
+    if g is .Pp { return out }
+    if a.settings.pp && a.belongs(.Pp) { out += 1.0 }
+    if g is .Marks && a.settings.unstable && a.belongs(.Unstable) { out += 1.0 }
+    out
+}
+
+fn App.past_board(a: App, r: Room) -> f32 { if a.old_dash() { (RIVAL.2 + 12.0) * r.sheet().k } else { SIDE_GAP } }
+
+fn App.gem_area(a: App, r: Room, g: Gem) -> Area needs { Mac } {
+    match g {
+        .Judged => return Area { x: a.past_board(r), y: r.h - 236.0, w: 110.0, h: 120.0 },
+        .Bpm => return Area { x: r.w - SIDE_GAP - 90.0, y: r.h - 52.0, w: 90.0, h: 24.0 },
+        .Pushes => return Area { x: r.w - SIDE_GAP - 90.0, y: r.h - 82.0, w: 90.0, h: 24.0 },
+        .Longest => return Area { x: a.past_board(r), y: r.h - 106.0, w: 110.0, h: 24.0 },
+        .Rank => return Area { x: r.w / 2.0 - 40.0, y: 60.0, w: 80.0, h: 44.0 },
+        .Aim => return Area { x: r.w / 2.0 + 180.0, y: r.h - 120.0, w: 100.0, h: 100.0 },
+        .Tones => return Area { x: r.w - 84.0, y: r.h / 2.0 - DOTS.to_f32() * (BEAD + 2.0) / 2.0, w: BEAD, h: DOTS.to_f32() * (BEAD + 2.0) - 2.0 },
+        .Errors if a.play.game.map.lanes > 0 => {
+            let d = a.play.deck(r, a.settings, 0)
+            let size = a.settings.error_size.to_f32() * d.unit
+            return Area { x: (d.x - BANK * d.unit - 15.0 * size).max(size), y: d.h * 0.3, w: 14.0 * size, h: d.h * 0.4 }
+        }
+        _ => {}
+    }
+    let size = a.settings.error_size.to_f32()
+    if a.old_dash() {
+        let s = r.sheet()
+        let (right, low) = (s.w - DASH_EDGE, a.share_at())
+        return match g {
+            .Health => if a.worn("scorebar-bg") is .Some(p) { s.area(0.0, 0.0, p.w, p.h) } else { s.area(GAUGE.0 - 2.0, GAUGE.1 - 2.0, GAUGE.2 + 4.0, GAUGE.3 + 4.0) },
+            .Total => s.area(right - 260.0, 4.0, 260.0, a.score_tall()),
+            .Share => s.area(a.share_left(s), low - 14.0, right - a.share_left(s), 28.0),
+            .Progress => s.area(a.share_left(s) - PIE * 2.0, low - PIE, PIE * 2.0, PIE * 2.0),
+            .Combo => s.area(DASH_EDGE, s.h - 66.0, 150.0, 60.0),
+            .Marks if a.retro() => s.area(s.w - 48.0 - CHARM.0 * 1.5 - 5.0, a.crawl_at() + 44.0 - CHARM.1 / 2.0, CHARM.0 * 2.0 + 5.0, CHARM.1),
+            .Marks => {
+                let wide = a.play.game.map.mods.hexes_wide(MARK_TALL * s.k) / s.k
+                s.area(right - wide, a.line_at() - 9.0 + 20.0 * a.lines_above(g), wide, MARK_TALL)
+            }
+            .Keys => {
+                let top = a.play.keys_from(r, (KEY_SPOTS[0] - DASH_EDGE) * s.k) / s.k + DASH_EDGE - 24.0
+                if a.worn("inputoverlay-background") is .Some(b) { s.area(s.w - b.h, 320.0, b.h, b.w * 1.05) } else { s.area(s.w - 46.0, top, 44.0, 190.0) }
+            }
+            .Errors => s.area(s.w / 2.0 - 104.0 * size, s.h - 21.0 * size, 208.0 * size, 22.0 * size),
+            .Rivals => s.area(0.0, RIVAL.0, RIVAL.2, RIVAL.1 * RIVALS.to_f32()),
+            _ => s.area(right - 90.0, a.line_at() - 9.0 + 20.0 * a.lines_above(g), 90.0, 18.0),
+        }
+    }
+    match g {
+        .Health => Area { x: SIDE_GAP, y: 22.0, w: (r.w * 0.24).clamp(180.0, 340.0), h: 19.0 },
+        .Total => Area { x: r.w - SIDE_GAP - 170.0, y: 22.0, w: 170.0, h: 36.0 },
+        .Share => Area { x: r.w - SIDE_GAP - 76.0, y: 60.0, w: 76.0, h: 20.0 },
+        .Progress => Area { x: 0.0, y: 0.0, w: r.w, h: 10.0 },
+        .Combo => Area { x: SIDE_GAP, y: r.h - 70.0, w: 140.0, h: 52.0 },
+        .Keys => Area { x: r.w - 54.0, y: a.play.keys_from(r, r.h / 2.0 - 100.0), w: 46.0, h: 200.0 },
+        .Errors => Area { x: r.w / 2.0 - 130.0 * size, y: r.h - 14.0 - 23.0 * size, w: 260.0 * size, h: 22.0 * size },
+        .Rivals => Area { x: 10.0, y: r.h / 2.0 - 150.0, w: 260.0, h: (PLAQUE + PLAQUE_GAP) * BOARD_ROWS.to_f32() },
+        .Marks => {
+            let wide = a.play.game.map.mods.hexes_wide(MARK_TALL)
+            Area { x: r.w - SIDE_GAP - wide, y: 89.0 + 24.0 * a.lines_above(g), w: wide, h: MARK_TALL }
+        }
+        _ => Area { x: r.w - SIDE_GAP - 80.0, y: 87.0 + 24.0 * a.lines_above(g), w: 80.0, h: 22.0 },
+    }
+}
+
+fn App.come_from(a: App, g: Gem) -> P {
+    let left = 1.0 - a.play.arrived()
+    match g {
+        .Errors | .Combo | .Judged | .Bpm | .Pushes | .Longest | .Aim => P { y: left * 40.0 },
+        .Keys | .Tones => P { x: left * 60.0 },
+        .Rivals => P { x: -left * 200.0 },
+        _ => P { y: -left * 40.0 },
+    }
+}
+
+fn App.draw_hud(a: App, mut c: Paint, at: f64) needs { Mac } {
+    if a.play.game.map.mods.has(.Cinema) { return }
+    let seen = if a.sorting { 1.0 } else { a.play.dash_seen(a.settings, at) }
+    if seen <= 0.0 { return }
+    for n in 0..GEMS.len() {
+        let (gem, id) = GEMS[n]
+        let shown = a.settings.value(id) > 0.5
+        if !(shown || a.sorting) || !a.belongs(gem) { continue }
+        c.veil = seen * (if shown { 1.0 } else { 0.35 })
+        c.slide = if a.sorting { P {} } else { a.come_from(gem) }
+        let perch = a.settings.perch(a.perch_of(n))
+        if perch.size != 1.0 || perch.x != 0.0 || perch.y != 0.0 {
+            c.slide = c.slide.plus(P { x: perch.x.to_f32() * c.room.w, y: perch.y.to_f32() * c.room.h })
+            let box = a.gem_area(c.room, gem)
+            let hub = P { x: box.x + box.w / 2.0, y: box.y + box.h / 2.0 }.plus(c.slide)
+            if perch.size != 1.0 { c.warp = .Some(Stance { at: hub, x: perch.size.to_f32(), y: perch.size.to_f32() }) }
+        }
+        a.draw_gem(mut c, gem, at)
+        c.slide = P {}
+        c.warp = .None
+    }
+    c.veil = 1.0
+}
+
+fn App.draw_gem(a: App, mut c: Paint, g: Gem, at: f64) needs { Mac } {
+    let p = a.play
+    let r = c.room
+    match g {
+        .Judged => p.draw_judged(mut c, a.gem_area(r, g)),
+        .Bpm => draw_fact(mut c, a.gem_area(r, g), "${fixed(60000.0 / p.game.map.beat_of(at).length * p.game.rate, 0)}", "BPM", PALE_BLUE, true),
+        .Pushes => draw_fact(mut c, a.gem_area(r, g), "${p.pushed(at)}", "clicks/sec", PALE_BLUE, true),
+        .Longest => draw_fact(mut c, a.gem_area(r, g), "${p.game.score.best}x", "longest", PALE_BLUE, false),
+        .Total if !a.old_dash() => {
+            let box = a.gem_area(r, g)
+            c.write(grouped(a.scored(p.total_seen.round().to_u64(), p.game.map.objects.len())), P { x: box.x + box.w, y: box.y + box.h / 2.0 }, 32.0, .Bold, WHITE, 1.0)
+        }
+        .Rank => p.draw_rank(mut c, a.gem_area(r, g)),
+        .Aim => p.draw_aim(mut c, a.gem_area(r, g), at),
+        .Tones => p.draw_tones(mut c, a.gem_area(r, g), at),
+        .Errors if p.game.map.lanes > 0 => p.draw_slips(mut c, a.settings, at),
+        _ if a.old_dash() => a.draw_old_gem(mut c, r.sheet(), g, at),
+        .Errors => p.draw_errors(mut c, at, a.settings.error_size.to_f32()),
+        .Keys => p.draw_keys(mut c),
+        .Rivals => a.draw_plaques(mut c, a.gem_area(r, g), at),
+        _ => p.draw_new_gem(mut c, g, a.gem_area(r, g), at),
+    }
+}
+
+fn Play.draw_new_gem(p: Play, mut c: Paint, g: Gem, box: Area, at: f64) needs { Mac } {
+    let (right, y) = (box.x + box.w, box.y + box.h / 2.0)
+    match g {
+        .Share => c.write("${fixed(p.share_seen * 100.0, 2)}%", P { x: right, y }, 17.0, .Bold, faded(WHITE, 0.6), 1.0),
+        .Combo => c.write("${p.combo_seen.round().to_u64()}×", P { x: box.x, y }, 44.0 * (1.0 + 0.09 * (1.0 - soften(part_of(at, p.popped, 160.0)))), .Round, WHITE, 0.0),
+        .Pp => c.write("${fixed(p.pp_seen, 0)} pp", P { x: right, y }, 15.0, .Bold, faded(WHITE, 0.6), 1.0),
+        .Unstable => c.write("${p.told_rate()} UR", P { x: right, y }, 15.0, .Bold, faded(WHITE, 0.6), 1.0),
+        .Marks => c.hexes(p.game.map.mods, P { x: right, y }, MARK_TALL, 1.0),
+        .Health => {
+            let bar = Area { x: box.x, y: box.y + 6.0, w: box.w, h: 7.0 }
+            c.plate(bar, 3.5, 0x40FFFFFF)
+            let tone = if p.life > 0.5 { WHITE } else { mixed(BAD, WHITE, p.life * 2.0) }
+            if p.lag > p.life + 0.004 { c.plate(Area { x: bar.x, y: bar.y, w: (bar.w * p.lag).max(7.0), h: 7.0 }, 3.5, faded(BAD, 0.75)) }
+            if p.life > 0.004 { c.plate(Area { x: bar.x, y: bar.y, w: (bar.w * p.life).max(7.0), h: 7.0 }, 3.5, tone) }
+        }
+        .Progress => {
+            let (first, last) = p.game.map.span()
+            let rate = p.game.rate
+            c.plate(Area { x: box.x, y: box.y, w: box.w * part_of(at, first, (last - first).max(1.0)), h: 2.5 }, 0.0, faded(WHITE, 0.75))
+            c.write("${if at < first { "-" } else { "" }}${clock((at - first).abs() / rate)}", P { x: box.x + SIDE_GAP, y: box.y + 11.0 }, 11.0, .Bold, faded(WHITE, 0.6), 0.0)
+            c.write("-${clock((last - at).clamp(0.0, last - first) / rate)}", P { x: right - SIDE_GAP, y: box.y + 11.0 }, 11.0, .Bold, faded(WHITE, 0.6), 1.0)
+        }
+        _ => {}
+    }
+}
+
+fn Play.told_rate(p: Play) -> str { if p.slips.is_empty() { "–" } else { fixed(spread(p.slips).1 * 10.0, 0) } }
+
+fn draw_fact(mut c: Paint, box: Area, value: str, name: str, tone: u32, ends: bool) needs { Mac } {
+    let y = box.y + box.h / 2.0
+    if ends {
+        let x = box.x + box.w
+        c.write(name, P { x, y: y + 2.0 }, 10.0, .Bold, faded(tone, 0.8), 1.0)
+        c.write(value, P { x: x - measure(name, 10.0, .Bold) - 4.0, y }, 17.0, .Bold, tone, 1.0)
+        return
+    }
+    c.write(value, P { x: box.x, y }, 17.0, .Bold, tone, 0.0)
+    c.write(name, P { x: box.x + measure(value, 17.0, .Bold) + 4.0, y: y + 2.0 }, 10.0, .Bold, faded(tone, 0.8), 0.0)
+}
+
+pub fn Play.pushed(p: Play, at: f64) -> u64 {
+    let out: u64 = 0
+    for t in p.taps { if t.at <= at && t.at >= at - 1000.0 * p.game.rate { out += 1 } }
+    out
+}
+
+pub fn Play.judged(p: Play) -> Vec<(str, u64, u32)> {
+    let t = p.game.score.tally
+    let (blue, green, yellow, red): (u32, u32, u32, u32) = (0xFF66CCFF, 0xFF88B300, 0xFFFFCC22, 0xFFED1121)
+    if p.game.map.lanes > 0 { return [("PERFECT", t.perfect, 0xFF99EEFF), ("GREAT", t.great, blue), ("GOOD", t.good, 0xFFB3D944), ("OK", t.ok, green), ("MEH", t.meh, yellow), ("MISS", t.miss, red)] }
+    if p.game.map.mode == TAIKO { return [("GREAT", t.great, blue), ("OK", t.ok, green), ("MISS", t.miss, red)] }
+    if p.game.map.mode == CATCH { return [("GREAT", t.great, blue), ("LARGE DROPLET", t.ticks, blue), ("SMALL DROPLET", t.dots, blue), ("MISS", t.miss, red)] }
+    [("GREAT", t.great, blue), ("OK", t.ok, green), ("MEH", t.meh, yellow), ("MISS", t.miss, red)]
+}
+
+fn Play.draw_judged(p: Play, mut c: Paint, box: Area) needs { Mac } {
+    let all = p.judged()
+    let step = box.h / all.len().to_f32().max(4.0)
+    for i in 0..all.len() {
+        let (name, n, tone) = all[i]
+        let y = box.y + step * (i.to_f32() + 0.5)
+        c.write("$n", P { x: box.x, y }, 17.0, .Bold, tone, 0.0)
+        c.write(name, P { x: box.x + measure("$n", 17.0, .Bold) + 5.0, y: y + 2.5 }, 9.0, .Bold, tone, 0.0)
+    }
+}
+
+fn Play.draw_rank(p: Play, mut c: Paint, box: Area) needs { Mac } {
+    let grade = p.game.score.grade()
+    let at = P { x: box.x + box.w / 2.0, y: box.y + box.h / 2.0 }
+    c.plate(Area { x: at.x - 30.0, y: at.y - 15.0, w: 60.0, h: 30.0 }, 15.0, rank_tone(grade))
+    c.write(grade, at, 21.0, .Round, 0xFF26201A, 0.5)
+}
+
+pub fn Play.aimed(mut p: Play, e: Event) {
+    let i = e.object
+    let o = p.game.map.objects[i]
+    if p.game.map.mode != 0 || o.kind is .Spinner || !(e.verdict is .Great | .Ok | .Meh | .TickHit) || (o.kind is .Slider && (e.whole || e.node != 0)) { return }
+    let r = p.game.map.radius()
+    let off = e.cursor.minus(e.place).times(1.0 / r.max(1.0))
+    if off.square() > 4.0 { return }
+    let last = if i > 0 { p.game.map.objects[i - 1].tip.plus(p.game.map.shift(i - 1)) } else { CENTRE }
+    let way = e.place.minus(last)
+    let turn = if way.square() < 0.01 { 0.0 } else { -way.y.atan2(way.x) }
+    p.aims.push(Shot { at: e.at, off, turned: off.rotated(turn), first: i == 0 })
+}
+
+fn Play.draw_aim(p: Play, mut c: Paint, box: Area, at: f64) {
+    let middle = P { x: box.x + box.w / 2.0, y: box.y + box.h / 2.0 }
+    c.ring(middle, TARGET, 2.0, WHITE)
+    c.disc(middle, TARGET - 1.0, 0x4D808080)
+    for (turn, far) in [(0.0f32, 1.0f32), (std.f32.PI / 2.0, 1.0)] { c.bar(middle, turn, -TARGET * far, TARGET * 2.0 * far, 1.0, 0x66FFFFFF) }
+    let (sum, n): (P, f32) = (P {}, 0.0)
+    for i in p.aims.len() - std.num.min(p.aims.len(), AIMS)..p.aims.len() {
+        let s = p.aims[i]
+        let left = 1.0 - part_of(at, s.at, 5000.0)
+        sum = sum.times(0.9).plus(s.off.times(0.1))
+        n = n * 0.9 + 0.1
+        if left <= 0.0 { continue }
+        c.disc(middle.plus(s.off.times(TARGET)), 3.5 * soften(part_of(at, s.at, 120.0)), faded(0xFF66CCFF, 0.6 * left))
+    }
+    if n <= 0.0 { return }
+    let mean = middle.plus(sum.times(TARGET / n))
+    for turn in [std.f32.PI / 4.0, -std.f32.PI / 4.0] { c.bar(mean, turn, -6.0, 12.0, 3.0, YELLOW) }
+}
+
+fn Play.draw_tones(p: Play, mut c: Paint, box: Area, at: f64) {
+    let w = p.game.windows
+    let come: f32 = if p.slips.is_empty() { 1.0 } else { soften(part_of(at, p.slips[p.slips.len() - 1].at, 200.0)) }
+    for i in 0..std.num.min(DOTS + 1, p.slips.len()) {
+        let s = p.slips[p.slips.len() - 1 - i]
+        let shown = if i == 0 { come } else if i == DOTS { 1.0 - come } else { 1.0 }
+        let off = s.late.abs()
+        let tone: u32 = if p.game.map.lanes > 0 { w.judge(s.late).shade() } else if off <= w.great { 0xFF66CCFF } else if off <= w.ok { 0xFF88B300 } else { 0xFFFFCC22 }
+        c.disc(P { x: box.x + BEAD / 2.0, y: box.y + BEAD / 2.0 + (i.to_f32() - 1.0 + come) * (BEAD + 2.0) }, BEAD / 2.0, faded(tone, shown))
+    }
+}
+
+fn App.draw_plaques(a: App, mut c: Paint, box: Area, at: f64) needs { Mac } {
+    let shown = std.num.min(a.rivals.len(), RIVALS - 1)
+    let own = a.flow.rival
+    let open = if a.sorting { 1.0 } else { a.play.calm(at).max(a.play.peek) }
+    let mine_at = a.rival_place()
+    for i in 0..=shown {
+        let mine = i == shown
+        let spot = if mine { own } else { stands(i, own) }
+        let past = a.rivals[if mine { 0 } else { i }]
+        let (total, best, share, name) = if mine { (a.play.total_seen.round().to_u64(), a.play.game.score.combo, a.play.share_seen, a.rider()) } else { (past.total, past.best, past.accuracy, past.player()) }
+        let rank = if mine { mine_at } else if i >= mine_at { i + 1 } else { i }
+        let tone: u32 = if rank == 0 { 0xFF99EB47 } else if mine { 0xFFEBC247 } else { 0xFF2E576B }
+        let long = 57.0 + (if rank == 0 || mine { 20.0 } else { 0.0 })
+        let y = box.y + spot * (PLAQUE + PLAQUE_GAP)
+        let whole = Area { x: box.x + PLAQUE * SLANT, y, w: long + 19.0 + (box.w - PLAQUE * SLANT - long - 19.0) * open, h: PLAQUE }
+        c.ramp(whole, 10.0, mixed(0xFF000000, tone, 0.25) & 0xB0FFFFFF, mixed(0xFF000000, tone, 0.55) & 0xB0FFFFFF, false, SLANT)
+        c.rim(whole, 10.0, 0, faded(tone, 0.7), 1.5)
+        let middle = y + PLAQUE / 2.0
+        c.write("#${rank + 1}", P { x: whole.x + (long + 10.0) / 2.0 - 4.0, y: middle }, 19.0, .Bold, WHITE, 0.5)
+        if open <= 0.3 { continue }
+        let veil = c.veil
+        c.veil = veil * ((open - 0.3) / 0.7)
+        let (from, to) = (whole.x + long + 12.0, whole.x + whole.w - 12.0)
+        let (told, chain) = ("${fixed(share * 100.0, 2)}%", "${best}x")
+        c.write(fitted(name, 14.0, .Bold, (to - from - 58.0).max(10.0)), P { x: from + 3.0, y: middle - 9.0 }, 14.0, .Bold, WHITE, 0.0)
+        c.write(told, P { x: to + 3.0, y: middle - 9.0 }, 12.0, .Bold, faded(WHITE, 0.85), 1.0)
+        c.write(grouped(a.scored(total, a.play.game.map.objects.len())), P { x: from, y: middle + 9.0 }, 14.0, .Plain, WHITE, 0.0)
+        c.write(chain, P { x: to - 3.0, y: middle + 9.0 }, 12.0, .Plain, faded(WHITE, 0.85), 1.0)
+        c.veil = veil
+    }
+}
+
+fn App.rider(a: App) -> str { if a.play.reel is .None { "You" } else if a.player.is_empty() { "osu!" } else { a.player.clone() } }

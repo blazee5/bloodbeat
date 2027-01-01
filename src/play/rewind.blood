@@ -89,7 +89,7 @@ fn App.touch_replay(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     match t.code {
         LEFT_ARROW => a.seek(a.place() - LEAP * a.quick),
         RIGHT_ARROW => a.seek(a.place() + LEAP * a.quick),
-        SPACE => a.freeze(),
+        SPACE | MOUSE_MIDDLE => a.freeze(),
         COMMA => a.step(false),
         DOT => a.step(true),
         _ => {}

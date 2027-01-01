@@ -1,0 +1,78 @@
+namespace bloosu
+
+const DEED_WIDE: f32 = 265.0
+const DEED_TALL: f32 = 40.0
+const DEED_GAP: f32 = 3.0
+const DEED_HEAD: f32 = 34.0
+const DEED_TITLE: f32 = 52.0
+const DEED_PAD: f32 = 6.0
+
+fn Deed.opens(d: Deed) -> f32 { if d is .Piles { DEED_HEAD } else if d is .Song | .Play { DEED_TITLE } else { 0.0 } }
+
+fn deed_areas(r: Room, deeds: [Deed], pinned: Option<P>) -> Vec<Area> {
+    let tall = DEED_PAD * 2.0
+    for d in deeds { tall += (if pinned is .Some(_) { 0.0 } else { d.opens() }) + DEED_TALL + DEED_GAP }
+    let foot = foot_area(r, 2)
+    let (x, y) = if pinned is .Some(p) { ((p.x + DEED_PAD).min(r.w - DEED_WIDE - 12.0), (p.y + DEED_PAD).min(r.h - tall)) } else { (foot.x + foot.w / 2.0 - DEED_WIDE / 2.0, foot.y - 14.0 - tall + DEED_PAD) }
+    let out: Vec<Area> = []
+    for d in deeds {
+        if pinned is .None { y += d.opens() }
+        out.push(Area { x, y, w: DEED_WIDE, h: DEED_TALL })
+        y += DEED_TALL + DEED_GAP
+    }
+    out
+}
+
+fn App.deed_face(a: App, d: Deed) -> (str, u32, u32) {
+    match d {
+        .Piles => ("Manage collections...", ICON_FOLDER, WHITE),
+        .Settings => ("Settings...", ICON_GEAR, WHITE),
+        .Restore => ("Show hidden maps (${a.hidden.len()})", ICON_EYE, WHITE),
+        .Song if a.pinned is .Some(_) => if is_ours(a.home, a.library.songs[a.song].folder) { ("Delete all difficulties...", ICON_CLOSE, BAD) } else { ("Hide all difficulties", ICON_CLOSE, WHITE) },
+        .Level if a.pinned is .Some(_) => ("Hide this difficulty", ICON_CLOSE, WHITE),
+        .Song => if is_ours(a.home, a.library.songs[a.song].folder) { ("Delete...", ICON_CLOSE, BAD) } else { ("Hide", ICON_CLOSE, WHITE) },
+        .Play => ("Play", ICON_PLAY, WHITE),
+        .Mark => (if a.last_here() == 0 { "Mark as played" } else { "Remove from played" }, if a.last_here() == 0 { ICON_CLOCK } else { ICON_CLOSE }, WHITE),
+        .Wear => ("Use these mods", ICON_MODS, WHITE),
+        .Watch => ("Watch replay", ICON_PLAY, WHITE),
+        .Drop => ("Delete...", ICON_CLOSE, BAD),
+        .Clear => ("Clear all local scores...", ICON_BRUSH, BAD),
+        _ => ("Hide", ICON_CLOSE, WHITE),
+    }
+}
+
+fn App.draw_deeds(a: App, mut c: Paint) needs { Mac } {
+    let k = a.flow.deeds
+    if k <= 0.01 || a.retro() || a.library.songs.is_empty() { return }
+    let all = a.folded_deeds
+    let pinned = a.pinned is .Some(_)
+    let areas = deed_areas(c.room, all, a.pinned)
+    if areas.is_empty() { return }
+    let song = a.library.songs[a.song]
+    c.veil = k
+    c.slide = P { y: (1.0 - k) * 24.0 }
+    let (top, end) = (areas[0].y - (if pinned { 0.0 } else { all[0].opens() }) - DEED_PAD, areas[areas.len() - 1])
+    let box = Area { x: end.x - DEED_PAD, y: top, w: end.w + DEED_PAD * 2.0, h: end.y + end.h + DEED_PAD - top }
+    c.shadow(box, 12.0, 20.0, 0x90000000, 0.0)
+    c.plate(box, 12.0, BASE)
+    for i in 0..all.len() {
+        let area = areas[i]
+        let (head, under) = match all[i] {
+            .Piles => ("General", ""),
+            .Song => ("For all difficulties", "${song.singer(a.settings.native)} - ${song.named(a.settings.native)}"),
+            .Play => ("For selected difficulty", song.charts[a.chart].title(a.lanes_on(song.charts[a.chart]))),
+            _ => ("", ""),
+        }
+        if !head.is_empty() && !pinned {
+            c.write(head, P { x: area.x + 10.0, y: area.y - (if under.is_empty() { 16.0 } else { 34.0 }) }, 14.0, .Bold, WHITE, 0.0)
+            if !under.is_empty() { c.write(fitted(under, 12.0, .Plain, area.w - 20.0), P { x: area.x + 10.0, y: area.y - 15.0 }, 12.0, .Plain, faded(WHITE, 0.65), 0.0) }
+        }
+        let (word, icon, tone) = a.deed_face(all[i])
+        c.plate(area, 8.0, mixed(mixed(RAISED, BRIGHT, a.warm[SPOT_HALT + i]), WHITE, 0.3 * a.heat(SPOT_HALT + i).flash))
+        let y = area.y + area.h / 2.0
+        c.icon(icon, P { x: area.x + 22.0, y }, 14.0, tone)
+        c.write(word, P { x: area.x + 42.0, y }, 14.0, .Bold, tone, 0.0)
+    }
+    c.slide = P {}
+    c.veil = 1.0
+}

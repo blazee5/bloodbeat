@@ -8,9 +8,9 @@ const PLANK_GROWS: f32 = 26.0
 const COOKIE: (f32, f32) = (-192.0, 510.0)
 const BAND: f32 = 86.0
 const BAND_TONE: u32 = 0xA0000000
-const JUKE: [(u64, u32); 5] = [(SPOT_LAST, ICON_BACK), (SPOT_RUN, ICON_PLAY), (SPOT_PAUSE, ICON_PAUSE), (SPOT_STOP, ICON_CLOSE), (SPOT_NEXT, ICON_NEXT)]
+const JUKE: [(u64, u32); 6] = [(SPOT_LAST, ICON_BACK), (SPOT_RUN, ICON_PLAY), (SPOT_PAUSE, ICON_PAUSE), (SPOT_STOP, ICON_CLOSE), (SPOT_NEXT, ICON_NEXT), (SPOT_NOTE, ICON_SEARCH)]
 const TIP_LASTS: i64 = 20
-const TIPS: [str; 9] = [
+const TIPS: [str; 20] = [
     "Drop an .osz file on this window to add a map.",
     "Press F1 in song select to choose mods.",
     "Press F2 in song select to pick a random song.",
@@ -20,6 +20,17 @@ const TIPS: [str; 9] = [
     "Press + and - while playing to change the offset of this beatmap.",
     "Pause and choose Practice from here to repeat one part of a map.",
     "Click the line on the left of a changed option to bring it back.",
+    "Press Ctrl-O in any menu to open the options.",
+    "Press Ctrl-Shift-R for a random skin. Ctrl-Shift-E and Ctrl-Shift-T go through them in order.",
+    "Press Ctrl-Shift-S in play to move and resize every part of the interface.",
+    "Press Ctrl-Enter in song select to watch the beatmap played by osu!.",
+    "Right click a beatmap in song select to hide it or to put it in a collection.",
+    "Right click a score to take its mods, to watch its replay or to delete it.",
+    "Seek in replays by dragging the progress bar or with the left and right arrows.",
+    "Press Ctrl and the up or down arrow in song select to change the speed of the song.",
+    "Many mods have settings of their own. Press Customise on the mods screen to see them.",
+    "Press F12 to take a screenshot. They are kept in the folder of Bloosu.",
+    "Hold the smoke key, C at first, to draw with smoke while you play.",
 ]
 
 fn planks(lining: bool) -> u64 { if lining { 3 } else { 4 } }
@@ -39,15 +50,23 @@ fn juke_area(r: Room, i: u64) -> Area {
 
 fn reel_area(r: Room) -> Area {
     let s = r.sheet()
-    s.area(s.w - 168.0, 64.0, 156.0, 14.0)
+    s.area(s.w - 8.0 - JUKE.len().to_f32() * 32.0, 64.0, JUKE.len().to_f32() * 32.0 - 4.0, 14.0)
+}
+
+fn App.direct_tab(a: App, r: Room) -> Area {
+    let s = r.sheet()
+    let w = 34.0 + 8.0 * a.springs[SPOT_DIRECT].at
+    s.area(s.w - w, s.h / 2.0 - 95.0, w, 190.0)
 }
 
 fn App.foyer_spots(a: App, r: Room) -> Vec<Button> {
-    let out: Vec<Button> = []
+    let s = r.sheet()
+    let out = [Button { id: SPOT_FACE, area: s.area(0.0, 0.0, 330.0, BAND), lean: false }, Button { id: SPOT_DIRECT, area: a.direct_tab(r), lean: false }]
     if !a.library.songs.is_empty() {
         for i in 0..JUKE.len() { out.push(Button { id: JUKE[i].0, area: juke_area(r, i), lean: false }) }
         out.push(Button { id: SPOT_REEL, area: reel_area(r), lean: false })
     }
+    for one in a.release_spots(r) { out.push(one) }
     if a.opened { for i in 0..planks(a.lining) { out.push(Button { id: SPOT_STRIP + i, area: a.plank_area(r, a.lining, i), lean: false }) } }
     out
 }
@@ -94,7 +113,23 @@ pub fn level_of(total: f64) -> (u64, f64) {
     (n, ((total - needed(n)) / (needed(n + 1) - needed(n))).clamp(0.0, 1.0))
 }
 
+fn App.draw_direct_tab(a: App, mut c: Paint, s: Sheet) needs { Mac } {
+    let area = a.direct_tab(c.room)
+    let at = P { x: area.x + 17.0 * s.k, y: area.y + area.h / 2.0 }
+    let tab = Area { x: area.x, y: area.y, w: area.w + 10.0 * s.k, h: area.h }
+    c.shadow(tab, 5.0 * s.k, 8.0 * s.k, 0x80000000, 0.0)
+    c.plate(tab, 5.0 * s.k, mixed(lit(a.dye().feet[0], a.warm[SPOT_DIRECT]), WHITE, 0.4 * a.heat(SPOT_DIRECT).flash))
+    c.warp = .Some(Stance { at, x: 1.0, y: 1.0, turn: -std.f32.PI / 2.0 })
+    c.write("osu!direct", at, s.letter(24.0), .Plain, WHITE, 0.5)
+    c.warp = .None
+}
+
 fn App.draw_guest(a: App, mut c: Paint, s: Sheet) needs { Mac } {
+    c.plate(s.area(0.0, 0.0, 330.0, BAND), 0.0, faded(WHITE, 0.1 * a.warm[SPOT_FACE]))
+    if a.gate.member is .Some(m) {
+        a.draw_old_me(mut c, s, m, 6.0, 6.0)
+        return
+    }
     let (total, share, n) = (0.0f64, 0.0f64, a.library.pasts.len())
     for p in a.library.pasts {
         total += p.total.to_f64()
@@ -128,7 +163,7 @@ fn App.draw_juke(a: App, mut c: Paint, s: Sheet) needs { Mac } {
     let veil = c.veil
     c.veil = veil * fresh
     let size = s.letter(17.0)
-    let name = fitted("${song.artist} - ${song.title}", size, .Plain, (s.w - 800.0).max(200.0) * s.k)
+    let name = fitted("${song.singer(a.settings.native)} - ${song.named(a.settings.native)}", size, .Plain, (s.w - 800.0).max(200.0) * s.k)
     let x = s.w - 16.0 - measure(name, size, .Plain) / s.k + 40.0 * (1.0 - fresh)
     c.words(s, name, x, 14.0, 17.0, .Plain, WHITE, 0.0)
     c.icon(ICON_NOTE, s.at(x - 18.0, 14.0), s.letter(20.0), WHITE)
@@ -191,14 +226,16 @@ fn App.draw_foyer(a: App, mut c: Paint) needs { Mac } {
     a.draw_planks(mut c, s, false, a.flow.strip * (1.0 - a.flow.solo * 2.2).max(0.0))
     a.draw_planks(mut c, s, true, a.flow.strip * ((a.flow.solo - 0.4) / 0.6).max(0.0))
     a.draw_guest(mut c, s)
+    a.draw_direct_tab(mut c, s)
     a.draw_news(mut c, s)
     if !a.library.songs.is_empty() { a.draw_juke(mut c, s) }
-    let tip = if a.library.songs.is_empty() { "Press Add map or drop an .osz file here. If you have osu!, choose its folder in Options." } else { TIPS[(Mac.wall() / TIP_LASTS).to_u64() % TIPS.len()] }
+    let tip = if !a.settings.tips { "" } else if a.library.songs.is_empty() { "Open osu!direct on the right to find beatmaps, or drop an .osz file here. If you have osu!, choose its folder in Options." } else { TIPS[(Mac.wall() / TIP_LASTS).to_u64() % TIPS.len()] }
     let size = s.letter(20.0)
     c.write(fitted(tip, size, .Plain, r.w - 24.0 * s.k), s.at(s.w / 2.0, s.h - 68.0), size, .Plain, WHITE, 0.5)
     c.mark(s.at(24.0, s.h - 22.0), 16.0 * s.k, 1.0, true)
-    c.words(s, "bloosu $VERSION", 48.0, s.h - 29.0, 13.0, .Bold, WHITE, 0.0)
+    c.words(s, a.signature(), 48.0, s.h - 29.0, 13.0, .Bold, WHITE, 0.0)
     c.words(s, "github.com/blazee5/bloosu", 48.0, s.h - 14.0, 11.0, .Plain, faded(WHITE, 0.85), 0.0)
+    a.draw_notice(mut c)
     c.veil = 1.0
 }
 

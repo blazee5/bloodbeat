@@ -1,0 +1,81 @@
+namespace bloosu
+
+const LOOKS: f64 = 1.5
+const PATIENCE: f64 = 20.0
+
+pub struct Fresh { at: f64 = 0.0, known: str = "", seen: str = "", again: bool = false }
+
+pub fn stamp_of(roots: [str]) -> str needs { std.sys.Fs } {
+    let out = ""
+    for root in roots {
+        for name in ["client.realm", "osu!.db", "scores.db"] {
+            let s = std.sys.Fs.stat("$root/$name") catch { std.sys.IoError { .. } => continue }
+            out.push("$root/$name ${s.len} ${s.modified.ns}\n")
+        }
+    }
+    out
+}
+
+pub fn Fresh.changed(mut f: Fresh, stamp: str) -> bool {
+    if f.known.is_empty() { f.known = stamp.clone() }
+    let settled = stamp == f.seen
+    f.seen = stamp.clone()
+    settled && stamp != f.known
+}
+
+pub fn Library.found_again(l: Library, hashes: [str]) -> Vec<Option<(u64, u64)>> {
+    let places: Map<str, (u64, u64)> = Map.new()
+    for i in 0..l.songs.len() { for k in 0..l.songs[i].charts.len() { places.insert(l.songs[i].charts[k].hash.clone(), (i, k)) } }
+    [places.lookup(h) for h in hashes]
+}
+
+fn App.may_refill(a: App) -> bool { a.screen is .Menu | .Select && a.panel is .None && a.fold is .None && a.grip is .None && !a.tuning && (a.now >= a.fresh.at || a.fresh.again) }
+
+fn App.look_for_maps(mut a: App, roots: Vec<str>) needs { Mac, std.sys.Env, std.sys.Fs } {
+    if !a.may_refill() { return }
+    a.fresh.at = a.now + LOOKS
+    let all = roots.clone()
+    if !a.settings.folder.is_empty() && !all.contains(a.settings.folder) { all.push(followed(a.settings.folder)) }
+    let stamp = stamp_of(all)
+    if !a.fresh.changed(stamp) && !a.fresh.again { return }
+    a.fresh.again = false
+    let from = Mac.now()
+    let library = Library.collect(roots, a.settings.folder, a.home) catch { _ => return }
+    a.fresh.at = a.now + (Mac.now() - from) * PATIENCE + LOOKS
+    if library.songs.is_empty() || library.trouble != a.library.trouble || stamp_of(all) != stamp { return }
+    a.fresh.known = stamp.clone()
+    a.refill(move library, "")
+}
+
+fn App.refill(mut a: App, move library: Library, next: str) needs { Mac, std.sys.Fs } {
+    if a.library.songs.is_empty() || library.songs.is_empty() {
+        a.fill(move library)
+        return
+    }
+    let count = a.library.songs.len()
+    let marks: Vec<str> = [a.library.songs[a.song].charts[a.chart].hash.clone(), a.library.songs[a.heard ?? a.song].charts[0].hash.clone(), next.clone()]
+    for i in a.trail { marks.push(a.library.songs[i].charts[0].hash.clone()) }
+    let (off, open) = (a.scroll.to - a.centred(), a.entry != NOWHERE)
+    a.take_library(move library)
+    let places = a.library.found_again(marks)
+    let (song, chart) = places[0] ?? (0, 0)
+    a.heard = if a.heard is .Some(_) && places[1] is .Some(p) { .Some(p.0) } else { .None }
+    a.trail = [(p ?? (0, 0)).0 for p in places[3..] if p.is_some()]
+    a.song = song
+    a.chart = chart
+    a.leavers = []
+    a.herd = Herd {}
+    a.library.open(song)
+    a.fill_piles()
+    a.fill_presets()
+    a.rank()
+    a.sift()
+    if places[0].is_none() {
+        let (i, k) = places[2] ?? (a.any_song(), 0)
+        a.choose(i, k)
+    } else if open && !a.shelves.is_empty() {
+        a.seek_seat()
+        a.scroll.jump(a.centred() + off)
+    }
+    if a.library.songs.len() > count { a.say("${a.library.songs.len() - count} new ${if a.library.songs.len() == count + 1 { "song" } else { "songs" }}") }
+}

@@ -1,0 +1,19 @@
+namespace bloosu
+
+test "what is written to curl cannot end its own line or begin another option" {
+    assert quoted("plain") == "\"plain\""
+    assert quoted("a\"b\\c") == "\"a\\\"b\\\\c\""
+    assert quoted("one\nurl = two\r") == "\"oneurl = two\""
+    let l = Letter { url: "https://osu.ppy.sh/x?a=1", to: "/tmp/a b.osz", pass: "to\"ken", fields: [("client_secret", "s=&\"x")] }
+    assert l.lines() == "url = \"https://osu.ppy.sh/x?a=1\"\noutput = \"/tmp/a b.osz\"\nheader = \"Authorization: Bearer to\\\"ken\"\ndata-urlencode = \"client_secret=s=&\\\"x\"\n"
+}
+
+test "curl's ends are told apart" {
+    assert snag_of(22, "curl: (22) The requested URL returned error: 429") == .Busy
+    assert snag_of(22, "curl: (22) The requested URL returned error: 401") == .Refused
+    assert snag_of(56, "curl: (56) The requested URL returned error: 404") == .Missing
+    assert snag_of(22, "curl: (22) The requested URL returned error: 503") == .Failing
+    assert snag_of(6, "curl: (6) Could not resolve host: osu.direct") == .Offline
+    assert snag_of(60, "curl: (60) SSL certificate problem") == .Unsafe
+    assert snag_of(28, "") == .Late
+}

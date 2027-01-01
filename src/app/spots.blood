@@ -28,14 +28,23 @@ const SPOT_TAB: u64 = 150
 const SPOT_HALT: u64 = 158
 const SPOT_SKIP: u64 = 162
 const SPOT_GROUP: u64 = 163
-const SPOT_PACE: u64 = 166
-const SPOT_END: u64 = 167
-const SPOT_RUN: u64 = 168
-const SPOT_STOP: u64 = 169
-const SPOT_REEL: u64 = 170
-const SPOT_MORE: u64 = 171
-const SPOT_SAVE: u64 = 172
-const WARMS: u64 = 173
+const SPOT_PACE: u64 = 167
+const SPOT_END: u64 = 168
+const SPOT_RUN: u64 = 169
+const SPOT_STOP: u64 = 170
+const SPOT_REEL: u64 = 171
+const SPOT_MORE: u64 = 172
+const SPOT_SAVE: u64 = 173
+const SPOT_RELEASE: u64 = 174
+const SPOT_SHUFFLE: u64 = 175
+const SPOT_TUNES: u64 = 176
+const SPOT_FACE: u64 = 177
+const SPOT_DIRECT: u64 = 178
+const SPOT_SCOPE: u64 = 179
+const SPOT_PROBE: u64 = 180
+const SPOT_CLOCK: u64 = 181
+const SPOT_RULE: u64 = 182
+const WARMS: u64 = 186
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
@@ -64,13 +73,26 @@ pub struct Flow {
     part: f32 = 0.0
     asks: f32 = 0.0
     rival: f32 = 0.0
+    market: f32 = 0.0
+    gate: f32 = 0.0
+    deeds: f32 = 0.0
+    radio: f32 = 0.0
+    tunes: f32 = 0.0
+    crown: f32 = 0.0
+    shade: f32 = 0.0
+    rule: f32 = 0.0
 }
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
     if a.panel is .Options && a.retro() { return [Button { id: SPOT_BACK, area: a.old_back(r), lean: false }] }
-    if a.panel is .Options | .Piles { return [] }
-    if a.retro() && a.panel is .Quit | .Deeds { return a.ask_spots(r) }
-    if a.panel is .Quit { return [Button { id: SPOT_HALT + i, area: halt_area(r, i, 3) } for i in 0..2u64] }
+    if a.panel is .Options | .Piles | .Market | .Gate { return [] }
+    if a.panel is .Radio { return a.radio_spots(r) }
+    if a.retro() && a.panel is .Quit | .Deeds | .Doom | .Sure { return a.ask_spots(r) }
+    if a.panel is .Deeds {
+        let areas = deed_areas(r, a.deeds(), a.pinned)
+        return [Button { id: SPOT_HALT + i, area: areas[i], lean: false } for i in 0..areas.len()]
+    }
+    if a.panel is .Quit | .Sure { return [Button { id: SPOT_HALT + i, area: halt_area(r, i, 3) } for i in 0..2u64] }
     match a.screen {
         .Intro => [],
         .Menu => a.menu_spots(r),
@@ -94,7 +116,9 @@ fn App.group_spots(a: App, r: Room) -> Vec<Button> {
 }
 
 fn App.spot_at(a: App, r: Room) -> Option<u64> {
-    if a.screen is .Menu | .Select && !(a.panel is .Options | .Piles | .Quit | .Deeds) && !(a.retro() && a.panel is .Mods) && a.over_mark() { return .Some(WARM_MARK) }
+    if a.on_crown() { return a.crown_at(r) }
+    if a.meter_at(r) is .Some(_) { return .None }
+    if a.screen is .Menu | .Select && (a.panel is .None || (a.panel is .Mods && !a.retro())) && a.over_mark() { return .Some(WARM_MARK) }
     let found: Option<u64> = .None
     for s in a.spots(r) { if (s.lean && s.area.catches(a.pointer)) || (!s.lean && s.area.holds(a.pointer)) { found = .Some(s.id) } }
     found
@@ -113,6 +137,7 @@ fn on(yes: bool) -> f32 { if yes { 1.0 } else { 0.0 } }
 
 fn App.move_on(mut a: App) {
     let t = a.passed
+    a.shade_crown()
     a.flow.menu = glide(a.flow.menu, on(a.screen is .Menu), t, 0.08)
     a.flow.strip = glide(a.flow.strip, on(a.screen is .Menu && a.opened), t, 0.1)
     a.flow.solo = glide(a.flow.solo, on(a.lining), t, 0.1)
@@ -129,8 +154,14 @@ fn App.move_on(mut a: App) {
     a.flow.sorts = glide(a.flow.sorts, on(!(a.fold is .None)), t, 0.05)
     a.flow.spread = glide(a.flow.spread, 1.0, t, 0.08)
     a.flow.piles = glide(a.flow.piles, on(a.panel is .Piles), t, 0.07)
-    a.flow.asks = glide(a.flow.asks, on(a.retro() && a.panel is .Quit | .Deeds), t, 0.08)
-    a.flow.quit = glide(a.flow.quit, on(a.panel is .Quit && !a.retro()), t, 0.07)
+    a.flow.radio = glide(a.flow.radio, on(a.panel is .Radio), t, 0.07)
+    a.flow.tunes = glide(a.flow.tunes, on(a.listed), t, 0.08)
+    a.flow.asks = glide(a.flow.asks, on(a.retro() && a.panel is .Quit | .Deeds | .Doom | .Sure), t, 0.08)
+    a.flow.quit = glide(a.flow.quit, on(a.panel is .Quit | .Sure && !a.retro()), t, 0.07)
+    if a.panel is .Deeds { a.folded_deeds = a.deeds() }
+    a.flow.deeds = glide(a.flow.deeds, on(a.panel is .Deeds && !a.retro()), t, 0.05)
+    a.flow.market = glide(a.flow.market, on(a.panel is .Market), t, 0.09)
+    a.flow.gate = glide(a.flow.gate, on(a.panel is .Gate), t, 0.06)
     a.flow.tab = glide(a.flow.tab, on(a.detailed), t, 0.07)
     if a.screen is .Play && !a.rivals.is_empty() { a.flow.rival = glide(a.flow.rival, std.num.min(a.rival_place(), std.num.min(a.rivals.len(), RIVALS - 1)).to_f32(), t, 0.12) }
     a.flow.empty = glide(a.flow.empty, on(a.shelves.is_empty()), t, if a.shelves.is_empty() { 0.12 } else { 0.04 })

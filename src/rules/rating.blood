@@ -12,15 +12,18 @@ pub fn Score.haul(s: Score, old: u64) -> Haul {
     Haul { perfect: s.tally.perfect, great: s.tally.great, good: s.tally.good, ok: s.tally.ok, meh: s.tally.meh, miss: s.tally.miss, ticks_lost: s.tally.ticks_lost, tails: s.tally.tails, best: s.best, accuracy: s.accuracy(), old }
 }
 
-pub fn Strength.most(s: Strength, m: Beatmap) -> f64 {
+pub fn Strength.flawless(s: Strength, m: Beatmap) -> Haul {
     match m.mode {
-        MANIA => return s.pp(m, Haul { perfect: s.circles + s.sliders * 2 }),
-        TAIKO => return s.pp(m, Haul { great: s.circles, best: s.best }),
-        CATCH => return s.pp(m, Haul { great: s.circles, ok: s.sliders, best: s.best }),
-        _ => {}
+        MANIA => Haul { perfect: s.circles + s.sliders * 2 },
+        TAIKO => Haul { great: s.circles, best: s.best },
+        CATCH => Haul { great: s.circles, ok: s.sliders, best: s.best },
+        _ => Haul { great: s.circles + s.sliders + s.spinners, ok: 0, meh: 0, miss: 0, ticks_lost: 0, tails: s.sliders, best: s.best, accuracy: 1.0, old: 0 },
     }
-    s.pp(m, Haul { great: s.circles + s.sliders + s.spinners, ok: 0, meh: 0, miss: 0, ticks_lost: 0, tails: s.sliders, best: s.best, accuracy: 1.0, old: 0 })
 }
+
+pub fn Strength.most(s: Strength, m: Beatmap) -> f64 { s.pp(m, s.flawless(m)) }
+
+pub fn Play.haul(p: Play) -> Haul { p.game.score.haul(if p.rated == p.game.map.objects.len() { p.old } else { 0 }) }
 
 pub fn Play.earn(mut p: Play, to: u64) {
     if !p.rater.built && to > 1 { p.rater = Rater.of(p.game.map) }
@@ -30,7 +33,7 @@ pub fn Play.earn(mut p: Play, to: u64) {
         p.rated = to
     } else if p.game.score.judged == p.weighed { return }
     p.weighed = p.game.score.judged
-    p.pp = if p.rated == 0 { 0.0 } else { p.strength.pp(p.game.map, p.game.score.haul(if p.rated == p.game.map.objects.len() { p.old } else { 0 })) }
+    p.pp = if p.rated == 0 { 0.0 } else { p.strength.pp(p.game.map, p.haul()) }
 }
 
 fn App.stars_of(a: App, c: Chart) -> f64 { if a.rates.get_view(a.key_of(c)) is .Some(r) && r.strength.stars > 0.0 { r.strength.stars } else { c.stars } }

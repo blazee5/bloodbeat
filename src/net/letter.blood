@@ -1,0 +1,112 @@
+namespace bloosu
+
+@derive(Copy, Eq, Show) pub enum Snag { NoCurl, Offline, Unsafe, Late, Busy, Refused, Missing, Failing, Damaged, Disk, Taken, Stopped }
+
+pub struct Letter { url: str, to: str = "", head: str = "", pass: str = "", fields: Vec<(str, str)> = [], verb: str = "", api: str = "" }
+
+const BRIEF: u64 = 30
+const LONG_PATIENCE: u64 = 1800
+const GLANCE: u64 = 100_000_000
+
+pub fn Snag.told(s: Snag) -> str {
+    match s {
+        .NoCurl => "curl is not installed, and Bloosu goes online with it",
+        .Offline => "no connection",
+        .Unsafe => "the connection is not secure",
+        .Late => "no answer in time",
+        .Busy => "too many requests, try again in a minute",
+        .Refused => "access refused",
+        .Missing => "not found on the server",
+        .Failing => "the server cannot answer now",
+        .Damaged => "the answer cannot be read",
+        .Disk => "cannot write to the disk",
+        .Taken => "port $PORT is used by another program",
+        .Stopped => "stopped",
+    }
+}
+
+pub fn quoted(text: str) -> str {
+    let out = "\""
+    for c in text.chars() {
+        let n: u32 = c
+        if n < 32 || n == 127 { continue }
+        if n == '"' || n == '\\' { out.push("\\") }
+        std.text.push_scalar(mut out, n)
+    }
+    out.push("\"")
+    out
+}
+
+pub fn Letter.lines(l: Letter) -> str {
+    let out = "url = ${quoted(l.url)}\n"
+    if !l.to.is_empty() { out.push("output = ${quoted(l.to)}\n") }
+    if !l.head.is_empty() { out.push("dump-header = ${quoted(l.head)}\n") }
+    if !l.pass.is_empty() { out.push("header = ${quoted("Authorization: Bearer ${l.pass}")}\n") }
+    if !l.api.is_empty() { out.push("header = ${quoted("x-api-version: ${l.api}")}\n") }
+    if !l.verb.is_empty() { out.push("request = ${quoted(l.verb)}\n") }
+    for (name, value) in l.fields { out.push("data-urlencode = ${quoted("$name=$value")}\n") }
+    out
+}
+
+pub fn envelope(letters: Vec<Letter>, patience: u64) -> str {
+    let out = "silent\nshow-error\nlocation\nfail\ngloboff\nproto-redir = \"=https\"\nconnect-timeout = 10\nspeed-limit = 200\nspeed-time = 25\nmax-time = $patience\n"
+    if letters.len() > 1 { out.push("parallel\n") }
+    for l in letters { out.push(l.lines()) }
+    out
+}
+
+fn status_in(told: str) -> u64 {
+    let mark = "returned error: "
+    let at = told.find(mark) catch { NotFound => return 0 }
+    let status: u64 = 0
+    for c in std.bytes.of_str(told[at + mark.len()..]) {
+        if c < '0' || c > '9' || status > 999 { break }
+        status = status * 10 + (c - '0').to_u64()
+    }
+    status
+}
+
+pub fn snag_of(code: u8, told: str) -> Snag {
+    match status_in(told) {
+        0 => {}
+        404 | 410 => return .Missing,
+        429 => return .Busy,
+        n if n >= 400 && n < 500 => return .Refused,
+        _ => return .Failing,
+    }
+    match code {
+        5 | 6 | 7 | 52 | 55 | 56 => .Offline,
+        23 => .Disk,
+        28 => .Late,
+        35 | 51 | 53 | 54 | 58 | 59 | 60 | 77 | 83 => .Unsafe,
+        _ => .Failing,
+    }
+}
+
+pub fn send(text: str, stop: std.sync.Atomic<bool>) -> str needs { std.sys.Process } fails { Snag } {
+    let order = std.sys.command("curl")
+    order.args = ["-q", "--config", "-"]
+    let c = std.sys.spawn_stdin(order) catch { std.sys.IoError { .. } => fail .NoCurl }
+    let _ = try c.write_all(std.bytes.of_str(text))
+    c.close_stdin()
+    let out = std.bytes.Bytes.new()
+    loop {
+        let n = c.read_within(mut out, GLANCE) catch {
+            std.sys.IoError { kind: .TimedOut, .. } => {
+                if stop.load(.Acquire) {
+                    c.abort()
+                    fail .Stopped
+                }
+                continue
+            }
+            std.sys.IoError { .. } => 0
+        }
+        if n == 0 { break }
+    }
+    let end = c.close() catch { std.sys.IoError { .. } => fail .Failing }
+    match end.status {
+        .Code { code: 0 } => out.to_str() catch { std.Malformed { .. } => fail .Damaged },
+        .Code { code } => fail snag_of(code, end.stderr),
+        _ => fail .Stopped,
+    }
+}

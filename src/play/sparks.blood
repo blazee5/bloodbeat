@@ -1,0 +1,388 @@
+namespace bloosu
+
+@derive(Copy) pub struct Mote { at: f64, place: P, speed: P, life: f64, turn: (f32, f32), size: f32 }
+
+pub struct Puff { from: f64, to: f64 = std.f64.INFINITY, dots: Vec<Spot> = [], last: P = P {}, walked: f32 = 0.0 }
+
+const SMOKE: u8 = 16
+const GLOWS: f64 = 1400.0
+const SPECKS: u64 = 150
+const SPECKS_LAST: f64 = 1600.0
+const SPECKS_WIDE: f32 = 140.0
+const FLARE: f64 = 80.0
+const SOOT: f64 = 4000.0
+const CLEARS: f64 = 8000.0
+const SOOT_WIDE: f32 = 5.0
+const SOOT_SIZE: f32 = 0.165
+const MOST_PUFFS: u64 = 10
+const MOTE_LASTS: f32 = 1000.0
+const MOTE_WEIGHT: f32 = 240.0
+const STAR_WEIGHT: f32 = 800.0
+const NEAR_KIAI: f64 = 500.0
+const SPUN_OVER: f64 = 595.0
+const NORMAL_LIGHT: f32 = 0.6
+
+@overflow(wrap)
+fn hazard(seed: u64) -> f32 {
+    let v = (seed + 1) * 0x9E3779B97F4A7C15
+    v = (v ^ (v >> 30)) * 0xBF58476D1CE4E5B9
+    v = (v ^ (v >> 27)) * 0x94D049BB133111EB
+    ((v ^ (v >> 31)) >> 40).to_f32() / 16777216.0
+}
+
+fn luck_in(seed: u64, from: f32, to: f32) -> f32 { lerp(from, to, hazard(seed)) }
+
+fn eased_out(k: f32) -> f32 { 1.0 - (1.0 - k) * (1.0 - k) }
+
+fn shot_out(k: f32) -> f32 {
+    let left = 1.0 - k
+    1.0 - left * left * left * left * left
+}
+
+fn Play.fuming(p: Play) -> bool { !p.puffs.is_empty() && p.puffs[p.puffs.len() - 1].to == std.f64.INFINITY }
+
+fn Play.soot_wide(p: Play) -> f32 { if p.album.look.soot.is_empty() || p.album.look.soot[0].w <= 0.0 { SOOT_WIDE } else { p.album.look.soot[0].w * SOOT_SIZE } }
+
+fn Puff.trace(mut f: Puff, to: Spot, gap: f32) {
+    if f.dots.is_empty() {
+        f.dots.push(to)
+        f.last = to.place
+        return
+    }
+    let far = f.last.far(to.place)
+    let next = gap - f.walked
+    while next <= far {
+        f.dots.push(Spot { at: to.at, place: f.last.plus(to.place.minus(f.last).times(next / far)) })
+        next += gap
+    }
+    f.walked = far - next + gap
+    f.last = to.place
+}
+
+fn Play.trace(mut p: Play, at: f64, place: P) {
+    if !p.fuming() { return }
+    let gap = p.soot_wide() * 0.875
+    let n = p.puffs.len() - 1
+    p.puffs[n].trace(Spot { at, place }, gap)
+}
+
+fn Play.fume(mut p: Play, at: f64, place: P, down: bool) {
+    if down && !p.fuming() {
+        if p.puffs.len() >= MOST_PUFFS { p.puffs = p.puffs.slice(1, p.puffs.len()) }
+        p.puffs.push(Puff { from: at })
+    }
+    p.trace(at, place)
+    if !down && p.fuming() { p.puffs[p.puffs.len() - 1].to = at }
+}
+
+pub fn Play.smoke(mut p: Play, at: f64, down: bool) {
+    p.reach(at)
+    let (now, cursor, keys) = (p.game.now, p.game.cursor, p.game.keys)
+    p.fume(now, cursor, down)
+    p.step(cursor, keys)
+}
+
+fn Play.follow_smoke(mut p: Play, r: Reel, from: u64) {
+    for i in from..r.next {
+        let f = r.frames[i]
+        if f.keys & (IDLE_KEYS | HELD) == 0 { p.fume(f.at, f.spot, f.keys & SMOKE != 0) }
+    }
+}
+
+pub fn Puff.shade(f: Puff, born: f64, at: f64) -> f32 {
+    let cut = SOOT.min(f.to - f.from)
+    let first = f.to - cut
+    if born > at || born < at.min(f.to) - cut { return 0.0 }
+    let gone = at - cut - (first + born) / 2.0
+    if gone > 0.0 {
+        let k = (gone / CLEARS).min(1.0).to_f32()
+        return 1.0 - k * k * k * k * k
+    }
+    let alpha = 0.6 * (1.0 - part_of(at.min(f.to), born, SOOT))
+    let back = at - cut - (first * 2.0 + born) / 3.0
+    if back > 0.0 { lerp(alpha, 1.0, shot_out((back / 50.0).min(1.0).to_f32())) } else { alpha }
+}
+
+fn Play.draw_smoke(p: Play, mut c: Paint, l: Look, f: Field, at: f64) {
+    let wide = p.soot_wide() * f.k * 2.0
+    for n in 0..p.puffs.len() {
+        let puff = p.puffs[n]
+        if at > puff.to + CLEARS + SOOT { continue }
+        for i in 0..puff.dots.len() {
+            let d = puff.dots[i]
+            let alpha = puff.shade(d.at, at)
+            if alpha <= 0.0 { continue }
+            let size = lerp(0.65, 1.0, shot_out(part_of(at, d.at, 1200.0)))
+            let seed = n * 65536 + i
+            if l.soot.is_empty() {
+                c.glow(f.on(d.place), wide * size * 0.2, wide * size * 0.3, faded(WHITE, alpha * 0.5))
+                continue
+            }
+            let angle = luck_in(seed, 0.0, std.f32.TAU) + luck_in(seed + 7919, -0.25, 0.25) * shot_out(part_of(at, d.at, 500.0))
+            c.sprite(l.soot[0].id, f.on(d.place), P { x: wide * size, y: wide * size * l.soot[0].h / l.soot[0].w.max(0.001) }, angle, faded(WHITE, alpha), true, 0.0, 0.0)
+        }
+    }
+}
+
+fn Play.draw_lights(p: Play, mut c: Paint, l: Look, f: Field, at: f64) {
+    let i = p.marks.len()
+    while i > 0 {
+        i -= 1
+        let m = p.marks[i]
+        let since = at - m.at
+        if since > GLOWS { break }
+        if !(m.verdict is .Great | .Ok | .Meh) || since < 0.0 { continue }
+        let alpha = part_of(since, 0.0, 200.0) * (1.0 - part_of(since, 400.0, 1000.0))
+        let size = 0.8 + 0.4 * eased_out(part_of(since, 0.0, 600.0))
+        if !l.light.is_empty() { c.picture(l.light[0], f.on(m.place), p.game.map.scale * f.k * size, 0.0, faded(m.tint, alpha), true) } else if l.circle.is_empty() { c.glow(f.on(m.place), p.game.map.radius() * f.k * size * 0.8, p.game.map.radius() * f.k * size * 1.2, faded(m.tint, alpha * 0.3)) }
+    }
+}
+
+fn Look.specks(l: Look, v: Verdict) -> Vec<Pic> {
+    match v {
+        .Great => l.speck_great,
+        .Ok => l.speck_ok,
+        .Meh => l.speck_meh,
+        _ => [],
+    }
+}
+
+fn draw_crowd(mut c: Paint, speck: Pic, at: P, k: f32, since: f64, seed: u64) {
+    let t = since + 100.0
+    let whole = 1.0 - part_of(t, 0.0, SPECKS_LAST)
+    if t < 0.0 || whole <= 0.0 { return }
+    for i in 0..SPECKS {
+        let own = seed * SPECKS * 3 + i * 3
+        let part = (t / luck_in(own, SPECKS_LAST.to_f32() / 3.0, SPECKS_LAST.to_f32()).to_f64()).min(1.0).to_f32()
+        if part >= 1.0 { continue }
+        let angle = luck_in(own + 1, 0.0, std.f32.TAU)
+        let far = hazard(own + 2) * 0.5 * part * SPECKS_WIDE * k
+        c.picture(speck, P { x: at.x + angle.sin() * far, y: at.y + angle.cos() * far }, k, 0.0, faded(WHITE, (1.0 - part) * whole), true)
+    }
+}
+
+fn draw_new_burst(mut c: Paint, frames: Vec<Pic>, speck: Pic, at: P, k: f32, since: f64, seed: u64) {
+    draw_crowd(mut c, speck, at, k, since, seed)
+    let alpha = part_of(since, 0.0, 120.0) * (1.0 - part_of(since, 500.0, 600.0))
+    let grown = if frames.len() > 1 { 1.0 } else { 0.9 + 0.15 * part_of(since, 0.0, SKINNED) }
+    let n = (since.max(0.0) * 0.06).to_u64()
+    let now = if frames.len() == 1 { frames[0] } else if n < frames.len() { frames[n] } else { return }
+    c.picture(now, at, k * grown, 0.0, faded(WHITE, alpha), false)
+    let bright = 0.5 * eased_out(part_of(since, -16.0, 56.0)) * (1.0 - part_of(since, 40.0, 300.0))
+    if bright > 0.0 { c.picture(now, at, k * popped_to(since, 1.05), 0.0, faded(WHITE, bright), true) }
+}
+
+fn popped_to(since: f64, last: f32) -> f32 {
+    let t = (since / 120.0).to_f32()
+    if t < 0.8 { 0.6 + 0.625 * t } else if t < 1.0 { 1.1 } else if t < 1.2 { 2.1 - t } else { (0.9 + (t - 1.2) * 0.25).min(last) }
+}
+
+fn draw_point(mut c: Paint, pic: Pic, at: P, k: f32, since: f64) {
+    let alpha = 1.0 - part_of(since, 300.0, 60.0)
+    if alpha > 0.0 { c.picture(pic, P { x: at.x, y: at.y - 10.0 * k * part_of(since, 0.0, 300.0) }, k, 0.0, faded(WHITE, alpha), false) }
+}
+
+pub fn Beatmap.flare(m: Beatmap, at: f64) -> f32 {
+    let early = at + FLARE
+    if !m.pace_at(early).kiai { return 0.0 }
+    let b = m.beat_of(early)
+    let since = ((early - b.at) / b.length).fract() * b.length
+    if since < 0.0 { return 0.0 }
+    if since < FLARE { return shot_out((since / FLARE).to_f32()) }
+    1.0 - (part_of(since, FLARE, FLARE.max(b.length - FLARE)) * std.f32.PI / 2.0).sin()
+}
+
+fn flare_tone(tint: u32) -> u32 {
+    let (r, g, b) = ((tint >> 16) & 255, (tint >> 8) & 255, tint & 255)
+    let more = 300 - std.num.min(r + g + b, 275)
+    0xFF000000 | (std.num.min(r + more, 255) << 16) | (std.num.min(g + more, 255) << 8) | std.num.min(b + more, 255)
+}
+
+pub fn evened(tint: u32, much: f32) -> u32 {
+    let parts: [f32; 3] = [((tint >> 16) & 255).to_f32() / 255.0, ((tint >> 8) & 255).to_f32() / 255.0, (tint & 255).to_f32() / 255.0]
+    let light = (parts[0] * parts[0] * 0.299 + parts[1] * parts[1] * 0.587 + parts[2] * parts[2] * 0.114).sqrt()
+    let out: u32 = 0xFF
+    for p in parts {
+        let to = if light > 0.0 { p * NORMAL_LIGHT / light } else { NORMAL_LIGHT }
+        out = (out << 8) | ((lerp(p.pow(2.2), to.pow(2.2), much).pow(1.0 / 2.2)).min(1.0) * 255.0).round().to_u32()
+    }
+    out
+}
+
+pub fn Play.even_out(mut p: Play, much: f64) { if much > 0.0 && !p.game.map.mods.has(.Synesthesia) { p.tones = [(evened(t.0, much.to_f32()), evened(t.1, much.to_f32())) for t in p.tones] } }
+
+pub fn Beatmap.kiai_began(m: Beatmap, at: f64) -> Option<f64> {
+    let found: Option<f64> = .None
+    let was = false
+    for q in m.paces {
+        if q.at > at { break }
+        if q.kiai && !was { found = .Some(q.at) }
+        was = q.kiai
+    }
+    if was { found } else { .None }
+}
+
+fn fallen(start: P, speed: P, weight: f32, t: f64, life: f64) -> P {
+    let (now, part) = (t.to_f32() / MOTE_LASTS, (t / life).to_f32())
+    P { x: start.x + speed.x * now, y: start.y + (speed.y + weight * life.to_f32() / MOTE_LASTS * part) * now }
+}
+
+fn Paint.star(mut c: Paint, star: Vec<Pic>, at: P, k: f32, angle: f32, tint: u32) needs { Mac } {
+    if !star.is_empty() {
+        c.picture(star[0], at, k, angle, tint, true)
+        return
+    }
+    c.warp = .Some(Stance { at, x: k, y: k, turn: angle })
+    c.icon(ICON_STAR, at, 16.0, tint)
+    c.warp = .None
+}
+
+@derive(Copy) struct Jet { at: f32, shots: u64, shoots: f64, way: f32, sways: bool }
+
+const JET: Jet = Jet { at: 75.0, shots: 72, shoots: 400.0, way: 1.0, sways: false }
+
+fn Jet.pace(j: Jet, own: u64, sent: f64) -> f32 { if j.sways { j.way * 500.0 * (1.0 - 2.0 * (sent / j.shoots).to_f32()) + luck_in(own, -60.0, 60.0) } else { j.way * luck_in(own, 450.0, 600.0) } }
+
+fn draw_fountains(mut c: Paint, star: Vec<Pic>, j: Jet, since: f64) needs { Mac } {
+    if since < 0.0 || since > j.shoots + MOTE_LASTS.to_f64() { return }
+    let k = c.room.h / 768.0
+    for i in 0..j.shots {
+        let sent = i.to_f64() * j.shoots / j.shots.to_f64()
+        let t = since - sent
+        for side in 0..2u64 {
+            let own = (i * 2 + side) * 7 + 90001
+            let life = luck_in(own, 300.0, MOTE_LASTS).to_f64()
+            if t < 0.0 || t >= life { continue }
+            let way: f32 = if side == 0 { 1.0 } else { -1.0 }
+            let part = (t / life).to_f32()
+            let at = fallen(P { x: j.at, y: 50.0 }, P { x: j.pace(own + 1, sent), y: luck_in(own + 2, -1500.0, -1300.0) }, STAR_WEIGHT, t, life)
+            let angle = lerp(luck_in(own + 3, -4.0, 4.0), luck_in(own + 4, -2.0, 2.0), part)
+            let size = lerp(1.0, luck_in(own + 5, 1.8, 2.6), part) * (if star.is_empty() { 1.0 } else { 0.625 })
+            c.star(star, P { x: if side == 0 { at.x * k } else { c.room.w - at.x * k }, y: c.room.h + at.y * k }, size * k, angle * way, faded(WHITE, 1.0 - part))
+        }
+    }
+}
+
+fn App.draw_jets(a: App, mut c: Paint) needs { Mac } {
+    let .Some(m) = a.map else { return }
+    let at = Mac.song_at(a.now)
+    let .Some(from) = m.kiai_began(at) else { return }
+    c.veil = a.flow.menu
+    draw_fountains(mut c, if a.retro() { a.look.star } else { [] }, Jet { at: 250.0, shots: 192, shoots: 800.0, way: menu_way(from), sways: true }, at - from)
+    c.veil = 1.0
+}
+
+fn menu_way(from: f64) -> f32 { (hazard(from.max(0.0).to_u64()) * 3.0).floor().min(2.0) - 1.0 }
+
+fn App.spout(mut a: App, began: Option<f64>, at: f64) needs { Mac } {
+    if began is .Some(from) && a.spouted != began && at - from < NEAR_KIAI { Mac.hit(a.kit.named("fountain-shoot", SILENT), a.settings.level(), 0.0, 0.0) }
+    a.spouted = began
+}
+
+fn Play.spins(p: Play) -> Option<u64> {
+    let g = p.game
+    if g.next < g.fates.len() && g.map.objects[g.next].kind is .Spinner && g.now >= g.map.objects[g.next].start - g.map.objects[g.next].preempt { .Some(g.next) } else { .None }
+}
+
+fn Play.wind(mut p: Play) {
+    let .Some(i) = p.spins() else {
+        p.wound.clear()
+        return
+    }
+    let now = p.game.now
+    let sum = p.game.fates[i].spin.turned()
+    if !p.wound.is_empty() && (p.wound[0].1 > sum || p.wound[p.wound.len() - 1].0 >= now) { return }
+    p.wound.push((now, sum))
+    let old: u64 = 0
+    while old + 1 < p.wound.len() && now - p.wound[old + 1].0 > SPUN_OVER { old += 1 }
+    if old > 0 { p.wound = p.wound.slice(old, p.wound.len()) }
+    if p.game.spun(i) >= 1.0 && p.cleared_at(i) is .None { p.cleared = .Some((i, now)) }
+}
+
+pub fn Play.rpm(p: Play) -> f64 {
+    if p.wound.len() < 2 { return 0.0 }
+    let (from, to) = (p.wound[0], p.wound[p.wound.len() - 1])
+    (to.1 - from.1).to_f64() / 360.0 / (to.0 - from.0) * 60000.0
+}
+
+fn Play.cleared_at(p: Play, i: u64) -> Option<f64> {
+    let .Some(c) = p.cleared else { return .None }
+    if c.0 == i { .Some(c.1) } else { .None }
+}
+
+fn Play.draw_spin_words(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f64, alpha: f32) {
+    let o = p.game.map.objects[i]
+    let fate = p.game.fates[i]
+    let k = 0.625 * f.k
+    let part = p.game.spun(i)
+    let laps = fate.spin.laps
+    let bonus = if laps > o.minor() { laps - o.minor() } else { 0 }
+    if bonus > 0 && !l.score.is_empty() {
+        let last = laps >= o.laps()
+        let lasts = if last { 500.0 } else { 800.0 }
+        let gone = part_of(at, p.paid_at, lasts)
+        let size = if last { lerp(1.4, 1.8, eased_out(part_of(at, p.paid_at, 1000.0))) / 0.625 } else { lerp(2.0, 1.28, eased_out(gone)) }
+        c.figures(l.score, "${bonus * 50}", l.score_lap, f.on(P { x: 256.0, y: 272.0 }), k * size, 0.5, faded(WHITE, alpha * (1.0 - eased_out(gone))))
+    }
+    let sunk = 50.0 * (1.0 - eased_out(part_of(at, o.start - o.fade, o.fade)))
+    if !l.spin_rpm.is_empty() { c.pin(l.spin_rpm[0], f.on(P { x: 169.0, y: 389.0 + sunk }), P {}, k, faded(WHITE, alpha)) }
+    if !l.score.is_empty() {
+        let spot = f.on(P { x: 336.0, y: 392.0 + sunk })
+        c.figures(l.score, "${p.rpm().to_u64()}", l.score_lap, P { x: spot.x, y: spot.y + l.score[0].h * k * 0.45 }, k * 0.9, 1.0, faded(WHITE, alpha))
+    }
+    if !l.spin_spin.is_empty() {
+        let lasts = (o.end - o.start).min(400.0)
+        let shown = part_of(at, o.start - o.fade / 2.0, o.fade / 2.0) * (1.0 - part_of(at, o.end - lasts, lasts)) * (if p.spun_at >= o.start { 1.0 - part_of(at, p.spun_at, 300.0) } else { 1.0 })
+        c.picture(l.spin_spin[0], f.on(P { x: 256.0, y: 308.0 }), k, 0.0, faded(WHITE, alpha * shown), false)
+    }
+    if part >= 1.0 && !l.spin_clear.is_empty() {
+        let since = at - (p.cleared_at(i) ?? at).min(o.end - 400.0)
+        let size = if since < 240.0 { lerp(2.0, 0.8, eased_out(part_of(since, 0.0, 240.0))) } else { lerp(0.8, 1.0, part_of(since, 240.0, 160.0)) }
+        c.picture(l.spin_clear[0], f.on(P { x: 256.0, y: 88.0 }), k * size, 0.0, faded(WHITE, eased_out(part_of(since, 0.0, 400.0)) * (1.0 - part_of(at, o.end - 50.0, 50.0))), false)
+    }
+}
+
+fn Play.rides(p: Play) -> bool {
+    let g = p.game
+    g.next < g.fates.len() && g.fates[g.next].tracking && g.map.objects[g.next].start <= g.now && g.map.pace_at(g.now).kiai
+}
+
+fn Play.rush_of(p: Play) -> P {
+    let n = p.trail.len()
+    if n < 2 || p.game.now - p.trail[n - 1].at > 30.0 { return P {} }
+    let i = n - 1
+    while i > 0 && p.trail[n - 1].at - p.trail[i].at < 15.0 { i -= 1 }
+    p.trail[n - 1].place.minus(p.trail[i].place).times(1.0 / (p.trail[n - 1].at - p.trail[i].at).max(1.0).to_f32())
+}
+
+fn Play.spew(mut p: Play, ms: f64) {
+    let now = p.game.now
+    if !p.motes.is_empty() { p.motes = [m for m in p.motes if now - m.at < m.life && now >= m.at] }
+    if p.album.look.star.is_empty() || p.game.map.lanes > 0 || p.game.map.objects.is_empty() { return }
+    let rate: f64 = (if p.game.map.resting(now) { 20.0 } else { 0.0 }) + (if p.rides() { 60.0 } else { 0.0 })
+    p.due = if rate > 0.0 { p.due + ms / 1000.0 * rate } else { 0.0 }
+    let rush = p.rush_of().times(40.0)
+    while p.due >= 1.0 {
+        p.due -= 1.0
+        p.sown += 1
+        let own = p.sown * 8
+        let (wide, tall): ((f32, f32), f32) = match p.game.keys & (LEFT | RIGHT) {
+            1 => ((-460.0, 0.0), 40.0),
+            2 => ((0.0, 460.0), 40.0),
+            3 => ((-460.0, 460.0), 160.0),
+            _ => ((0.0, 0.0), 0.0),
+        }
+        let speed = P { x: luck_in(own, wide.0, wide.1) + rush.x, y: luck_in(own + 1, -tall, tall) + rush.y }
+        p.motes.push(Mote { at: now, place: p.game.cursor, speed, life: luck_in(own + 2, 300.0, MOTE_LASTS).to_f64(), turn: (luck_in(own + 3, -2.0, 2.0), luck_in(own + 4, -2.0, 2.0)), size: luck_in(own + 5, 0.0, 2.0) })
+    }
+}
+
+fn Play.draw_motes(p: Play, mut c: Paint, l: Look, f: Field, at: f64) {
+    if l.star.is_empty() { return }
+    for m in p.motes {
+        let t = at - m.at
+        if t < 0.0 || t >= m.life { continue }
+        let part = (t / m.life).to_f32()
+        c.picture(l.star[0], f.on(fallen(m.place, m.speed, MOTE_WEIGHT, t, m.life)), 0.625 * f.k * lerp(1.0, m.size, part), lerp(m.turn.0, m.turn.1, part), faded(l.star_tone, 1.0 - part), true)
+    }
+}

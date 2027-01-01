@@ -35,8 +35,10 @@ fn App.enter_mode(mut a: App, mode: u64) needs { Mac } {
     a.sift()
 }
 
-fn App.flip_mode(mut a: App) needs { Mac, std.sys.Fs } {
-    a.enter_mode(ROUND[a.mode()])
+fn App.flip_mode(mut a: App) needs { Mac, std.sys.Fs } { a.turn_mode(ROUND[a.mode()]) }
+
+fn App.turn_mode(mut a: App, mode: u64) needs { Mac, std.sys.Fs } {
+    a.enter_mode(mode)
     a.keep()
     a.resift()
     if a.shelves.is_empty() { a.say("no ${MODE_NAMES[a.mode()]} maps here") }

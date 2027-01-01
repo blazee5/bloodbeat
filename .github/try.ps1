@@ -1,4 +1,4 @@
-param($App, $Library, $Stable, $Out)
+param($App, $Library, $Stable, $Renew, $Out)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @"
@@ -12,6 +12,7 @@ public static class Hand {
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int l, t, r, b; }
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, Input[] i, int size);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr w, out Rect r);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr w, ref Rect r);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -38,7 +39,7 @@ function Click([double]$x, [double]$y) {
 }
 function Open-Game($name, $arguments) {
     $script:game = Start-Process "$App\bloosu.exe" -ArgumentList $arguments -PassThru -RedirectStandardError "$Out\$name.txt" -RedirectStandardOutput "$Out\out.txt"
-    Start-Sleep 6
+    foreach ($n in 1..60) { Start-Sleep -Milliseconds 100; $told = Get-Content "$env:APPDATA\Bloosu\latest.txt" -ErrorAction SilentlyContinue | Select-String "^location:"; if ($told) { $script:newest = $told } }
     $game.Refresh(); $script:window = $game.MainWindowHandle
     "window $window, exited $($game.HasExited)"
     [void][Hand]::SetForegroundWindow($window); Start-Sleep -Milliseconds 500
@@ -52,15 +53,20 @@ function Close-Game($name) {
 New-Item -ItemType Directory -Force $Out | Out-Null
 $env:SDL_AUDIO_DRIVER = "disk"; $env:SDL_AUDIO_DISK_OUTPUT_FILE = "$Out\ear.raw"; $env:SDL_AUDIO_DEVICE_SAMPLE_FRAMES = "240"
 Open-Game "log" "--library", $Library, "--measure"
+"the newest release: $newest"
+if (-not $newest) { exit 1 }
 Picture "1-menu"; Press 0x18; Start-Sleep 1; Picture "1-settings"; Press 0x01; Press 0x1C; Start-Sleep 1; Picture "1-open"; Press 0x1C; Start-Sleep 1; Picture "1-list"
-Press 0x0F; Press 0x2C; Start-Sleep 1; Picture "2-mods"
-Press 0x0F; Press 0x1C; Start-Sleep 1; Picture "2-load"; Start-Sleep 7; Picture "3-auto"
+Press 0x3B; Press 0x0F; Press 0x2C; Start-Sleep 1; Picture "2-mods"
+Press 0x3B; Press 0x1C; Start-Sleep 1; Picture "2-load"; Start-Sleep 7; Picture "3-auto"
 Press 0x01; Start-Sleep 1; Picture "4-pause"; Press 0x01; Start-Sleep 1
-Press 0x0F; Press 0x2C; Press 0x0F; Press 0x1C; Start-Sleep -Milliseconds 3300
+Press 0x3B; Press 0x0F; Press 0x2C; Press 0x3B; Press 0x1C; Start-Sleep -Milliseconds 3300
 foreach ($n in 1..40) { [Hand]::Move((($n % 5) * 40 - 80), (($n % 3) * 40 - 40)); $k = if ($n % 2) { 0x2C } else { 0x2D }; [Hand]::Key($k, $false); Start-Sleep -Milliseconds 30; [Hand]::Key($k, $true); Start-Sleep -Milliseconds 60 }
 Picture "5-hand"
 Press 0x01; Press 0x1C; [Hand]::Move(120, -60); Start-Sleep -Milliseconds 300; Picture "5-resume"; Press 0x01
 Press 0x57; Start-Sleep 1; Picture "6-full"; Press 0x57
+Press 0x58; Start-Sleep 2; Picture "6-still"
+if (-not (Get-ChildItem "$env:APPDATA\Bloosu\screenshots\*.jpg")) { "no screenshot"; exit 1 }
+Copy-Item "$env:APPDATA\Bloosu\screenshots\*.jpg" "$Out\6-f12.jpg"
 Close-Game "log"
 
 New-Item "HKCU:\Software\Classes\osustable.File.osz\shell\open\command" -Force | Set-Item -Value "`"$Stable\osu!.exe`" `"%1`""
@@ -75,7 +81,7 @@ foreach ($n in 1..20) { [void][Hand]::SetCursorPos(30 + $n * 20, 30 + $n * 15); 
 Picture "8-dragging"; [Hand]::Button($true); Start-Sleep 1; Picture "8-dropped"
 if (-not $hold.HasExited) { $hold.Kill() }
 [void][Hand]::SetForegroundWindow($window); Start-Sleep -Milliseconds 300
-Press 0x0F; Press 0x2C; Press 0x0F; Press 0x1C; Start-Sleep 8; Picture "9-video"
+Press 0x3B; Press 0x0F; Press 0x2C; Press 0x3B; Press 0x1C; Start-Sleep 8; Picture "9-video"
 Press 0x01; Picture "10-video-pause"; Press 0x01
 Close-Game "log2"
 Open-Game "log4" "--measure", "`"$PSScriptRoot\lanes.osz`""
@@ -103,4 +109,32 @@ foreach ($look in "lanes", "Blood (built in)") {
     Picture "13-$($look.Split(' ')[0])"; Press 0x01; Start-Sleep 1; Picture "13-pause-$($look.Split(' ')[0])"
     Close-Game "log5"
 }
+$hub = Start-Process python -PassThru -WindowStyle Hidden -ArgumentList "$PSScriptRoot\hub.py", "$Renew\hub", "9.0.1"
+foreach ($n in 1..60) { try { if ((Invoke-WebRequest "http://127.0.0.1:8123/releases/download/v9.0.1/update.txt" -TimeoutSec 2).StatusCode -eq 200) { break } } catch { Start-Sleep -Milliseconds 500 } }
+Copy-Item -Recurse $App "$Renew\my app"; $App = "$Renew\my app"; Copy-Item "$Renew\9.0.0.exe" "$App\bloosu.exe"
+$settings = "$env:APPDATA\Bloosu\settings.json"
+[IO.File]::WriteAllText($settings, ([IO.File]::ReadAllText($settings) -replace '"style":\d', '"style":0'))
+function Get-Told { (& "$App\bloosu.exe" --version | Out-String).Trim() }
+function Get-Spare { Get-ChildItem $App | Where-Object { $_.Name -match '\.(old|new)$' } }
+function Get-Behind { Get-ChildItem "$Renew\bloosu-windows-x64" | Where-Object { (Get-FileHash $_.FullName).Hash -ne (Get-FileHash "$App\$($_.Name)" -ErrorAction SilentlyContinue).Hash } | ForEach-Object Name }
+function Give-Up { Get-Process bloosu -ErrorAction SilentlyContinue | Stop-Process -Force; $hub.Kill(); Start-Sleep 1; exit 1 }
+function Click-Notice { $r = New-Object Hand+Rect; [void][Hand]::GetClientRect($window, [ref]$r); $k = [Math]::Min($r.r / 1280, $r.b / 800); Click 0 ($r.b / 2 / $k - 34) }
+"before: $(Get-Told)"
+Open-Game "log6" "--library", $Library; Start-Sleep 3; Picture "14-ready"
+$busy = [IO.File]::Open("$App\swscale-10.dll", "Open", "Read", "Read")
+Click-Notice; Start-Sleep 5; Picture "14-busy"
+$tried = Test-Path "$env:APPDATA\Bloosu\update\fresh\*\bloosu-windows-x64\bloosu.exe"
+"with a busy file: $(Get-Told), tried $tried, exited $($game.HasExited), spare files: $(Get-Spare), still old: $(Get-Behind)"
+$busy.Close()
+if (-not $tried -or $game.HasExited -or (Get-Told) -ne "bloosu 9.0.0" -or (Get-Spare)) { Give-Up }
+Close-Game "log6"
+Open-Game "log7" "--library", $Library; Start-Sleep 3; Click-Notice
+foreach ($n in 1..40) { if ($game.HasExited) { break }; Start-Sleep -Milliseconds 250 }
+Start-Sleep 5; Picture "15-renewed"
+$next = Get-Process bloosu -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $game.Id }
+"after: $(Get-Told), exited $($game.HasExited), code $($game.ExitCode), running again: $($next.Path), spare files: $(Get-Spare), still old: $(Get-Behind), left: $(Get-ChildItem "$env:APPDATA\Bloosu\update" -ErrorAction SilentlyContinue), in front: $([Hand]::GetForegroundWindow() -eq $next.MainWindowHandle)"
+if (-not $next -or (Get-Told) -ne "bloosu 9.0.1" -or (Get-Spare) -or (Get-Behind)) { Give-Up }
+$game = $next; $window = $next.MainWindowHandle
+[void][Hand]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; "closed $($next.HasExited)"
+$hub.Kill()
 Get-ChildItem -Recurse "$env:APPDATA\Bloosu" -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200

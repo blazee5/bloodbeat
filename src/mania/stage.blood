@@ -4,6 +4,7 @@ pub struct Stage {
     turns: Vec<Stretch> = []
     falls: Vec<(f64, f64)> = []
     bars: Vec<f64> = []
+    snaps: Vec<(u32, u32)> = []
     held: u64 = 0
     lit: Vec<f64> = []
     pools: Vec<Pool> = []
@@ -44,21 +45,22 @@ const LANE_WIDE: f32 = 72.0
 const HIT_AT: f32 = 110.0
 const BANK: f32 = 6.0
 const BRIM: f32 = 8.0
+const COVER_FADES: f32 = 0.25
 const MISSED_FOR: f64 = 150.0
 const DARKENS: f64 = 160.0
 const CALLS: f64 = 480.0
 const WAVES: f64 = 700.0
 const RISES: f64 = 900.0
 const FRESH: f64 = 120.0
-const FLASHES: f64 = 170.0
 
 pub fn Stage.of(m: Beatmap) -> Stage {
     if m.lanes == 0 { return Stage {} }
     let turns = m.stretches()
     let falls = [(depth_of(turns, o.start), depth_of(turns, o.end)) for o in m.objects]
     let bars = [depth_of(turns, at) for at in m.bars()]
+    let snaps = [(m.snap_tone(o.start), m.snap_tone(o.end)) for o in m.objects]
     let quiet: Vec<f64> = Vec.filled(m.lanes, LONG_SINCE)
-    Stage { turns, falls, bars, lit: quiet.clone(), struck: quiet.clone(), prior: quiet.clone(), gripped: quiet.clone(), loosed: quiet, marks: Vec.filled(m.lanes, Verdict.None), calls: Vec.filled(m.stages(), Call {}), pools: [Pool.of(m.lanes / m.stages()) for _ in 0..m.stages()] }
+    Stage { turns, falls, bars, snaps, lit: quiet.clone(), struck: quiet.clone(), prior: quiet.clone(), gripped: quiet.clone(), loosed: quiet, marks: Vec.filled(m.lanes, Verdict.None), calls: Vec.filled(m.stages(), Call {}), pools: [Pool.of(m.lanes / m.stages()) for _ in 0..m.stages()] }
 }
 
 pub fn Stage.heave(mut s: Stage, force: f32) { for i in 0..s.pools.len() { s.pools[i].heave(force) } }
@@ -71,6 +73,8 @@ fn lane_tone(k: u64, lanes: u64) -> u32 {
         _ => HONEY,
     }
 }
+
+fn Play.note_tone(p: Play, i: u64, end: bool, plain: u32, s: Settings) -> u32 { if !s.snapped { plain } else if end { p.stage.snaps[i].1 } else { p.stage.snaps[i].0 } }
 
 fn Verdict.tone(v: Verdict) -> u32 {
     match v {
@@ -150,6 +154,7 @@ pub fn Play.press_lane(mut p: Play, at: f64, k: u64, down: bool) {
     p.stage.held = p.stage.held ^ bit
     p.reach(at)
     p.step(P { x: p.stage.held.to_f32() }, 0)
+    if down { p.tap(p.game.now, CENTRE) }
 }
 
 pub fn Play.free_lanes(mut p: Play) { p.step(P { x: p.stage.held.to_f32() }, 0) }
@@ -206,7 +211,7 @@ fn Play.deck(p: Play, r: Room, s: Settings, side: u64) -> Deck { if p.album.rig.
 
 fn Play.warmth(p: Play, k: u64, at: f64) -> f32 { if p.game.held & (1 << k) != 0 { 1.0 } else { 1.0 - soften(part_of(at, p.stage.lit[k], DARKENS)) } }
 
-fn Play.draw_hold(p: Play, mut c: Paint, d: Deck, i: u64, now: f64, at: f64) {
+fn Play.draw_hold(p: Play, mut c: Paint, d: Deck, s: Settings, i: u64, now: f64, at: f64) {
     let o = p.game.map.objects[i]
     let fate = p.game.fates[i]
     let lost = !fate.tracking && (fate.broken || fate.head is .Miss)
@@ -219,7 +224,7 @@ fn Play.draw_hold(p: Play, mut c: Paint, d: Deck, i: u64, now: f64, at: f64) {
     let low = if pinned || (fate.head.landed() && !lost) { head.max(0.0) } else { head }
     let high = d.far(p.stage.falls[i].1 - now).max(low)
     c.block(d.cell(o.lane, low, high), faded(mixed(GROUND, tone, if pinned { 0.78 } else { 0.42 }), alpha))
-    if !pinned { c.block(d.cell(o.lane, low, low + d.tall), faded(tone, alpha)) }
+    if !pinned { c.block(d.cell(o.lane, low, low + d.tall), faded(if lost { tone } else { p.note_tone(i, false, tone, s) }, alpha)) }
 }
 
 fn Play.falling(p: Play, d: Deck, k: u64, now: f64, at: f64) -> Vec<u64> {
@@ -261,21 +266,21 @@ fn Play.topple(p: Play, mut c: Paint, i: u64, hub: P, unit: f32, veil: f32) {
     c.veil = veil * (1.0 - 1.6 * p.fall).max(0.0)
 }
 
-fn Play.draw_notes(p: Play, mut c: Paint, d: Deck, at: f64) {
+fn Play.draw_notes(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) {
     let now = depth_of(p.stage.turns, at)
     let (veil, slide) = (c.veil, c.slide)
     for k in d.from..d.to {
         for i in p.falling(d, k, now, at) {
             p.tip(mut c, d, i, d.left(k) + d.lane / 2.0, now, veil)
             if p.game.map.objects[i].kind is .Hold {
-                p.draw_hold(mut c, d, i, now, at)
+                p.draw_hold(mut c, d, s, i, now, at)
                 continue
             }
             let fate = p.game.fates[i]
             if fate.done && !(fate.head is .Miss) { continue }
             let alpha = if fate.done { 1.0 - part_of(at, fate.done_at, MISSED_FOR) } else { 1.0 }
             let low = d.far(p.stage.falls[i].0 - now)
-            c.block(d.cell(k, low, low + d.tall), faded(if fate.done { ASHEN } else { d.tone(k) }, alpha))
+            c.block(d.cell(k, low, low + d.tall), faded(if fate.done { ASHEN } else { p.note_tone(i, false, d.tone(k), s) }, alpha))
         }
     }
     c.warp = .None
@@ -342,7 +347,7 @@ fn Play.draw_slips(p: Play, mut c: Paint, s: Settings, at: f64) {
 }
 
 fn Play.brim(p: Play, d: Deck, s: Settings) -> f32 {
-    let full = if s.health_bar { p.life.clamp(0.0, 1.0) } else { 1.0 }
+    let full = if s.shows_health(p.game.map.mods) { p.life.clamp(0.0, 1.0) } else { 1.0 }
     (full * soften(p.stage.open * 1.5 - 0.5) - 1.0) * (d.deep - BRIM * d.unit) - BRIM * d.unit
 }
 
@@ -387,28 +392,6 @@ fn Play.draw_pool(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs { 
     }
 }
 
-fn Play.draw_pads(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs { Mac } {
-    let shown = soften(p.stage.open * 1.5 - 0.5)
-    let keys = s.keys_for(p.game.map.key_group())
-    let (line, size) = (3.0 * d.unit, 17.0 * d.unit)
-    c.plate(d.span(d.x, d.w, -d.deep, 0.0), 0.0, GROUND)
-    for k in d.from..d.to {
-        let warm = p.warmth(k, at)
-        let foot = -d.deep * shown
-        let tone = mixed(mixed(GROUND, WHITE, 0.08), d.tone(k), warm)
-        if foot < line * -2.0 { c.plate(d.cell(k, foot, line * -2.0), 0.0, tone) }
-        if k < keys.len() { c.write(fitted(key_name(keys[k]), size, .Bold, d.lane - 6.0), P { x: d.left(k) + d.lane / 2.0, y: d.at(d.deep * -0.53) }, size, .Bold, faded(if light_of(tone) > 0.27 { INK } else { 0xFF9A9492 }, shown), 0.5) }
-        let part = part_of(at, p.stage.struck[k], FLASHES)
-        if !s.bursts || at < p.stage.struck[k] || part >= 1.0 { continue }
-        let left = (1.0 - part) * (1.0 - part)
-        c.plate(d.span(d.left(k), d.lane, 0.0, d.tall * (0.3 + 1.5 * left) * p.stage.marks[k].force()), 0.0, faded(WHITE, 0.25 + 0.75 * left))
-    }
-    c.plate(d.span(d.x, d.w, -line, 0.0), 0.0, WHITE)
-    if !s.health_bar || d.to < p.game.map.lanes { return }
-    let full = d.h * p.life.clamp(0.0, 1.0) * shown
-    c.plate(Area { x: d.x + d.w + 2.0 * d.unit, y: d.h - full, w: 4.0 * d.unit, h: full }, 0.0, BLOOD)
-}
-
 fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
     let all = [p.deck(c.room, s, side) for side in 0..p.stage.calls.len()]
     let (over, slot) = (p.stage.covered(), p.game.map.mods.has(.Flashlight))
@@ -419,13 +402,13 @@ fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
     }
     if !over && !last { p.draw_combo(mut c, all[0], s, at) }
     for d in all {
-        p.draw_notes(mut c, d, at)
+        p.draw_notes(mut c, d, s, at)
         p.draw_cover(mut c, d)
     }
     if over && !last { p.draw_combo(mut c, all[0], s, at) }
     for d in all {
         p.draw_beams(mut c, d, at)
-        if s.skin == BLOODY { p.draw_pool(mut c, d, s, at) } else { p.draw_pads(mut c, d, s, at) }
+        p.draw_pool(mut c, d, s, at)
     }
     if slot { p.draw_slot(mut c) }
     if last { p.draw_combo(mut c, all[0], s, at) }

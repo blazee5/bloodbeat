@@ -63,8 +63,7 @@ fn Tape.blob(mut t: Tape) -> [u8] fails { BadReplay } {
 
 pub fn is_replay(bytes: [u8]) -> bool { bytes.len() > 40 && bytes[0] < 4 && bytes[5] == 11 && bytes[6] == 32 }
 
-pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
-    let t = Tape { bytes }
+fn Tape.play(mut t: Tape) -> Replay fails { BadReplay } {
     let mode = t.take(1)?[0]
     let version = t.int()?
     let map = t.text()?
@@ -82,15 +81,20 @@ pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
     let bits = t.int()?.to_u64()
     let _ = t.text()?
     let date = (t.take(8)?.load_u64_le(0) / 10_000_000).to_i64() - YEAR_ONE
+    Replay { mode, version, map, legacy: told_tally(mode, [great, ok, meh, perfect, good, miss]), total, best, by, date, bits }
+}
+
+pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
+    let t = Tape { bytes }
+    let r = t.play()?
     let packed = t.blob()?
     let _ = t.take(8)?
-    let r = Replay { mode, version, map, legacy: told_tally(mode, [great, ok, meh, perfect, good, miss]), total, best, by, date, bits }
-    if version >= LAZER_REPLAY {
+    if r.version >= LAZER_REPLAY {
         let info = lzma.unpack(t.blob()?) catch { _ => fail .Malformed }
         r.read_info(info) catch { _ => fail .Malformed }
     }
     let text = lzma.unpack(packed) catch { _ => fail .Malformed }
-    r.frames = read_frames(std.text.from_utf8(text) catch { _ => fail .Malformed }, mode)?
+    r.frames = read_frames(std.text.from_utf8(text) catch { _ => fail .Malformed }, r.mode)?
     r
 }
 
@@ -132,7 +136,7 @@ fn Replay.read_info(mut r: Replay, json: [u8]) fails { std.json.Bad } {
 fn read_keys(bits: u64, mode: u8) -> u8 {
     if mode == 1 { return (bits & 15).to_u8() }
     if mode == 2 { return (bits & 1).to_u8() }
-    (if bits & 5 != 0 { LEFT } else { 0 }) | (if bits & 10 != 0 { RIGHT } else { 0 })
+    (if bits & 5 != 0 { LEFT } else { 0 }) | (if bits & 10 != 0 { RIGHT } else { 0 }) | (if mode == 0 && bits & 16 != 0 { SMOKE } else { 0 })
 }
 
 fn read_frames(text: str, mode: u8) -> Vec<Frame> fails { BadReplay } {
@@ -187,7 +191,7 @@ fn Game.repeat(mut g: Game, mut r: Reel, to: f64) {
         let f = r.frames[r.next]
         r.next += 1
         g.reach(f.at)
-        if f.keys & HELD != 0 { g.hold(f.keys & (IDLE_KEYS - 1)) } else if f.keys & IDLE_KEYS == 0 { g.step(f.at, f.spot, f.keys) }
+        if f.keys & HELD != 0 { g.hold(f.keys & 15) } else if f.keys & IDLE_KEYS == 0 { g.step(f.at, f.spot, f.keys & 15) }
     }
 }
 

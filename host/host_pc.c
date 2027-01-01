@@ -21,6 +21,10 @@
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #include "pc/stb_image.h"
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STBI_WRITE_NO_STDIO
+#include "pc/stb_image_write.h"
 #define STBTT_STATIC
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "pc/stb_truetype.h"
@@ -39,16 +43,16 @@
 #include "film.c"
 #include "sounds/clips.h"
 
-enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6, TALLEST = 16384 };
+enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6, TALLEST = 16384, DUSK_W = 320, DUSK_H = 200 };
 static const float HAZE = 1.7f;
 enum { HANGS, HUNG, TORN, DRY };
 static const double LONGEST = 120.0;
 enum { NOTHING = 7, FILED = 48 };
 static const double STALE = 0.25;
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
-enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
+enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6, GAINED = 7 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
-enum { BACKSPACE = 51, LEFT_ARROW = 123, UNNAMED = 200 };
+enum { BACKSPACE = 51, LEFT_ARROW = 123, UNNAMED = 200, PASTED = 256 };
 enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
 enum { EMPTY, WANTED, BUSY, READ, SHOWN, BROKEN };
 static const float WIDE = 1280.0f, TALL = 800.0f;
@@ -197,6 +201,45 @@ static const char *const PAINT =
 "uniform vec2 film_size;\n"
 "float box(vec2 at, vec2 b, float r) { vec2 k = abs(at) - b + r; return min(max(k.x, k.y), 0.0) + length(max(k, 0.0)) - r; }\n"
 "vec2 filling(vec2 at, vec2 room, vec2 image) { vec2 k = room / image; vec2 part = k / max(k.x, k.y); return (at - 0.5) * part + 0.5; }\n"
+"float sat(float k) { return clamp(k, 0.0, 1.0); }\n"
+"float speck(float seed, float j, float k) { return fract(sin(seed * 12.9898 + j * 78.233 + k * 37.719) * 43758.5453); }\n"
+"vec4 gore(vec2 at, vec4 p, float reach, vec4 ink, float px) {\n"
+"  float r = p.x, part = p.y, seed = p.z, flown = 1.0 - exp(-5.5 * part), fast = exp(-6.0 * part), left = 1.0 - part * part * part;\n"
+"  vec2 seat = at - vec2(0.0, r * 1.6 * part * part), rise = vec2(0.0);\n"
+"  vec3 mass = vec3(0.0);\n"
+"  float turn = atan(seat.y, seat.x) * 2.8647890, wide = asin(min(1.0, 0.92 * r / max(length(seat), 1e-4))) * 2.8647890;\n"
+"  int from = length(seat) > 0.92 * r ? int(ceil(turn - wide - 1.7)) : 0, to = part <= 0.0 ? from : length(seat) > 0.92 * r ? int(floor(turn + wide)) + 1 : 18;\n"
+"  for (int j = from; j <= to; j++) {\n"
+"    float size = r * (1.0 - smoothstep(0.0, 0.34, part));\n"
+"    vec2 d = at;\n"
+"    if (j < to) {\n"
+"      float k = float((j + 36) % 18), luck = speck(seed, k, 3.0), far = r * reach * (0.25 + 0.95 * speck(seed, k, 2.0)) * (1.15 - 0.45 * luck), tail = far * fast * 1.1 * flown * (1.0 + part * 2.0);\n"
+"      vec2 way = vec2(cos((k + 1.7 * speck(seed, k, 1.0)) / 2.8647890), sin((k + 1.7 * speck(seed, k, 1.0)) / 2.8647890));\n"
+"      d = seat - way * (r * 0.5 + far * flown);\n"
+"      float back = clamp(-dot(d, way), 0.0, tail);\n"
+"      d += way * back;\n"
+"      size = r * (0.11 + 0.34 * luck * luck * luck) * sqrt(left) * min(1.0, 0.5 + part * 7.0) * (1.0 - 0.5 * back / max(tail, r * 0.3));\n"
+"    }\n"
+"    float w = 1.0 - dot(d, d) / (4.0 * max(size * size, 1e-4));\n"
+"    if (w <= 0.0 || size < px * 0.4) continue;\n"
+"    mass += w * w * w * vec3(1.0, size * size, size * size * size);\n"
+"    rise -= 1.5 * w * w * d / (size * size);\n"
+"  }\n"
+"  float cover = clamp((mass.x - 0.4219) / max(length(rise) * px, 1e-4) + 0.5, 0.0, 1.0);\n"
+"  if (cover <= 0.0) return vec4(0.0);\n"
+"  float deep = mass.z / max(mass.y, 1e-4), root = pow(mass.x, 1.0 / 3.0), dome = sqrt(max(4.0 * root - 3.0, 0.0025));\n"
+"  vec2 lean = -deep * rise * (mass.x < 1.0 ? 2.0 / (3.0 * root * root * dome) : 0.32 / mass.x);\n"
+"  vec3 n = normalize(vec3(lean, 1.0));\n"
+"  float lit = sat(dot(n, vec3(-0.433, -0.674, 0.597))), edge = 1.0 - n.z;\n"
+"  vec3 c = ink.rgb * mix(0.24, 1.0, lit * 0.88 + 0.12);\n"
+"  c += mix(ink.rgb, vec3(1.0), 0.15) * pow(edge, 2.6) * sat(n.y * 0.7 + 0.35) * 0.75;\n"
+"  c *= 1.0 - 0.45 * pow(edge, 6.0) * sat(-n.y);\n"
+"  vec2 pane = abs(vec2(0.86 * (n.x + 0.36) + 0.5 * (n.y + 0.46), 0.86 * (n.y + 0.46) - 0.5 * (n.x + 0.36))) - vec2(0.17, 0.085);\n"
+"  float arc = (1.0 - smoothstep(0.03, 0.1, abs(length(n.xy) - 0.8))) * smoothstep(0.8, 0.98, dot(normalize(n.xy + 0.0001), vec2(0.62, 0.78)));\n"
+"  c = mix(c, vec3(1.0, 0.97, 0.96), 0.94 * (1.0 - smoothstep(0.0, 0.055, max(pane.x, pane.y))));\n"
+"  c += vec3(1.0, 0.62, 0.6) * arc * 0.5;\n"
+"  return over(vec4(clamp(c, 0.0, 1.0), ink.a), cover);\n"
+"}\n"
 "vec3 hazed(sampler2D sharp, sampler2D soft, vec2 at, float k) {\n"
 "  ivec2 size = textureSize(soft, 0);\n"
 "  float want = k * float(max(size.x, size.y)) * 0.022;\n"
@@ -251,6 +294,7 @@ static const char *const PAINT =
 "    float f = max((abs(spot.x) * 2.0 * half_size.y - half_size.x * (spot.y + half_size.y)) / length(vec2(half_size.x, 2.0 * half_size.y)), spot.y - half_size.y);\n"
 "    return over(fill, clamp(0.5 - f / px, 0.0, 1.0) - (p.x > 0.0 ? clamp(0.5 - (f + p.x) / px, 0.0, 1.0) : 0.0));\n"
 "  }\n"
+"  if (kind == 15u) return gore(spot, p, q, fill, px);\n"
 "  float d = box(spot, half_size, kind == 11u ? 0.0 : min(p.x, min(half_size.x, half_size.y)));\n"
 "  if (kind == 11u) return over(fill, clamp(0.5 - d / px, 0.0, 1.0));\n"
 "  if (p.z > 0.0) { float a = clamp(0.5 - d / (p.z * 2.0), 0.0, 1.0); return over(fill, a * a * (3.0 - 2.0 * a)); }\n"
@@ -277,13 +321,13 @@ static const char *const SETTLE =
 "}\n";
 
 static const uint8_t REGULAR[] = {
-#embed "pc/inter-regular.ttf"
+#embed "pc/montserrat-regular.ttf"
 };
 static const uint8_t SEMIBOLD[] = {
-#embed "pc/inter-semibold.ttf"
+#embed "pc/montserrat-semibold.ttf"
 };
 static const uint8_t HEAVY[] = {
-#embed "pc/nunito-heavy.ttf"
+#embed "pc/montserrat-heavy.ttf"
 };
 static const uint8_t ICONS[] = {
 #embed "pc/icons.ttf"
@@ -309,8 +353,10 @@ static struct {
     Face faces[FACES];
     uint32_t faces_len;
     double next, due, tap;
+    char *still;
+    _Atomic uint32_t stilled;
     Uint32 picked;
-    bool aiming, grabbed, quiet;
+    bool aiming, grabbed, quiet, veiled;
     float sense, spot_x, spot_y;
     Texture pictures[PICTURES];
     uint32_t pictures_len;
@@ -343,6 +389,7 @@ static struct {
 } r;
 
 typedef struct { uint32_t id; float gain, pan; double at; uint32_t scene; double rate; } Shot;
+typedef struct { float cut; double z[2][2]; } Sieve;
 typedef struct { const float *data; uint32_t len; double at; float left, right; uint32_t scene; double rate; } Voice;
 typedef struct { _Atomic uint32_t id; _Atomic float gain, pan; uint32_t now, at; float level; } Loop;
 typedef struct { float *in, *tail, *jolt; size_t have, room, felt; int64_t base, hop, lap, seek, spare; double song, slow, fast; bool warm; } Stretch;
@@ -370,8 +417,11 @@ static struct {
     _Atomic uint32_t seq;
     double mark_host, mark_ms, mark_speed;
     bool mark_rolling;
-    _Atomic float music;
+    _Atomic float music, master, haste;
+    float mastered;
     float music_now;
+    _Atomic float veil_low, veil_high;
+    Sieve low, high;
     float *samples[SAMPLES];
     SDL_SpinLock shelf;
     uint32_t lengths[SAMPLES], samples_len;
@@ -381,7 +431,7 @@ static struct {
     Voice voices[VOICES];
     _Atomic uint32_t stalls, heard;
     _Atomic uint64_t heard_us;
-} a = { .music = 1.0f, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
+} a = { .music = 1.0f, .veil_low = 22049.0f, .low = { .cut = 22049.0f }, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
 
 double bc_now(void) { return SDL_GetTicksNS() * 1e-9; }
 
@@ -434,7 +484,7 @@ static void put_pointer(void) { SDL_WarpMouseInWindow(g.window, g.spot_x / reach
 
 static void let_go(void) {
     if (g.aiming) {
-        SDL_ShowCursor();
+        if (!g.veiled) SDL_ShowCursor();
         SDL_StartTextInput(g.window);
     }
     g.aiming = false;
@@ -525,7 +575,7 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloosu", "0.9.0", "io.github.blazee5.bloosu");
+    SDL_SetAppMetadata("Bloosu", "0.11.0", "io.github.blazee5.bloosu");
     return SDL_Init(SDL_INIT_VIDEO);
 }
 
@@ -672,6 +722,18 @@ void bc_aim(uint32_t on, float sense) {
     g.grabbed = SDL_SetWindowRelativeMouseMode(g.window, true);
 }
 
+void bc_veil(uint32_t on) {
+    if (g.veiled == (on != 0)) return;
+    g.veiled = on;
+    if (g.aiming) return;
+    if (on) SDL_HideCursor();
+    else SDL_ShowCursor();
+}
+
+uint32_t bc_hovers(void) { return g.window && SDL_GetMouseFocus() == g.window; }
+
+void bc_confine(uint32_t on) { SDL_SetWindowMouseGrab(g.window, on != 0); }
+
 static void bring(char *path) {
     if (g.brought_len < BROUGHT) g.brought[g.brought_len++] = path;
     else SDL_free(path);
@@ -695,6 +757,25 @@ void bc_pick(uint32_t folder) {
     SDL_ShowOpenFileDialog(chosen, NULL, g.window, kinds, 1, NULL, true);
 }
 
+void bc_visit(const uint8_t *url, size_t len) {
+    char *page = text_of(url, len);
+    if (!SDL_OpenURL(page)) fprintf(stderr, "%s\n", SDL_GetError());
+    free(page);
+}
+
+void bc_copy(const uint8_t *text, size_t len) {
+    char *copy = text_of(text, len);
+    SDL_SetClipboardText(copy);
+    free(copy);
+}
+
+static void type_out(const char *text, double at) {
+    for (int left = PASTED; left > 0 && *text; left--) {
+        uint32_t c = SDL_StepUTF8(&text, NULL);
+        if (c >= 32 && c != 127 && c < 0xD800) push((Touch){ at, 0, 0, TYPED, c });
+    }
+}
+
 static void take(const SDL_Event *e) {
     double now = bc_now();
     Touch t = { .at = e->common.timestamp * 1e-9 };
@@ -709,6 +790,10 @@ static void take(const SDL_Event *e) {
             t.kind = LOST;
             push(t);
             break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            t.kind = GAINED;
+            push(t);
+            break;
         case SDL_EVENT_DROP_FILE:
             bring(SDL_strdup(e->drop.data));
             break;
@@ -716,26 +801,28 @@ static void take(const SDL_Event *e) {
         case SDL_EVENT_KEY_UP:
             t.kind = e->key.down ? PRESSED : RELEASED;
             t.code = key_code(e->key.scancode);
-            t.x = e->key.mod & SDL_KMOD_ALT ? 1.0f : 0.0f;
+            t.x = (float)((e->key.mod & SDL_KMOD_ALT ? 1 : 0) | (e->key.mod & SDL_KMOD_CTRL ? 2 : 0) | (e->key.mod & SDL_KMOD_SHIFT ? 4 : 0));
             g.quiet = e->key.down && e->key.repeat && t.code != BACKSPACE && (t.code < LEFT_ARROW || t.code >= UNNAMED);
             if (g.quiet) break;
             if (e->key.scancode == SDL_SCANCODE_F11 || (e->key.scancode == SDL_SCANCODE_RETURN && (e->key.mod & SDL_KMOD_ALT))) {
                 if (e->key.down) SDL_SetWindowFullscreen(g.window, !(SDL_GetWindowFlags(g.window) & SDL_WINDOW_FULLSCREEN));
                 break;
             }
+            if (e->key.scancode == SDL_SCANCODE_V && (e->key.mod & SDL_KMOD_CTRL)) {
+                char *text = e->key.down ? SDL_GetClipboardText() : NULL;
+                if (text) type_out(text, t.at);
+                SDL_free(text);
+                break;
+            }
             push(t);
             break;
         case SDL_EVENT_TEXT_INPUT:
-            for (const char *s = e->text.text; !g.quiet && *s;) {
-                uint32_t c = SDL_StepUTF8(&s, NULL);
-                if (c >= 32 && c != 127 && c < 0xD800) push((Touch){ t.at, 0, 0, TYPED, c });
-            }
+            if (!g.quiet) type_out(e->text.text, t.at);
             break;
         case SDL_EVENT_MOUSE_MOTION:
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP: {
             bool moved = e->type == SDL_EVENT_MOUSE_MOTION;
-            if (!moved && e->button.button != SDL_BUTTON_LEFT && e->button.button != SDL_BUTTON_RIGHT) break;
 #ifdef _WIN32
             if (!g.grabbed) t.at = now;
 #endif
@@ -751,14 +838,14 @@ static void take(const SDL_Event *e) {
             t.x = g.spot_x;
             t.y = g.spot_y;
             t.kind = moved ? MOVED : e->button.down ? PRESSED : RELEASED;
-            if (!moved) t.code = e->button.button == SDL_BUTTON_RIGHT ? MOUSE_RIGHT : MOUSE_LEFT;
+            if (!moved) t.code = e->button.button == SDL_BUTTON_LEFT ? MOUSE_LEFT : e->button.button == SDL_BUTTON_RIGHT ? MOUSE_RIGHT : MOUSE_LEFT + e->button.button - (e->button.button > SDL_BUTTON_RIGHT);
             push(t);
             break;
         }
         case SDL_EVENT_MOUSE_WHEEL:
             t.kind = SCROLLED;
             t.x = g.spot_x;
-            t.code = e->wheel.y != SDL_roundf(e->wheel.y);
+            t.code = (uint32_t)(e->wheel.y != SDL_roundf(e->wheel.y)) | (SDL_GetModState() & SDL_KMOD_ALT ? 2u : 0u);
             t.y = e->wheel.y * 72.0f;
             push(t);
             break;
@@ -866,6 +953,53 @@ static void wipe_mask(const Inst *body, int h) {
     gl.Disable(GL_SCISSOR_TEST);
 }
 
+static SDL_Surface *read_back(GLuint from, int w, int h) {
+    SDL_Surface *picture = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBX32);
+    if (!picture) return NULL;
+    gl.BindFramebuffer(GL_FRAMEBUFFER, from);
+    gl.PixelStorei(GL_PACK_ALIGNMENT, 4);
+    gl.ReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, picture->pixels);
+    return picture;
+}
+
+typedef struct { SDL_Surface *picture; char *path; } Snap;
+
+static void pour(void *file, void *bytes, int size) { SDL_WriteIO(file, bytes, (size_t)size); }
+
+static bool save_picture(SDL_Surface *s, const char *path) {
+    size_t n = strlen(path);
+    if (n < 4 || strcmp(path + n - 4, ".jpg")) return SDL_SavePNG(s, path);
+    SDL_IOStream *file = SDL_IOFromFile(path, "wb");
+    if (!file) return false;
+    bool ok = stbi_write_jpg_to_func(pour, file, s->w, s->h, 4, s->pixels, 92) != 0 && SDL_GetIOStatus(file) != SDL_IO_STATUS_ERROR;
+    return SDL_CloseIO(file) && ok;
+}
+
+static int save_still(void *job) {
+    Snap *s = job;
+    bool ok = SDL_FlipSurface(s->picture, SDL_FLIP_VERTICAL) && save_picture(s->picture, s->path);
+    SDL_DestroySurface(s->picture);
+    free(s->path);
+    free(s);
+    atomic_store(&g.stilled, ok ? 1 : 2);
+    return 0;
+}
+
+static void take_still(int w, int h) {
+    Snap *s = malloc(sizeof *s);
+    *s = (Snap){ read_back(0, w, h), g.still };
+    g.still = NULL;
+    SDL_Thread *worker = s->picture ? SDL_CreateThread(save_still, "still", s) : NULL;
+    if (worker) {
+        SDL_DetachThread(worker);
+        return;
+    }
+    SDL_DestroySurface(s->picture);
+    free(s->path);
+    free(s);
+    atomic_store(&g.stilled, 2);
+}
+
 void bc_draw(const Inst *items, size_t n, uint32_t clear) {
     double began = bc_now();
     int w = g.target.w, h = g.target.h;
@@ -945,6 +1079,7 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         g.clock_head++;
     }
     if (g.target.id) return;
+    if (g.still) take_still(w, h);
     SDL_GL_SwapWindow(g.window);
     g.fence = gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     double done = bc_now();
@@ -1020,9 +1155,20 @@ static void haze(Image from, Image *levels) {
 
 typedef struct { char *path; uint32_t want; } Errand;
 
+static Image dusk(void) {
+    Image out = { malloc(DUSK_W * DUSK_H * 4), DUSK_W, DUSK_H };
+    for (int i = 0; out.bits && i < DUSK_W * DUSK_H; i++) {
+        float k = (float)(i / DUSK_W) / (DUSK_H - 1);
+        uint8_t tone[4] = { (uint8_t)(0x3A - 0x28 * k + 0.5f), (uint8_t)(0x16 - 0x0F * k + 0.5f), (uint8_t)(0x20 - 0x15 * k + 0.5f), 255 };
+        memcpy(out.bits + i * 4, tone, 4);
+    }
+    return out;
+}
+
 static int SDLCALL load_cover(void *ctx) {
     Errand *job = ctx;
-    Image whole = open_image(job->path);
+    Image whole = *job->path ? open_image(job->path) : (Image){ 0 };
+    if (!whole.bits) whole = dusk();
     if (whole.bits) {
         Image sharp = shrink(whole, 1920), soft[HAZES];
         haze(whole, soft);
@@ -1416,19 +1562,27 @@ void bc_glyph(uint32_t code, uint32_t weight, float size, Slot *out) {
 }
 
 uint32_t bc_png(const uint8_t *path, size_t len) {
-    int w = g.target.w, h = g.target.h;
-    SDL_Surface *picture = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBX32);
-    if (!picture) return 0;
-    gl.BindFramebuffer(GL_FRAMEBUFFER, g.target_frame);
-    gl.PixelStorei(GL_PACK_ALIGNMENT, 4);
-    gl.ReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, picture->pixels);
-    SDL_FlipSurface(picture, SDL_FLIP_VERTICAL);
+    SDL_Surface *picture = read_back(g.target_frame, g.target.w, g.target.h);
+    if (picture) SDL_FlipSurface(picture, SDL_FLIP_VERTICAL);
     char *name = text_of(path, len);
-    bool ok = SDL_SavePNG(picture, name);
+    bool ok = picture && save_picture(picture, name);
     free(name);
     SDL_DestroySurface(picture);
     return ok;
 }
+
+void bc_yield(void) {
+#ifdef _WIN32
+    AllowSetForegroundWindow(ASFW_ANY);
+#endif
+}
+
+void bc_shoot(const uint8_t *path, size_t len) {
+    free(g.still);
+    g.still = text_of(path, len);
+}
+
+uint32_t bc_shot(void) { return atomic_exchange(&g.stilled, 0); }
 
 static void mark(double host, bool rolling) {
     atomic_fetch_add_explicit(&a.seq, 1, memory_order_acq_rel);
@@ -1437,6 +1591,28 @@ static void mark(double host, bool rolling) {
     a.mark_speed = a.now;
     a.mark_rolling = rolling;
     atomic_fetch_add_explicit(&a.seq, 1, memory_order_acq_rel);
+}
+
+static void sieve(Sieve *s, float goal, float rest, float *out, uint32_t n) {
+    if (goal == rest && fabsf(s->cut - rest) < 1.0f) {
+        *s = (Sieve){ .cut = rest };
+        return;
+    }
+    double g = 0.0, k = 1.4, a1 = 1.0;
+    for (uint32_t i = 0; i < n; i++) {
+        if (i % 16 == 0) {
+            s->cut += (goal - s->cut) * 0.05f;
+            g = tan(3.141592653589793 * MIN(s->cut, a.rate * 0.49) / a.rate);
+            a1 = 1.0 / (1.0 + g * (g + k));
+        }
+        for (int c = 0; c < 2; c++) {
+            double *z = s->z[c], x = out[i * 2 + c], left = x - z[1];
+            double band = a1 * (z[0] + g * left), deep = z[1] + g * band;
+            z[0] = 2.0 * band - z[0];
+            z[1] = 2.0 * deep - z[1];
+            out[i * 2 + c] = (float)(rest > 0.0f ? deep : x - k * band - deep);
+        }
+    }
 }
 
 static void sink(float *out, uint32_t n) {
@@ -1549,11 +1725,17 @@ static void render(float *out, uint32_t n, double host) {
         }
         SDL_UnlockSpinlock(&a.lock);
     }
+    sieve(&a.low, atomic_load_explicit(&a.veil_low, memory_order_relaxed), 22049.0f, out, n);
+    sieve(&a.high, atomic_load_explicit(&a.veil_high, memory_order_relaxed), 0.0f, out, n);
     if (SDL_TryLockSpinlock(&a.shelf)) {
         sound(out, n, host);
         SDL_UnlockSpinlock(&a.shelf);
     }
-    for (uint32_t i = 0; i < n * 2; i++) out[i] = fmaxf(-1.0f, fminf(1.0f, out[i]));
+    float goal = atomic_load_explicit(&a.master, memory_order_relaxed), haste = atomic_load_explicit(&a.haste, memory_order_relaxed);
+    for (uint32_t i = 0; i < n * 2; i++) {
+        if (i % 2 == 0) a.mastered += (goal - a.mastered) * haste;
+        out[i] = fmaxf(-1.0f, fminf(1.0f, out[i] * a.mastered));
+    }
 }
 
 static void SDLCALL feed(void *ctx, SDL_AudioStream *stream, int more, int total) {
@@ -1579,6 +1761,9 @@ static void measure_device(void) {
 }
 
 uint32_t bc_audio_open(void) {
+    atomic_store(&a.haste, 1.0f);
+    atomic_store(&a.master, 1.0f);
+    a.mastered = 1.0f;
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "256");
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE, "Game");
     SDL_AudioSpec spec = { SDL_AUDIO_F32, 2, 48000 };
@@ -1970,6 +2155,16 @@ void bc_song_wave(float *out, size_t n) {
 }
 
 void bc_song_volume(float v) { atomic_store(&a.music, v); }
+
+void bc_song_veil(double low, double high) {
+    atomic_store(&a.veil_low, (float)low);
+    atomic_store(&a.veil_high, (float)high);
+}
+
+void bc_master(float v, float seconds) {
+    atomic_store(&a.haste, (float)MIN(1.0, 1.0 / (MAX(0.001, seconds) * a.rate)));
+    atomic_store(&a.master, v);
+}
 
 void bc_sample(uint32_t id, const float *data, size_t n) {
     if (id >= FILED || a.samples[id]) return;

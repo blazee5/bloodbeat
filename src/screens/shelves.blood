@@ -1,11 +1,29 @@
 namespace bloosu
 
-const GROUPS: [str; 11] = ["None", "Artist", "Mapper", "BPM", "Collection", "Date added", "Stars", "Last played", "Length", "Rank", "Title"]
+const GROUPS: [str; 15] = ["None", "Artist", "Author", "BPM", "Collections", "Date Added", "Difficulty", "Last Played", "Length", "Rank Achieved", "Title", "Date Ranked", "Ranked Status", "Source", "Keys"]
+const GROUP_LIST: [u64; 14] = [0, 1, 2, 3, GROUP_PILES, 5, GROUP_RANKED, GROUP_STARS, GROUP_LAST, 8, GROUP_RANK, GROUP_STATUS, GROUP_SOURCE, 10]
+const STANDINGS: [(i64, str, u32); 8] = [(1, "Ranked", 0xFFB3FF66), (3, "Qualified", 0xFF66CCFF), (-1, "WIP", 0xFFFF9966), (0, "Pending", 0xFFFFD966), (-2, "Graveyard", 0xFF555555), (-4, "Local", 0xFFFF4500), (-3, "Unknown", 0xFFBC8F8F), (4, "Loved", 0xFFFF66AB)]
 const GROUP_PILES: u64 = 4
 const GROUP_STARS: u64 = 6
 const GROUP_LAST: u64 = 7
 const GROUP_RANK: u64 = 9
+const GROUP_RANKED: u64 = 11
+const GROUP_STATUS: u64 = 12
+const GROUP_SOURCE: u64 = 13
+const GROUP_KEYS: u64 = 14
+const SORTS: [str; 12] = ["Title", "Artist", "Difficulty", "Length", "BPM", "Date Added", "Author", "Date Ranked", "Date Submitted", "Last Played", "Source", "Rank Achieved"]
+const SORT_LIST: [u64; 11] = [SORT_ARTIST, SORT_AUTHOR, SORT_BPM, SORT_ADDED, SORT_RANKED, SORT_SENT, SORT_STARS, SORT_LAST, SORT_LENGTH, SORT_SOURCE, 0]
+const SORT_ARTIST: u64 = 1
 const SORT_STARS: u64 = 2
+const SORT_LENGTH: u64 = 3
+const SORT_BPM: u64 = 4
+const SORT_ADDED: u64 = 5
+const SORT_AUTHOR: u64 = 6
+const SORT_RANKED: u64 = 7
+const SORT_SENT: u64 = 8
+const SORT_LAST: u64 = 9
+const SORT_SOURCE: u64 = 10
+const SORT_RANK: u64 = 11
 const NOWHERE: u64 = std.u64.MAX
 const HEAD_TALL: f32 = 48.0
 const LATER: i64 = 1000000
@@ -63,10 +81,27 @@ pub fn rank_label(grade: str) -> Label {
     Label { order: LATER, name: "Unplayed" }
 }
 
-fn App.last_of(a: App, c: Chart) -> i64 {
-    let memo = if a.memos.get_view(c.hash) is .Some(m) { m.last } else { 0 }
-    std.num.max(std.num.max(memo, c.played), std.num.max(a.lasts.lookup("${a.mode_of(c)} ${c.hash}") ?? 0, a.lasts.lookup("${a.mode_of(c)} ${c.md5}") ?? 0))
+pub fn year_label(date: i64) -> Label {
+    if date <= 0 { return Label { order: 0, name: "Unranked" } }
+    let year = std.time.civil_from_days(date / 86400).year.to_i64()
+    Label { order: -year, name: "$year" }
 }
+
+pub fn status_label(status: i64) -> Label {
+    let one = if status == 2 { 1 } else { status }
+    for i in 0..STANDINGS.len() { if STANDINGS[i].0 == one { return Label { order: i.to_i64(), name: STANDINGS[i].1.clone(), tone: STANDINGS[i].2 } } }
+    status_label(NO_STATUS)
+}
+
+pub fn source_label(source: str) -> Label { if source.is_empty() { Label { order: 1, name: "Unsourced" } } else { Label { order: 0, name: source.clone() } } }
+
+fn App.last_of(a: App, c: Chart) -> i64 {
+    let (memo, unseen): (i64, i64) = if a.memos.get_view(c.hash) is .Some(m) { (m.last, m.unseen) } else { (0, 0) }
+    let last = std.num.max(std.num.max(memo, c.played), std.num.max(a.lasts.lookup("${a.mode_of(c)} ${c.hash}") ?? 0, a.lasts.lookup("${a.mode_of(c)} ${c.md5}") ?? 0))
+    if last > unseen { last } else { 0 }
+}
+
+fn App.last_here(a: App) -> i64 { a.last_of(a.library.songs[a.song].charts[a.chart]) }
 
 fn App.labels(a: App, song: u64, chart: u64) -> Vec<Label> {
     let s = a.library.songs[song]
@@ -77,26 +112,64 @@ fn App.labels(a: App, song: u64, chart: u64) -> Vec<Label> {
         3 => [tempo_label(c.bpm)],
         GROUP_PILES => {
             let held = a.piled.lookup(c.md5) ?? []
-            if held.is_empty() { [Label { order: LATER, name: "Not in a collection" }] } else { [Label { order: i.to_i64(), name: a.piles[i].name.clone() } for i in held] }
+            if held.is_empty() { [Label { order: LATER, name: "Not in collection" }] } else { [Label { order: i.to_i64(), name: a.piles[i].name.clone() } for i in held] }
         }
         5 => [date_label(s.added, a.today)],
         GROUP_STARS => [star_label(c.stars)],
         GROUP_LAST => [date_label(a.last_of(c), a.today)],
         8 => [length_label(c.length)],
         GROUP_RANK => [rank_label(if a.top_of(c) is .Some(i) { a.library.pasts[i].grade.clone() } else { "" })],
+        GROUP_RANKED => [year_label(s.ranked)],
+        GROUP_STATUS => [status_label(c.status)],
+        GROUP_SOURCE => [source_label(s.source)],
+        GROUP_KEYS if a.mode() == MANIA => [Label { order: a.lanes_on(c).to_i64(), name: "${a.lanes_on(c)}K" }],
+        GROUP_KEYS => [Label { order: 0, name: "No keys" }],
         _ => [initial(s.title)],
+    }
+}
+
+fn App.weigh(a: App, c: Chart) -> f64 {
+    match a.settings.sort {
+        SORT_STARS => c.stars,
+        SORT_LENGTH => c.length,
+        SORT_BPM => c.bpm,
+        SORT_LAST => a.last_of(c).to_f64(),
+        _ => if a.top_of(c) is .Some(i) { -rank_label(a.library.pasts[i].grade).order.to_f64() } else { -LATER.to_f64() },
     }
 }
 
 fn App.weight(a: App, e: Seat) -> f64 {
     let s = a.library.songs[e.song]
-    let c = s.charts[e.charts[e.charts.len() - 1]]
     match a.settings.sort {
-        SORT_STARS => c.stars,
-        3 => c.length,
-        4 => c.bpm,
-        _ => -s.added.to_f64(),
+        SORT_ADDED => return -s.added.to_f64(),
+        SORT_RANKED => return -s.ranked.to_f64(),
+        SORT_SENT => return -s.sent.to_f64(),
+        _ => {}
     }
+    let most: f64 = -std.f64.INFINITY
+    if e.solo { most = a.weigh(s.charts[e.charts[0]]) } else { for c in s.charts { most = most.max(a.weigh(c)) } }
+    if a.settings.sort == SORT_LAST || a.settings.sort == SORT_RANK { -most } else { most }
+}
+
+fn App.worded(a: App, e: Seat) -> str {
+    let s = a.library.songs[e.song]
+    std.text.ascii_lower_str(match a.settings.sort {
+        SORT_ARTIST => s.artist,
+        SORT_AUTHOR => s.mapper,
+        _ => s.source,
+    })
+}
+
+fn App.ordered(a: App, rows: Vec<Seat>) -> Vec<Seat> {
+    let places = [i for i in 0..rows.len()]
+    if a.settings.sort == SORT_ARTIST || a.settings.sort == SORT_AUTHOR || a.settings.sort == SORT_SOURCE {
+        let words = [a.worded(e) for e in rows]
+        places.sort_by { x, y => words[x].cmp(words[y]) }
+    } else {
+        let weights = [a.weight(e) for e in rows]
+        places.sort_by { x, y => order(weights[x], weights[y]) }
+    }
+    [Seat { song: rows[i].song, charts: rows[i].charts.clone(), solo: rows[i].solo } for i in places]
 }
 
 fn App.fits(a: App, c: Chart) -> bool {
@@ -104,7 +177,7 @@ fn App.fits(a: App, c: Chart) -> bool {
     if a.kept is .Some(k) { k.contains(c.md5) } else { true }
 }
 
-fn App.apart(a: App) -> bool { a.settings.sort == SORT_STARS || a.settings.group == GROUP_STARS || a.settings.group == GROUP_RANK }
+fn App.apart(a: App) -> bool { a.settings.sort == SORT_STARS || a.settings.group == GROUP_STARS || a.settings.group == GROUP_RANK || (a.settings.sort == SORT_LAST && a.settings.group == GROUP_LAST) }
 
 fn App.matching(mut a: App) -> Vec<Seat> {
     let sieve = Sieve.read(a.query, a.today)
@@ -117,8 +190,7 @@ fn App.matching(mut a: App) -> Vec<Seat> {
         a.found += 1
         if apart { for k in fit { rows.push(Seat { song: i, charts: [k], solo: true }) } } else { rows.push(Seat { song: i, charts: fit, solo: false }) }
     }
-    if a.settings.sort == 1 { rows.sort_by { x, y => std.text.ascii_lower_str(a.library.songs[x.song].artist).cmp(std.text.ascii_lower_str(a.library.songs[y.song].artist)) } }
-    if a.settings.sort > 1 { rows.sort_by { x, y => order(a.weight(x), a.weight(y)) } }
+    if a.settings.sort > 0 { return a.ordered(rows) }
     rows
 }
 
@@ -138,7 +210,7 @@ fn App.shelve(a: App, rows: Vec<Seat>) -> Vec<Stack> {
             }
         }
     }
-    out.sort_by { x, y => x.label.order.cmp(y.label.order) }
+    out.sort_by { x, y => if x.label.order == y.label.order { x.label.name.cmp(y.label.name) } else { x.label.order.cmp(y.label.order) } }
     out
 }
 
@@ -356,20 +428,30 @@ fn App.move_chart(mut a: App, down: bool) needs { Mac, std.sys.Fs } {
     a.land(song, chart, .Some(to))
 }
 
+fn App.lot_of(mut a: App) -> Option<(u64, u64)> {
+    let all: Vec<(u64, u64)> = []
+    for i in 0..a.shelves.len() { for n in 0..a.shelves[i].entries.len() { all.push((i, n)) } }
+    if a.settings.lottery == 0 {
+        let fresh = [spot for spot in all if !a.was_drawn(spot)]
+        if fresh.is_empty() { a.drawn_lots.clear() } else { all = fresh }
+    }
+    if all.is_empty() { return .None }
+    .Some(all[a.draw_lot() % all.len()])
+}
+
+fn App.was_drawn(a: App, spot: (u64, u64)) -> bool {
+    let song = a.shelves[spot.0].entries[spot.1].song
+    song == a.song || a.drawn_lots.contains(a.library.songs[song].charts[0].hash)
+}
+
 fn App.surprise(mut a: App) needs { Mac, std.sys.Fs } {
     a.sift_now()
-    let all: u64 = 0
-    for s in a.shelves { all += s.entries.len() }
-    if all == 0 { return }
-    let n = a.draw_lot() % all
-    let i: u64 = 0
-    while n >= a.shelves[i].entries.len() {
-        n -= a.shelves[i].entries.len()
-        i += 1
-    }
+    let (i, n) = a.lot_of() ?? return
     let lot = a.draw_lot()
     let e = a.shelves[i].entries[n]
+    a.drawn_lots.insert(a.library.songs[e.song].charts[0].hash.clone())
     let (song, chart) = (e.song, e.charts[lot % e.charts.len()])
+    a.draws.push((a.song, a.chart))
     a.land(song, chart, .Some((i, n)))
 }
 

@@ -104,10 +104,12 @@ fn gather(b: [u8], at: u64, base: u64, slot: u64, mut out: Vec<Leaf>) fails { Er
     if v.is_empty() { return }
     let packed = v[0] & 1 == 1
     if n.inner {
-        let offsets: Vec<u64> = if packed { [] } else { keys_at(b, v[0].to_u64())? }
+        let even = v[0] == 0
+        let span = if even { 1u64 << (8 * (v[1] >> 1).to_u64()) } else { (v[0] >> 1).to_u64() }
+        let offsets: Vec<u64> = if packed || even { [] } else { keys_at(b, v[0].to_u64())? }
         for i in 3..v.len() {
             let k = i - 3
-            gather(b, v[i].to_u64(), base + (if packed { k * (v[0] >> 1).to_u64() } else { offsets[k] }), slot, mut out)?
+            gather(b, v[i].to_u64(), base + (if packed || even { k * span } else { offsets[k] }), slot, mut out)?
         }
         return
     }

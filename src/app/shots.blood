@@ -16,7 +16,7 @@ fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { M
         for _ in 0..12u32 { a.play.settle(100.0) }
         c.start()
         a.play.draw(mut c, a.play.album.look, a.settings, at)
-        if a.retro() { a.draw_dash(mut c, at) }
+        a.draw_hud(mut c, at)
         a.draw_skip(mut c, at, a.awake)
         a.play.draw_cursor(mut c, a.play.album.look, a.settings, at)
         shoot(c, "$prefix-$time.png")?
@@ -26,6 +26,8 @@ fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { M
 fn App.shoot_lobby(mut a: App, mut c: Paint, path: str) needs { Mac, std.sys.Fs } fails { Broken } {
     for _ in 0..200u32 { a.appraise() }
     c.start()
+    a.flow.crown = on(a.crowned())
+    a.crop(mut c)
     a.fit(c.room)
     a.suit.rest()
     a.now += 10.0
@@ -63,7 +65,7 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.screen = .Menu
     a.shoot_lobby(mut c, "$out/menu.png")?
     a.opened = true
-    a.pointer = P { x: 640.0, y: 418.0 }
+    a.pointer = P { x: 640.0, y: 380.0 }
     a.shoot_lobby(mut c, "$out/menu-open.png")?
     a.pointer = P {}
     a.screen = .Select

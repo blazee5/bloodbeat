@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(std.Json) pub struct Memo { chart: str = "", plays: u64 = 0, last: i64 = 0, stars: f64 = 0.0, shift: Option<f64> = .None }
+@derive(std.Json) pub struct Memo { chart: str = "", plays: u64 = 0, last: i64 = 0, stars: f64 = 0.0, shift: Option<f64> = .None, unseen: i64 = 0 }
 
 pub fn read_memos(home: str) -> Map<str, Memo> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let out: Map<str, Memo> = Map.new()
@@ -26,10 +26,20 @@ fn App.plays(a: App) -> u64 {
     if known > 0 { known } else { a.board.len() }
 }
 
+fn App.mark_played(mut a: App, on: bool) needs { Mac, std.sys.Fs } {
+    let memo = a.memo_of(a.library.songs[a.song].charts[a.chart].hash)
+    memo.unseen = if on { 0 } else { Mac.wall() }
+    if on { memo.last = Mac.wall() }
+    a.memos.insert(memo.chart.clone(), memo)
+    a.keep_memos()
+    a.resift()
+}
+
 fn App.count_play(mut a: App) needs { Mac, std.sys.Fs } {
     let plays = a.plays() + 1
     let memo = a.memo_of(a.library.songs[a.song].charts[a.chart].hash)
     memo.plays = plays
+    memo.unseen = 0
     memo.last = Mac.wall()
     a.memos.insert(memo.chart.clone(), memo)
     a.keep_memos()

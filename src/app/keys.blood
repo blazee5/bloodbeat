@@ -1,0 +1,177 @@
+namespace bloosu
+
+const ALT: u32 = 1
+const CTRL: u32 = 2
+const SHIFT: u32 = 4
+const MOUSE_MIDDLE: u32 = 1002
+const MOUSE_BACK: u32 = 1003
+const MOUSE_FORWARD: u32 = 1004
+const HOME: u32 = 115
+const F10: u32 = 109
+const GRAVE: u32 = 50
+const KEY_R: u32 = 15
+const KEY_E: u32 = 14
+const KEY_T: u32 = 17
+const KEY_H: u32 = 4
+const MODE_KEYS: [u32; 4] = [18, 19, 20, 21]
+const TEMPO_STEP: f64 = 0.05
+const SAME_TEMPO: f64 = 0.005
+const TEMPO_MODS: [(Mod, u64); 4] = [(.HalfTime, HT_SPEED), (.Daycore, DC_SPEED), (.DoubleTime, DT_SPEED), (.Nightcore, NC_SPEED)]
+
+fn Touch.is_key(t: Touch) -> bool { (t.kind == PRESSED || t.kind == RELEASED) && t.code < MOUSE }
+
+fn Touch.with(t: Touch) -> u32 { if t.is_key() { t.x.to_u32() } else { 0 } }
+
+fn App.told_as(a: App, t: Touch) -> Touch {
+    let playing = a.screen is .Play && a.halt is .None | .Still | .Aim
+    let code = match t.code {
+        MOUSE_BACK => ESCAPE,
+        MOUSE_FORWARD => if playing && a.settings.skip != NO_KEY { a.settings.skip } else { t.code },
+        MOUSE_MIDDLE => if playing && !a.watches() { ESCAPE } else { t.code },
+        _ => t.code,
+    }
+    if code == t.code || !(t.kind == PRESSED || t.kind == RELEASED) { return t }
+    Touch { at: t.at, kind: t.kind, code }
+}
+
+fn App.touch_keys(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    if t.kind == LOST { a.with = 0 }
+    if t.is_key() { a.with = t.with() }
+    if t.kind != PRESSED || a.waiting is .Some(_) || a.screen is .Intro { return false }
+    let with = t.with()
+    let idle = a.screen is .Menu | .Select | .Results
+    if with == CTRL | SHIFT && (t.code == KEY_R || t.code == KEY_E || t.code == KEY_T) {
+        if idle { a.change_skin(t.code) }
+        return true
+    }
+    if with == CTRL | SHIFT && t.code == KEY_S {
+        a.toggle_sorting()
+        return true
+    }
+    if with == CTRL && t.code == KEY_H && a.screen is .Play && a.watches() && !a.retro() {
+        a.settings.side_panel = !a.settings.side_panel
+        a.say("replay settings: ${if a.settings.side_panel { "shown" } else { "hidden" }}")
+        a.keep()
+        return true
+    }
+    if t.code == F10 {
+        a.settings.clicks = !a.settings.clicks
+        a.say("mouse buttons ${if a.settings.clicks { "hit notes" } else { "do nothing in play" }}")
+        a.keep()
+        return true
+    }
+    if with == CTRL && t.code == F4 {
+        a.gag()
+        return true
+    }
+    if with == ALT && t.code == HOME {
+        if idle || a.screen is .Load { a.go_home() }
+        return true
+    }
+    if t.code == F6 && a.screen is .Menu | .Select && a.panel is .None | .Radio {
+        a.toggle_radio(r)
+        return true
+    }
+    if with == CTRL && t.code == KEY_O {
+        if a.screen is .Menu | .Select || (!a.retro() && a.screen is .Load | .Results) { a.toggle_panel(.Options) }
+        return true
+    }
+    if with == CTRL && t.code == KEY_T && !a.retro() && (idle || a.screen is .Load) {
+        a.uncrowned = !a.uncrowned
+        return true
+    }
+    if with == CTRL && mode_key(t.code) is .Some(mode) && a.screen is .Menu {
+        a.choose_rule(mode, r)
+        return true
+    }
+    false
+}
+
+fn mode_key(code: u32) -> Option<u64> {
+    for i in 0..MODE_KEYS.len() { if MODE_KEYS[i] == code { return .Some(i) } }
+    .None
+}
+
+fn App.change_skin(mut a: App, code: u32) needs { Mac, std.sys.Fs } {
+    if code == KEY_R {
+        let others = [name.clone() for name in a.skin_names() if name != a.settings.skin]
+        if others.is_empty() { return }
+        a.settings.skin = others[a.draw_lot() % others.len()].clone()
+        a.wears_at = a.now + CHANGING
+    } else { a.next_skin(code == KEY_T) }
+    a.say("skin: ${if a.settings.skin.is_empty() { OWN_SKIN.clone() } else { a.settings.skin.clone() }}")
+    a.keep()
+}
+
+fn App.gag(mut a: App) needs { Mac } {
+    let was = a.settings.master
+    a.settings.master = if was > 0.0 { 0.0 } else if a.gagged > 0.0 { a.gagged } else { 1.0 }
+    a.gagged = was
+    a.show_meters()
+    a.loud.unsaved = true
+    Mac.song_volume(a.loudness())
+}
+
+pub fn Mods.hastened(m: Mods, by: f64, tuneful: bool) -> Mods {
+    if m.live() { return m }
+    let goal = ((m.rate() + by) * 100.0).round() / 100.0
+    let out = m
+    for (one, _) in TEMPO_MODS { if m.has(one) { out = out.toggled(one) } }
+    if (goal - 1.0).abs() < SAME_TEMPO { return out }
+    let (one, twist) = TEMPO_MODS[(if goal > 1.0 { 2u64 } else { 0 }) + (if tuneful { 1u64 } else { 0 })]
+    for (from, to) in [(HT_PITCH, DT_PITCH), (DT_PITCH, HT_PITCH)] { if !tuneful && m.has(if from == HT_PITCH { .HalfTime } else { .DoubleTime }) { out = out.with(to, m.dials[from]) } }
+    out.toggled(one).with(twist, if goal > 1.0 { goal.clamp(1.01, 2.0) } else { goal.clamp(0.5, 0.99) })
+}
+
+fn App.hasten(mut a: App, up: bool) needs { Mac, std.sys.Fs } {
+    a.mods = a.mods.hastened(if up { TEMPO_STEP } else { -TEMPO_STEP }, a.tuneful)
+    a.say("speed ${fixed(a.mods.rate(), 2)}×")
+    a.peek()
+}
+
+fn App.rush(mut a: App) needs { Mac } {
+    let held = a.with & SHIFT != 0
+    if held && a.brisk is .None {
+        a.brisk = .Some(a.quick)
+        a.set_pace(a.quick * 2.0)
+    }
+    if !held && a.brisk is .Some(v) {
+        a.brisk = .None
+        a.set_pace(v)
+    }
+}
+
+fn App.go_back(mut a: App) needs { Mac, std.sys.Fs } {
+    let last = a.draws.pop() ?? return
+    if last.0 >= a.library.songs.len() || !a.hosts(a.library.songs[last.0]) { return }
+    a.sift_now()
+    a.land(last.0, last.1, a.find(last.0, last.1))
+}
+
+fn App.turn_group(mut a: App, down: bool) needs { Mac, std.sys.Fs } {
+    a.sift_now()
+    let n = a.shelves.len()
+    if a.settings.group == 0 || n == 0 { return }
+    let at = if a.shelf < n { a.shelf } else { if a.find(a.song, a.chart) is .Some(p) { p.0 } else { 0 } }
+    let next = (at + (if down { 1 } else { n - 1 })) % n
+    if next != a.shelf { a.turn_shelf(next) }
+}
+
+fn App.fold_group(mut a: App) needs { Mac, std.sys.Fs } {
+    a.sift_now()
+    if a.settings.group == 0 || a.shelves.is_empty() { return }
+    a.turn_shelf(if a.shelf < a.shelves.len() { a.shelf } else { if a.find(a.song, a.chart) is .Some(p) { p.0 } else { 0 } })
+}
+
+fn App.touch_tempo(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
+    if t.kind != PRESSED || t.with() != CTRL || !(a.panel is .None | .Mods) { return false }
+    match t.code {
+        UP => a.hasten(true),
+        DOWN => a.hasten(false),
+        _ => {
+            let mode = mode_key(t.code) ?? return false
+            if mode != a.mode() { a.turn_mode(mode) }
+        }
+    }
+    true
+}

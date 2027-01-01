@@ -46,6 +46,9 @@ extern service Mac {
     fn alert(text: [u8]) = "bc_alert";
     fn size(mut out: Room) = "bc_size";
     fn aim(on: u32, sense: f32) = "bc_aim";
+    fn veil(on: u32) = "bc_veil";
+    fn hovers() -> u32 = "bc_hovers";
+    fn confine(on: u32) = "bc_confine";
     fn wait() -> u32 = "bc_wait";
     fn event(mut out: Touch) -> u32 = "bc_event";
     fn due() -> f64 = "bc_due";
@@ -55,6 +58,9 @@ extern service Mac {
     fn film(at: f64) -> f32 = "bc_film";
     fn dropped(mut out: [u8]) -> u64 = "bc_dropped";
     fn pick(folder: u32) = "bc_pick";
+    fn visit(url: [u8]) = "bc_visit";
+    fn copy(text: [u8]) = "bc_copy";
+    fn yield() = "bc_yield";
     fn full(on: u32) -> u32 = "bc_full";
     fn zoom(k: f32) = "bc_zoom";
     fn frames(times: u32) = "bc_frames";
@@ -68,6 +74,8 @@ extern service Mac {
     fn pictures_clear() = "bc_pictures_clear";
     fn pictures_count() -> u32 = "bc_pictures_count";
     fn png(path: [u8]) -> u32 = "bc_png";
+    fn shoot(path: [u8]) = "bc_shoot";
+    fn shot() -> u32 = "bc_shot";
     fn audio_open() -> u32 = "bc_audio_open";
     fn audio_rate() -> f64 = "bc_audio_rate";
     fn audio_close() = "bc_audio_close";
@@ -78,6 +86,8 @@ extern service Mac {
     fn song_over() -> u32 = "bc_song_over";
     fn song_at(host: f64) -> f64 = "bc_song_at";
     fn song_volume(v: f32) = "bc_song_volume";
+    fn song_veil(low: f64, high: f64) = "bc_song_veil";
+    fn master(v: f32, seconds: f32) = "bc_master";
     fn song_wave(mut out: [f32]) = "bc_song_wave";
     fn sample(id: u32, data: [f32]) = "bc_sample";
     fn sample_file(path: [u8]) -> u32 = "bc_sample_file";
@@ -105,6 +115,7 @@ const BAR: u32 = 11
 const DROP: u32 = 12
 const RIBBON: u32 = 13
 const TRIANGLE: u32 = 14
+const GORE: u32 = 15
 const CAPSULE: u32 = 20
 const BODY: u32 = 21
 
@@ -119,9 +130,11 @@ const SLANT: f32 = 0.2
 
 @derive(Copy) pub struct Area { x: f32, y: f32, w: f32, h: f32 }
 
-pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0, dim: f32 = 1.0, slide: P = P {}, warp: Option<Stance> = .None, tilt: f32 = 0.0 }
+pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0, dim: f32 = 1.0, slide: P = P {}, warp: Option<Stance> = .None, tilt: f32 = 0.0, low: f32 = 0.0 }
 
 pub fn Area.holds(a: Area, p: P) -> bool { p.x >= a.x && p.x < a.x + a.w && p.y >= a.y && p.y < a.y + a.h }
+
+pub fn Area.middle(a: Area) -> P { P { x: a.x + a.w / 2.0, y: a.y + a.h / 2.0 } }
 
 pub fn Area.catches(a: Area, p: P) -> bool { a.holds(P { x: p.x + SLANT * (p.y - a.y - a.h / 2.0), y: p.y }) }
 
@@ -150,6 +163,7 @@ pub fn Paint.start(mut p: Paint) needs { Mac } {
     p.slide = P {}
     p.warp = .None
     p.tilt = 0.0
+    p.low = 0.0
     Mac.size(mut p.room)
 }
 
@@ -162,13 +176,13 @@ fn Paint.put(mut p: Paint, i: Inst) {
         inst.edge = dimmed(inst.edge, p.dim)
     }
     inst.x += p.slide.x
-    inst.y += p.slide.y
+    inst.y += p.slide.y + p.low
     if p.warp is .Some(s) {
         inst.turn = s.turn
         inst.wider = s.x - 1.0
         inst.taller = s.y - 1.0
         inst.hub_x = s.at.x
-        inst.hub_y = s.at.y
+        inst.hub_y = s.at.y + p.low
     }
     p.items.push(inst)
 }
@@ -253,10 +267,10 @@ pub fn Paint.tube(mut p: Paint, points: Vec<P>, r: f32, fill: u32, edge: u32, wi
         let (a, b) = (points[if i == 0 { 0 } else { i - 1 }], points[i])
         lo = P { x: lo.x.min(b.x), y: lo.y.min(b.y) }
         hi = P { x: hi.x.max(b.x), y: hi.y.max(b.y) }
-        if i > 0 || points.len() == 1 { p.items.push(Inst { x: a.x, y: a.y, w: b.x, h: b.y, q: r, kind: CAPSULE }) }
+        if i > 0 || points.len() == 1 { p.items.push(Inst { x: a.x, y: a.y + p.low, w: b.x, h: b.y + p.low, q: r, kind: CAPSULE }) }
     }
     let pad = r + 4.0
-    p.items.push(Inst { x: lo.x - pad, y: lo.y - pad, w: hi.x - lo.x + pad * 2.0, h: hi.y - lo.y + pad * 2.0, a: r, b: width, fill, edge, kind: BODY, q: alpha * p.veil })
+    p.items.push(Inst { x: lo.x - pad, y: lo.y - pad + p.low, w: hi.x - lo.x + pad * 2.0, h: hi.y - lo.y + pad * 2.0, a: r, b: width, fill, edge, kind: BODY, q: alpha * p.veil })
 }
 
 pub fn measure(text: str, size: f32, weight: Weight) -> f32 needs { Mac } {
