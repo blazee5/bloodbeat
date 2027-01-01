@@ -39,7 +39,7 @@
 #include "film.c"
 #include "sounds/clips.h"
 
-enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6, TALLEST = 16384 };
+enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6, TALLEST = 16384, DUSK_W = 320, DUSK_H = 200 };
 static const float HAZE = 1.7f;
 enum { HANGS, HUNG, TORN, DRY };
 static const double LONGEST = 120.0;
@@ -1075,9 +1075,20 @@ static void haze(Image from, Image *levels) {
 
 typedef struct { char *path; uint32_t want; } Errand;
 
+static Image dusk(void) {
+    Image out = { malloc(DUSK_W * DUSK_H * 4), DUSK_W, DUSK_H };
+    for (int i = 0; out.bits && i < DUSK_W * DUSK_H; i++) {
+        float k = (float)(i / DUSK_W) / (DUSK_H - 1);
+        uint8_t tone[4] = { (uint8_t)(0x3A - 0x28 * k + 0.5f), (uint8_t)(0x16 - 0x0F * k + 0.5f), (uint8_t)(0x20 - 0x15 * k + 0.5f), 255 };
+        memcpy(out.bits + i * 4, tone, 4);
+    }
+    return out;
+}
+
 static int SDLCALL load_cover(void *ctx) {
     Errand *job = ctx;
-    Image whole = open_image(job->path);
+    Image whole = *job->path ? open_image(job->path) : (Image){ 0 };
+    if (!whole.bits) whole = dusk();
     if (whole.bits) {
         Image sharp = shrink(whole, 1920), soft[HAZES];
         haze(whole, soft);

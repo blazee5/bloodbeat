@@ -271,6 +271,7 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
     let added = db.times(SETS, "DateAdded")?
     let files = db.lists(SETS, "Files")?
     let gone = db.ints(SETS, "DeletePending")?
+    let guarded = spare(try db.ints(SETS, "Protected"))?
     let modes = db.ints("class_Ruleset", "OnlineID")?
     let mode_link = db.ints(CHARTS, "Ruleset")?
     let set_link = db.ints(CHARTS, "BeatmapSet")?
@@ -317,7 +318,7 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
             3 => lanes_in(if linked(level_link, key) is .Some(l) { sizes.lookup(l) ?? 0.0 } else { 0.0 }),
             _ => continue,
         }
-        if lanes > MOST_KEYS || (hidden.lookup(key) ?? 0) != 0 || (gone.lookup(set) ?? 1) != 0 { continue }
+        if lanes > MOST_KEYS || (hidden.lookup(key) ?? 0) != 0 || (gone.lookup(set) ?? 1) != 0 || (guarded.lookup(set) ?? 0) != 0 { continue }
         let hash = text_of(map_hash, key)
         let chart = Chart { name: text_of(names, key), stars: stars.lookup(key) ?? 0.0, length: lengths.lookup(key) ?? 0.0, bpm: bpms.lookup(key) ?? 0.0, hash, md5: text_of(md5, key), file: stored(all.root, hash), played: played.lookup(key) ?? 0, lanes, snap: snaps.lookup(key) ?? 0, status: statuses.lookup(key) ?? NO_STATUS, tags: voted.lookup(meta) ?? [], audio: text_of(audio, meta), preview: (previews.lookup(meta) ?? -1).to_f64() }
         if linked(level_link, key) is .Some(l) { chart.level = Level { size: sizes.lookup(l) ?? 5.0, drain: drains.lookup(l) ?? 5.0, hard: hards.lookup(l) ?? 5.0, approach: approaches.lookup(l) ?? 5.0 } }

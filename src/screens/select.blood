@@ -69,7 +69,7 @@ fn App.hang_back(mut a: App) needs { Mac } {
     let own = if a.map is .Some(m) { a.library.songs[a.song].files.lookup(plain(m.back)) ?? "" } else { "" }
     if a.library.songs[a.song].back.is_empty() { a.library.songs[a.song].back = own.clone() }
     if own.is_empty() { own = a.library.songs[a.song].back.clone() }
-    if own == a.back || own.is_empty() { return }
+    if own == a.back && !own.is_empty() { return }
     Mac.cover(own)
     a.back = own
 }
