@@ -66,6 +66,7 @@ pub struct Play {
     cleared: Option<(u64, f64)> = .None
     paid_at: f64 = -1000000.0
     spun_at: f64 = -1000000.0
+    aims: Vec<Shot> = []
 }
 
 const COLOURS: [u32; 4] = [0xFFC000, 0x00CA00, 0x127CFF, 0xF21839]
@@ -234,6 +235,7 @@ pub fn Play.drain(mut p: Play, k: Kit, level: f32, tapped: f64) needs { Mac } {
             p.slips.push(Slip { at: e.at, late, rate: p.game.rate })
             p.mean = .Some(if p.mean is .Some(was) { was * 0.9 + late * 0.1 } else { late })
         }
+        p.aimed(e)
         if p.game.map.lanes > 0 {} else if p.game.map.mods.has(.Bubbles) { p.pop_bubble(e) } else if e.verdict is .Great | .Ok | .Meh | .Miss | .TickMiss || !p.album.look.burst(e.verdict).is_empty() { p.marks.push(Mark { at: e.at, place: e.place, verdict: e.verdict, tint: p.tones[e.object].0 }) }
         if e.verdict is .SmallBonus | .LargeBonus && p.game.map.objects[e.object].kind is .Spinner {
             if p.spun_at < p.game.map.objects[e.object].start { p.spun_at = e.at }
@@ -707,42 +709,6 @@ pub fn fixed(v: f64, places: u64) -> str {
     "$sign${n / unit}.$tail"
 }
 
-fn Play.draw_scores(p: Play, mut c: Paint, l: Look, o: Settings, at: f64) needs { Mac } {
-    let right = c.room.w - 28.0
-    let accuracy = "${fixed(p.share_seen * 100.0, 2)}%"
-    let total = p.total_seen.round().to_u64()
-    let combo = p.combo_seen.round().to_u64()
-    let k = c.room.h / 768.0
-    let pop = 1.0 + 0.09 * (1.0 - soften(part_of(at, p.popped, 160.0)))
-    if o.total { if l.score.is_empty() { c.write(grouped(total), P { x: right, y: 40.0 }, 32.0, .Bold, WHITE, 1.0) } else { c.figures(l.score, "$total", l.score_lap, P { x: right, y: 36.0 }, k * 0.96, 1.0, WHITE) } }
-    if o.share { if l.score.is_empty() { c.write(accuracy, P { x: right, y: 70.0 }, 17.0, .Bold, faded(WHITE, 0.6), 1.0) } else { c.figures(l.score, accuracy, l.score_lap, P { x: right, y: 36.0 + l.score[0].h * k * 0.85 }, k * 0.58, 1.0, WHITE) } }
-    if o.combo && combo > 0 && p.game.map.lanes == 0 { if l.combo.is_empty() { c.write("${combo}×", P { x: 28.0, y: c.room.h - 44.0 }, 44.0 * pop, .Round, WHITE, 0.0) } else { c.figures(l.combo, "${combo}x", l.combo_lap, P { x: 24.0, y: c.room.h - 14.0 - l.combo[0].h * k * 0.64 }, k * 1.28 * pop, 0.0, WHITE) } }
-    let names = p.game.map.mods.names()
-    let pays = o.pp && p.game.map.whole is .None
-    let y: f32 = 98.0
-    if pays {
-        c.write("${fixed(p.pp_seen, 0)} pp", P { x: right, y }, 15.0, .Bold, faded(WHITE, 0.6), 1.0)
-        y += 24.0
-    }
-    if o.unstable {
-        c.write("${if p.slips.is_empty() { "–" } else { fixed(spread(p.slips).1 * 10.0, 0) }} UR", P { x: right, y }, 15.0, .Bold, faded(WHITE, 0.6), 1.0)
-        y += 24.0
-    }
-    if !names.is_empty() { c.write(names, P { x: right, y }, 14.0, .Bold, faded(WHITE, 0.75), 1.0) }
-    if o.health_bar && (p.game.map.lanes == 0 || p.album.rig.on) {
-        let bar = Area { x: 28.0, y: 28.0, w: (c.room.w * 0.24).clamp(180.0, 340.0), h: 7.0 }
-        c.plate(bar, 3.5, 0x40FFFFFF)
-        let tone = if p.life > 0.5 { WHITE } else { mixed(BAD, WHITE, p.life * 2.0) }
-        if p.lag > p.life + 0.004 { c.plate(Area { x: bar.x, y: bar.y, w: (bar.w * p.lag).max(7.0), h: 7.0 }, 3.5, faded(BAD, 0.75)) }
-        if p.life > 0.004 { c.plate(Area { x: bar.x, y: bar.y, w: (bar.w * p.life).max(7.0), h: 7.0 }, 3.5, tone) }
-    }
-    if o.progress {
-        let first = p.game.map.objects[0].start
-        let last = p.game.map.objects[p.game.map.objects.len() - 1].end
-        c.plate(Area { x: 0.0, y: 0.0, w: c.room.w * part_of(at, first, (last - first).max(1.0)), h: 2.5 }, 0.0, faded(WHITE, 0.75))
-    }
-}
-
 fn Play.draw_keys(p: Play, mut c: Paint) needs { Mac } {
     let names = ["K1", "K2", "M1", "M2"]
     let shown: u64 = if p.reel is .Some(_) { 2 } else { 4 }
@@ -896,16 +862,4 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
     if s.danger { p.draw_danger(mut c) }
     if g.map.bands { p.draw_bands(mut c, at) }
     if s.style == 0 { p.draw_rest(mut c, at) }
-    let come = p.arrived()
-    c.veil = p.dash_seen(s, at)
-    if c.veil > 0.0 && s.style == 0 {
-        c.slide = P { y: (1.0 - come) * 40.0 }
-        if s.errors { if g.map.lanes > 0 { p.draw_slips(mut c, s, at) } else { p.draw_errors(mut c, at, s.error_size.to_f32()) } }
-        c.slide = P { y: (come - 1.0) * 40.0 }
-        p.draw_scores(mut c, l, s, at)
-        c.slide = P { x: (1.0 - come) * 60.0 }
-        if s.keys && g.map.lanes == 0 { p.draw_keys(mut c) }
-        c.slide = P {}
-    }
-    c.veil = 1.0
 }

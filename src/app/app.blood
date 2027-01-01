@@ -53,6 +53,9 @@ pub struct App {
     pace: f64 = 0.0
     uneven: f64 = 0.0
     onset: f64 = 0.0
+    sorting: bool = false
+    carried: Option<u64> = .None
+    grabbed: P = P {}
     filmed: bool = false
     unrolled: u64 = NOWHERE
     unfurled: bool = false
@@ -210,7 +213,7 @@ pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
         if a.library.skins[i].name != a.settings.skin { continue }
         a.look = Look.load(a.library.skins[i])
         a.kit.wear(a.library.skins[i].files)
-        if a.retro() { a.suit = Suit.of(a.library.skins[i].files, a.look.fonts[1]) }
+        a.suit = if a.retro() { Suit.of(a.library.skins[i].files, a.look.fonts[1]) } else { Suit.dash(a.library.skins[i].files) }
     }
 }
 
@@ -233,6 +236,8 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     a.panel = .None
     a.dragged = .None
     a.grip = .None
+    a.sorting = false
+    a.carried = .None
     a.fold = .None
     a.since = Mac.now()
     a.dealt = a.since
@@ -586,8 +591,13 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         return
     }
     if order && t.code == a.settings.hide {
-        a.settings.hud = (a.settings.hud + 2) % 3
-        a.say("interface: ${["always", "in breaks", "never"][a.settings.hud]}")
+        if t.with() == SHIFT {
+            a.settings.hud = (a.settings.hud + 2) % 3
+            a.say("interface: ${["always", "in breaks", "never"][a.settings.hud]}")
+        } else {
+            a.settings.rivals = !a.settings.rivals
+            a.say("leaderboard: ${if a.settings.rivals { "shown" } else { "hidden" }}")
+        }
         a.keep()
         return
     }
@@ -640,7 +650,7 @@ fn App.take_touch(mut a: App, given: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.take_still()
         return
     }
-    if a.touch_keys(t) || a.touch_meters(t, r) { return }
+    if a.touch_keys(t) || a.touch_sorting(t, r) || a.touch_meters(t, r) { return }
     if a.screen is .Select && was > r.w / 2.0 && a.pointer.x <= r.w / 2.0 { a.come_back() }
     if a.screen is .Menu && !(a.panel is .None) && a.touch_panel(t, r) { return }
     match a.screen {
@@ -692,7 +702,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     a.play.peek = glide(a.play.peek, on(a.with & CTRL != 0), a.passed, 0.05)
     let at = if a.halt is .Still { a.stood } else if !still { seen.max(a.play.game.now) } else { a.play.game.now + sunk(a.play.fall.to_f64()) * a.rate() }
     a.play.draw(mut c, a.play.album.look, a.settings, at)
-    if a.retro() { a.draw_dash(mut c, at) }
+    a.draw_hud(mut c, at)
     if a.play.fall > 0.0 && a.settings.danger { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(FAIL_RED, 0.4 * (1.0 - part_of(now, a.fell, 0.9)))) }
     if a.halt is .None | .Still { a.draw_skip(mut c, live, now) }
     if !(a.halt is .Aim) { a.play.draw_cursor(mut c, a.play.album.look, a.settings, at) }
@@ -707,8 +717,8 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         }
     }
     if a.halt is .None && a.drill is .Some(d) { c.write("practice, ${clock(d.starts[d.from])} – ${clock(d.close())}", P { x: c.room.w / 2.0, y: 54.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5) }
-    a.draw_halt(mut c)
-    if a.retro() { a.draw_tray(mut c) }
+    if a.sorting { a.draw_sorting(mut c) } else { a.draw_halt(mut c) }
+    if a.retro() && !a.sorting { a.draw_tray(mut c) }
     if a.halt is .None && a.drill is .Some(_) {
         if a.play.game.finished() && live > map.objects[map.objects.len() - 1].end + LAP * a.rate() { a.lap() }
         return

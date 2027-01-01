@@ -5,7 +5,7 @@ const MORE_KEYS: [(u32, str); 56] = [(56, "Left shift"), (60, "Right shift"), (5
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
-const NICKNAMES: [(Tweak, str); 25] = [
+const NICKNAMES: [(Tweak, str); 31] = [
     (.News, "updates release"),
     (.Fps, "fps framerate counter"),
     (.Frames, "fps framerate"),
@@ -28,6 +28,12 @@ const NICKNAMES: [(Tweak, str); 25] = [
     (.Folder, "files directory"),
     (.MenuMusic, "intro welcome"),
     (.Voices, "intro welcome"),
+    (.Tones, "colour hit error"),
+    (.Aim, "aim error meter"),
+    (.Rank, "grade"),
+    (.Pushes, "cps kps"),
+    (.Bpm, "bpm tempo"),
+    (.Judged, "hit counter 300 100 50 miss"),
     (.Fountains, "kiai"),
     (.Lights, "hit lighting"),
     (.Even, "combo colour normalisation"),

@@ -43,6 +43,14 @@ pub fn Suit.of(files: Map<str, str>, digits: str) -> Suit needs { Mac } {
     s
 }
 
+pub fn Suit.dash(files: Map<str, str>) -> Suit needs { Mac } {
+    let s = Suit {}
+    for name in BENCH { if name.starts_with("scorebar") || name.starts_with("inputoverlay") { s.take(files, name, name, 0) } }
+    s.take(files, "scorebar-colour", "scorebar-colour", FRAMES)
+    s.own = s.leaves.len()
+    s
+}
+
 pub fn Suit.open(mut s: Suit, files: Map<str, str>, grade: str, falls: bool) needs { Mac } {
     s.close()
     s.first = Mac.pictures_count()

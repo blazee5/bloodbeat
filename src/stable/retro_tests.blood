@@ -177,7 +177,7 @@ test "the mods screen of the stable look has every mod once, in both modes" {
     }
 }
 
-test "the score is told with eight digits" { assert padded(0) == "00000000" && padded(263642) == "00263642" && padded(123456789) == "123456789" }
+test "the score is told with as many digits as the look asks for" { assert padded(0, 8) == "00000000" && padded(263642, 8) == "00263642" && padded(123456789, 8) == "123456789" && padded(40, 6) == "000040" }
 
 test "a player who gets past others takes their place, and they move one down" {
     assert stands(0, 2.0) == 0.0 && stands(1, 2.0) == 1.0 && stands(2, 2.0) == 3.0 && stands(1, 1.0) == 2.0 && stands(1, 1.5) == 1.5

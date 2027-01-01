@@ -1,7 +1,7 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 76] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 84] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Updates", .News, "Tell about new versions of Bloosu"),
     (0, "Interface", .Style, "Look"),
@@ -38,6 +38,14 @@ const OLD_ROWS: [(u64, str, Tweak, str); 76] = [
     (2, "Interface", .Total, "Score"),
     (2, "Interface", .Share, "Accuracy"),
     (2, "Interface", .Combo, "Combo"),
+    (2, "Interface", .Marks, "Mods"),
+    (2, "Interface", .Judged, "Judgement counter"),
+    (2, "Interface", .Bpm, "Beats per minute"),
+    (2, "Interface", .Pushes, "Clicks per second"),
+    (2, "Interface", .Longest, "Longest combo"),
+    (2, "Interface", .Rank, "Rank"),
+    (2, "Interface", .Aim, "Aim error"),
+    (2, "Interface", .Tones, "Hit colours"),
     (2, "osu!mania", .Fall, "Scroll speed"),
     (2, "osu!mania", .Upward, "Scroll direction"),
     (3, "Volume", .Master, "Master"),
@@ -69,7 +77,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 76] = [
     (5, "Keyboard", .Retry, "Quick retry"),
     (5, "Keyboard", .Skip, "Skip cutscene"),
     (5, "Keyboard", .Pause, "Pause, besides Esc"),
-    (5, "Keyboard", .Hide, "Toggle interface"),
+    (5, "Keyboard", .Hide, "Toggle scoreboard, with Shift interface"),
     (5, "Keyboard", .Smoke, "Smoke"),
     (5, "osu!mania layout", .Four, "4K"),
     (5, "osu!mania layout", .Five, "5K"),

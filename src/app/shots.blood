@@ -16,7 +16,7 @@ fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { M
         for _ in 0..12u32 { a.play.settle(100.0) }
         c.start()
         a.play.draw(mut c, a.play.album.look, a.settings, at)
-        if a.retro() { a.draw_dash(mut c, at) }
+        a.draw_hud(mut c, at)
         a.draw_skip(mut c, at, a.awake)
         a.play.draw_cursor(mut c, a.play.album.look, a.settings, at)
         shoot(c, "$prefix-$time.png")?

@@ -144,6 +144,7 @@ pub fn Play.press_lane(mut p: Play, at: f64, k: u64, down: bool) {
     p.stage.held = p.stage.held ^ bit
     p.reach(at)
     p.step(P { x: p.stage.held.to_f32() }, 0)
+    if down { p.tap(p.game.now, CENTRE) }
 }
 
 pub fn Play.free_lanes(mut p: Play) { p.step(P { x: p.stage.held.to_f32() }, 0) }

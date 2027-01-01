@@ -45,6 +45,10 @@ fn App.touch_keys(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
         if idle { a.change_skin(t.code) }
         return true
     }
+    if with == CTRL | SHIFT && t.code == KEY_S {
+        a.toggle_sorting()
+        return true
+    }
     if t.code == F10 {
         a.settings.clicks = !a.settings.clicks
         a.say("mouse buttons ${if a.settings.clicks { "hit notes" } else { "do nothing in play" }}")

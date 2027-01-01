@@ -78,10 +78,19 @@ namespace bloosu
     lights: bool = true
     fountains: bool = true
     smoke: u32 = 8
+    marks: bool = true
+    judged: bool = false
+    bpm: bool = false
+    pushes: bool = false
+    longest: bool = false
+    rank: bool = false
+    aim: bool = false
+    tones: bool = false
     lane_keys: Vec<Vec<u32>> = []
+    perches: Vec<Perch> = []
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, Smoke, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, News, Folder }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Marks, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, Smoke, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, News, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -92,7 +101,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 79] = [
+const KNOBS: [Knob; 87] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -124,12 +133,20 @@ const KNOBS: [Knob; 79] = [
     Knob { part: 3, id: .Combo, name: "Combo", dial: .Flag },
     Knob { part: 3, id: .Pp, name: "Performance points", dial: .Flag },
     Knob { part: 3, id: .Progress, name: "Progress of the song", dial: .Flag },
+    Knob { part: 3, id: .Marks, name: "Mods in play", dial: .Flag },
     Knob { part: 3, id: .Keys, name: "Pressed keys", dial: .Flag },
-    Knob { part: 3, id: .Rivals, name: "Leaderboard while playing, in the stable look", dial: .Flag },
+    Knob { part: 3, id: .Rivals, name: "Leaderboard while playing", dial: .Flag },
     Knob { part: 3, id: .Errors, name: "Hit error bar", dial: .Flag },
     Knob { part: 3, id: .ErrorSize, name: "Hit error bar size", dial: .Slide(0.5, 2.0, 0.05, .Times) },
     Knob { part: 3, id: .Unstable, name: "Unstable rate", dial: .Flag },
     Knob { part: 3, id: .Fps, name: "Frames per second and latency", dial: .Flag },
+    Knob { part: 3, id: .Judged, name: "Judgement counter", dial: .Flag },
+    Knob { part: 3, id: .Bpm, name: "Beats per minute", dial: .Flag },
+    Knob { part: 3, id: .Pushes, name: "Clicks per second", dial: .Flag },
+    Knob { part: 3, id: .Longest, name: "Longest combo", dial: .Flag },
+    Knob { part: 3, id: .Rank, name: "Rank while playing", dial: .Flag },
+    Knob { part: 3, id: .Aim, name: "Where you hit the notes", dial: .Flag },
+    Knob { part: 3, id: .Tones, name: "Colours of the last hits", dial: .Flag },
     Knob { part: 4, id: .SnakeIn, name: "Sliders grow in", dial: .Flag },
     Knob { part: 4, id: .SnakeOut, name: "Sliders shrink behind the ball", dial: .Flag },
     Knob { part: 4, id: .Bursts, name: "Bursts when hit", dial: .Flag },
@@ -151,7 +168,7 @@ const KNOBS: [Knob; 79] = [
     Knob { part: 5, id: .Retry, name: "Quick retry", dial: .Key },
     Knob { part: 5, id: .Skip, name: "Skip the start", dial: .Key },
     Knob { part: 5, id: .Pause, name: "Pause, besides Esc", dial: .Key },
-    Knob { part: 5, id: .Hide, name: "Show or hide the interface", dial: .Key },
+    Knob { part: 5, id: .Hide, name: "Show or hide the leaderboard, with Shift the interface", dial: .Key },
     Knob { part: 5, id: .Smoke, name: "Smoke", dial: .Key },
     Knob { part: 5, id: .ModKeys, name: "Keys on the mod screen", dial: .Words("by place|as in osu!stable") },
     Knob { part: 6, id: .Fall, name: "Scroll speed", dial: .Slide(1.0, 40.0, 0.1, .Tenth) },
@@ -277,6 +294,14 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Lights => bit(s.lights),
         .Fountains => bit(s.fountains),
         .Smoke => s.smoke.to_f64(),
+        .Marks => bit(s.marks),
+        .Judged => bit(s.judged),
+        .Bpm => bit(s.bpm),
+        .Pushes => bit(s.pushes),
+        .Longest => bit(s.longest),
+        .Rank => bit(s.rank),
+        .Aim => bit(s.aim),
+        .Tones => bit(s.tones),
         .Style => s.style.to_f64(),
     }
 }
@@ -354,6 +379,14 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Lights => { s.lights = on }
         .Fountains => { s.fountains = on }
         .Smoke => { s.smoke = v.to_u32() }
+        .Marks => { s.marks = on }
+        .Judged => { s.judged = on }
+        .Bpm => { s.bpm = on }
+        .Pushes => { s.pushes = on }
+        .Longest => { s.longest = on }
+        .Rank => { s.rank = on }
+        .Aim => { s.aim = on }
+        .Tones => { s.tones = on }
         .Style => { s.style = v.to_u64() }
     }
 }
