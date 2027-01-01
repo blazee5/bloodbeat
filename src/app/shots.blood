@@ -17,6 +17,7 @@ fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { M
         c.start()
         a.play.draw(mut c, a.play.album.look, a.settings, at)
         a.draw_hud(mut c, at)
+        if a.feasts() { a.play.draw_feast(mut c, a.play.album.look, at) }
         a.draw_skip(mut c, at, a.awake)
         a.play.draw_cursor(mut c, a.play.album.look, a.settings, at)
         shoot(c, "$prefix-$time.png")?
@@ -105,6 +106,11 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.draw_halt(mut c)
     shoot(c, "$out/practice.png")?
     a.drill = .None
+    a.halt = .None
+    a.watch(name)?
+    a.screen = .Play
+    let (first, last) = a.play.game.map.span()
+    a.shoot_play(mut c, "$out/end", [fixed((last - first) / 1000.0 + 0.1, 2), fixed((last - first) / 1000.0 + 0.45, 2)])?
     a.play.reach(std.f64.INFINITY)
     a.play.drain(a.kit, 0.0, 0.0)
     a.play.earn(a.play.game.map.objects.len())

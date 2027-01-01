@@ -5,7 +5,10 @@ const MORE_KEYS: [(u32, str); 56] = [(56, "Left shift"), (60, "Right shift"), (5
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
-const NICKNAMES: [(Tweak, str); 50] = [
+const NICKNAMES: [(Tweak, str); 53] = [
+    (.Flat, "hitsound normalise level loud quiet"),
+    (.Feast, "fc ss perfect effect"),
+    (.Late, "timing fast slow"),
     (.News, "updates release"),
     (.Fps, "fps framerate counter"),
     (.Frames, "fps framerate limit"),
@@ -163,7 +166,7 @@ fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
     match id {
         .Master | .Music => Mac.song_volume(a.settings.loud()),
         .Effects => Mac.hit(a.kit.find(1, NAMES[0], 0, TAP), a.settings.level(), 0.0, 0.0),
-        .Stereo | .FirstBreak => a.tune_kit(),
+        .Stereo | .FirstBreak | .Flat => a.tune_kit(),
         .Small => Mac.zoom(a.settings.small.to_f32()),
         .Frames | .Cap => a.limit_frames(),
         .Full => { let _ = Mac.full(if a.settings.full { 1 } else { 0 }) }
@@ -178,6 +181,7 @@ fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
 fn App.tune_kit(mut a: App) {
     a.kit.stereo = a.settings.stereo.to_f32()
     a.kit.early = a.settings.first_break
+    a.kit.flat = a.settings.flat && !(a.screen is .Edit)
 }
 
 fn App.slide(mut a: App, i: u64, v: f64) {

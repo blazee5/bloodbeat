@@ -153,7 +153,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - practice: play one part of a map in a loop, from song select, from the pause menu, from the place where you failed or from any place
   of a replay; at its own speed, with checkpoints, from the start again after a miss if you want, and with red marks where you
   missed last time
-- 120 settings with a search and a way back to the default for each one
+- 123 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, and up to 18 on two stages, with its own hit windows, long notes, health, stars, pp and scroll
   speed; notes can fall down or go up
@@ -214,6 +214,9 @@ Mac and takes the blood from `host/host_mac.m`.
 - pause, speed and going back in a replay, and its analysis: clicks, frames, the way of the cursor, or no cursor at all
 - misses of a replay marked on its bar, with a button to go from one to the next, and notes hidden by Hidden, Flashlight
   and other mods shown when you want to see them
+- blood and a word for a full combo or a perfect play, in gold for the perfect one
+- "early" or "late" under a hit in the standard mode, if you turn it on
+- the same volume of hit sounds on every map, if you turn it on; sounds that the mapper muted stay quiet
 - statistics of a play: the parts of its pp, where the hits landed, the average error and the unstable rate
 - the pp the same play would be worth with a full combo, next to its own pp in the results
 - a button to skip an intro or the rest of a storyboard, and the time that is left in a break

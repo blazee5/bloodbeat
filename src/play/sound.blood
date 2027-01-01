@@ -93,7 +93,7 @@ const SLIDE: u32 = 0
 const HUM: u32 = 1
 const WHIRL: u32 = 2
 
-pub struct Kit { loaded: Map<str, u32> = Map.new(), skin: Map<str, u32> = Map.new(), map: Map<str, u32> = Map.new(), own: Map<str, u32> = Map.new(), stereo: f32 = 0.5, early: bool = true }
+pub struct Kit { loaded: Map<str, u32> = Map.new(), skin: Map<str, u32> = Map.new(), map: Map<str, u32> = Map.new(), own: Map<str, u32> = Map.new(), stereo: f32 = 0.5, early: bool = true, flat: bool = false }
 
 fn Kit.gather(mut k: Kit, files: Map<str, str>, all: bool) -> Map<str, u32> needs { Mac } {
     let out: Map<str, u32> = Map.new()
@@ -168,6 +168,10 @@ fn Beatmap.tone(m: Beatmap, i: u64, bank: Bank, at: f64) -> Tone {
     Tone { hit, more: if bank.more == 0 { hit } else { bank.more }, custom, volume: pace.volume.max(0.05) }
 }
 
+const MUTED: f32 = 0.1
+
+fn Kit.loud(k: Kit, volume: f32) -> f32 { if k.flat && volume > MUTED { 1.0 } else { volume } }
+
 fn Kit.pan(k: Kit, place: P) -> f32 { ((place.x - CENTRE.x) / 512.0).clamp(-0.5, 0.5) * k.stereo }
 
 fn Game.struck(g: Game, e: Event) -> (Tone, u8) {
@@ -192,7 +196,7 @@ fn Game.ring_lane(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Ma
     if !(e.verdict.landed() || e.verdict is .None) || e.node >= o.sounds.len() { return }
     let (t, bits) = g.struck(e)
     let pan = k.pan(e.place)
-    let loud = level * (if o.loud > 0.0 { o.loud } else { t.volume })
+    let loud = level * k.loud(if o.loud > 0.0 { o.loud } else { t.volume })
     Mac.hit(k.own.lookup(o.file) ?? k.find(t.hit, NAMES[0], t.custom, TAP), loud, pan, tapped)
     for (bit, n) in [(2u8, 1u64), (4, 2), (8, 3)] { if bits & bit != 0 { Mac.hit(k.find(t.more, NAMES[n], t.custom, n.to_u32()), loud, pan, 0.0) } }
 }
@@ -204,8 +208,8 @@ fn Game.ring_drum(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Ma
     let t = g.map.tone(e.object, o.banks[0], g.now)
     let rim = e.node.to_u8() & KATS != 0
     let pan = if e.whole { 0.0 } else if e.node < 4 { -DRUM_PAN } else { DRUM_PAN }
-    Mac.hit(k.find_drum(t.hit, if rim { 3 } else { 0 }, t.custom), level * t.volume, pan * k.stereo, tapped)
-    if e.whole { Mac.hit(k.find_drum(if o.sounds[0] & 14 != 0 { t.more } else { t.hit }, if rim { 1 } else { 2 }, t.custom), level * t.volume, 0.0, 0.0) }
+    Mac.hit(k.find_drum(t.hit, if rim { 3 } else { 0 }, t.custom), level * k.loud(t.volume), pan * k.stereo, tapped)
+    if e.whole { Mac.hit(k.find_drum(if o.sounds[0] & 14 != 0 { t.more } else { t.hit }, if rim { 1 } else { 2 }, t.custom), level * k.loud(t.volume), 0.0, 0.0) }
 }
 
 pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac } {
@@ -232,12 +236,12 @@ pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac
     if e.whole || !(e.verdict.landed() || g.sounds_anyway(e)) { return }
     if e.verdict is .TickHit && e.node == 0 {
         let t = g.map.tone(e.object, o.banks[0], e.at)
-        Mac.hit(k.find(t.hit, "slidertick", t.custom, TICK), level * t.volume, pan, 0.0)
+        Mac.hit(k.find(t.hit, "slidertick", t.custom, TICK), level * k.loud(t.volume), pan, 0.0)
         return
     }
     let (t, bits) = g.struck(e)
-    Mac.hit(k.find(t.hit, NAMES[0], t.custom, TAP), level * t.volume, pan, tapped)
-    for (bit, n) in [(2u8, 1u64), (4, 2), (8, 3)] { if bits & bit != 0 { Mac.hit(k.find(t.more, NAMES[n], t.custom, n.to_u32()), level * t.volume, pan, 0.0) } }
+    Mac.hit(k.find(t.hit, NAMES[0], t.custom, TAP), level * k.loud(t.volume), pan, tapped)
+    for (bit, n) in [(2u8, 1u64), (4, 2), (8, 3)] { if bits & bit != 0 { Mac.hit(k.find(t.more, NAMES[n], t.custom, n.to_u32()), level * k.loud(t.volume), pan, 0.0) } }
 }
 
 fn Game.ear(g: Game, e: Event) -> Ear {
@@ -259,10 +263,10 @@ pub fn Game.hum(g: Game, k: Kit, level: f32) needs { Mac } {
             if o.kind is .Slider | .Hold {
                 let pan = k.pan(if o.kind is .Hold { o.at } else { g.ball(i) })
                 slide = true
-                Mac.loop_sound(SLIDE, k.find(t.hit, "sliderslide", t.custom, SILENT), level * t.volume, pan)
+                Mac.loop_sound(SLIDE, k.find(t.hit, "sliderslide", t.custom, SILENT), level * k.loud(t.volume), pan)
                 if o.sounds[0] & 2 != 0 {
                     hum = true
-                    Mac.loop_sound(HUM, k.find(t.more, "sliderwhistle", t.custom, SILENT), level * t.volume, pan)
+                    Mac.loop_sound(HUM, k.find(t.more, "sliderwhistle", t.custom, SILENT), level * k.loud(t.volume), pan)
                 }
             } else {
                 whirl = true

@@ -71,6 +71,7 @@ pub struct App {
     listed: bool = false
     shuffled: bool = true
     spouted: Option<f64> = .None
+    feasted: Option<f64> = .None
     paused_at: f64 = BOTTOMLESS
     warned: bool = false
     afar: bool = false
@@ -454,6 +455,7 @@ fn App.outfit(mut a: App) needs { Mac, std.sys.Fs } {
     let film = a.library.songs[a.song].files.lookup(plain(a.play.game.map.film)) ?? ""
     Mac.film_open(if a.play.game.map.film.is_empty() { "" } else { film })
     if a.settings.map_sounds { a.kit.open(a.library.songs[a.song].files) } else { a.kit.map = Map.new() }
+    a.tune_kit()
     a.learn()
 }
 
@@ -798,6 +800,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         a.cheer(was)
         if a.retro() { a.call_out(was) }
         if a.settings.fountains { a.spout(a.play.game.map.kiai_began(a.play.game.now), a.play.game.now) }
+        a.toast()
         a.play.game.hum(a.kit, level)
         a.play.settle(gone * 1000.0)
         a.play.tock(a.kit, a.settings.level())
@@ -816,6 +819,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     a.play.crew = a.crew(c.room, at)
     a.play.draw(mut c, a.play.album.look, a.settings, at)
     a.draw_hud(mut c, at)
+    if a.feasts() { a.play.draw_feast(mut c, a.play.album.look, at) }
     if a.play.fall > 0.0 && a.settings.danger { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(FAIL_RED, 0.4 * (1.0 - part_of(now, a.fell, 0.9)))) }
     if a.halt is .None | .Still { a.draw_skip(mut c, live, now) }
     if !(a.halt is .Aim) { a.play.draw_cursor(mut c, a.play.album.look, a.settings, at) }
