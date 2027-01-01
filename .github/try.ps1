@@ -12,6 +12,7 @@ public static class Hand {
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int l, t, r, b; }
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, Input[] i, int size);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr w, out Rect r);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr w, ref Rect r);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -109,6 +110,7 @@ foreach ($look in "lanes", "Blood (built in)") {
     Close-Game "log5"
 }
 $hub = Start-Process python -PassThru -WindowStyle Hidden -ArgumentList "$PSScriptRoot\hub.py", "$Renew\hub", "9.0.1"
+foreach ($n in 1..60) { try { if ((Invoke-WebRequest "http://127.0.0.1:8123/releases/download/v9.0.1/update.txt" -TimeoutSec 2).StatusCode -eq 200) { break } } catch { Start-Sleep -Milliseconds 500 } }
 Copy-Item -Recurse $App "$Renew\my app"; $App = "$Renew\my app"; Copy-Item "$Renew\9.0.0.exe" "$App\bloosu.exe"
 $settings = "$env:APPDATA\Bloosu\settings.json"
 [IO.File]::WriteAllText($settings, ([IO.File]::ReadAllText($settings) -replace '"style":\d', '"style":0'))
@@ -119,15 +121,16 @@ function Click-Notice { $r = New-Object Hand+Rect; [void][Hand]::GetClientRect($
 Open-Game "log6" "--library", $Library; Start-Sleep 3; Picture "14-ready"
 $busy = [IO.File]::Open("$App\swscale-10.dll", "Open", "Read", "Read")
 Click-Notice; Start-Sleep 5; Picture "14-busy"
-"with a busy file: $(Get-Told), exited $($game.HasExited), spare files: $(Get-Spare)"
+$tried = Test-Path "$env:APPDATA\Bloosu\update\fresh\*\bloosu-windows-x64\bloosu.exe"
+"with a busy file: $(Get-Told), tried $tried, exited $($game.HasExited), spare files: $(Get-Spare)"
 $busy.Close()
-if ($game.HasExited -or (Get-Told) -ne "bloosu 9.0.0" -or (Get-Spare)) { exit 1 }
+if (-not $tried -or $game.HasExited -or (Get-Told) -ne "bloosu 9.0.0" -or (Get-Spare)) { exit 1 }
 Close-Game "log6"
 Open-Game "log7" "--library", $Library; Start-Sleep 3; Click-Notice
 foreach ($n in 1..40) { if ($game.HasExited) { break }; Start-Sleep -Milliseconds 250 }
 Start-Sleep 5; Picture "15-renewed"
 $next = Get-Process bloosu -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $game.Id }
-"after: $(Get-Told), exited $($game.HasExited), code $($game.ExitCode), running again: $($next.Path), spare files: $(Get-Spare), left: $(Get-ChildItem "$env:APPDATA\Bloosu\update" -ErrorAction SilentlyContinue)"
+"after: $(Get-Told), exited $($game.HasExited), code $($game.ExitCode), running again: $($next.Path), spare files: $(Get-Spare), left: $(Get-ChildItem "$env:APPDATA\Bloosu\update" -ErrorAction SilentlyContinue), in front: $([Hand]::GetForegroundWindow() -eq $next.MainWindowHandle)"
 if (-not $next -or (Get-Told) -ne "bloosu 9.0.1" -or (Get-Spare)) { exit 1 }
 $game = $next; $window = $next.MainWindowHandle
 [void][Hand]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; "closed $($next.HasExited)"

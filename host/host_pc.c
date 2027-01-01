@@ -1470,6 +1470,12 @@ void bc_visit(const uint8_t *url, size_t len) {
     free(page);
 }
 
+void bc_yield(void) {
+#ifdef _WIN32
+    AllowSetForegroundWindow(ASFW_ANY);
+#endif
+}
+
 void bc_shoot(const uint8_t *path, size_t len) {
     free(g.still);
     g.still = text_of(path, len);

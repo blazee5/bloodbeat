@@ -1135,6 +1135,8 @@ void bc_visit(const uint8_t *url, size_t len) {
     }
 }
 
+void bc_yield(void) {}
+
 void bc_shoot(const uint8_t *path, size_t len) {
     free(g.still);
     g.still = text_of(path, len);

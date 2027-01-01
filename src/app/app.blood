@@ -1055,5 +1055,8 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     }
     Mac.audio_close()
     if measured { std.sys.Stdio.eprintln(report()) }
-    if a.herald.errand is .Done { start_again(a.herald.target, kept_args(std.os.args())) }
+    if a.herald.errand is .Done {
+        Mac.yield()
+        start_again(a.herald.target, kept_args(std.os.args()))
+    }
 }
