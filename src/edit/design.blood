@@ -470,8 +470,8 @@ fn App.design_levers(a: App, r: Room) -> Vec<Lever> {
     let out: Vec<Lever> = []
     let (star, x) = (a.star(), 8.0f32)
     let at = x
-    for (act, word, w) in [(Act.Files, "+ Picture", 78.0f32), (.Raise(true), "Up", 34.0), (.Raise(false), "Down", 54.0), (.Strike, "Delete", 58.0)] {
-        out.push(Lever { act, area: Area { x: at, y: s.y + 8.0, w, h: 30.0 }, word: word.clone(), idle: !(act is .Files) && star is .None })
+    for (act, word, icon, w, tip) in [(Act.Files, "Picture", ICON_PLUS, 116.0f32, "Add a picture here"), (.Raise(true), "", ICON_UP, 36.0, "Closer to the front"), (.Raise(false), "", ICON_DOWN, 36.0, "Further to the back"), (.Strike, "", ICON_TRASH, 36.0, "Delete")] {
+        out.push(Lever { act, area: Area { x: at, y: s.y + 8.0, w, h: 30.0 }, word: word.clone(), icon, idle: !(act is .Files) && star is .None, tip: tip.clone() })
         at += w + 4.0
     }
     let (cast, skills, turns) = (cast_area(r), skills_area(r), stunts_area(r))
@@ -497,8 +497,8 @@ fn App.design_levers(a: App, r: Room) -> Vec<Lever> {
 fn App.side_levers(a: App, mut out: Vec<Lever>, box: Area) {
     let half = (box.w - 6.0) / 2.0
     let .Some(i) = a.star() else {
-        out.push(Lever { act: .Flag(false), area: Area { x: box.x, y: box.y, w: box.w, h: 30.0 }, word: "Wide screen", on: a.edit.craft.told("[General]", "WidescreenStoryboard") == "1" })
-        out.push(Lever { act: .Flag(true), area: Area { x: box.x, y: box.y + 36.0, w: box.w, h: 30.0 }, word: "Warn of flashes", on: a.edit.craft.told("[General]", "EpilepsyWarning") == "1" })
+        out.push(Lever { act: .Flag(false), area: Area { x: box.x, y: box.y, w: box.w, h: 34.0 }, word: "Wide screen", on: a.edit.craft.told("[General]", "WidescreenStoryboard") == "1", mould: .Flip, tip: "The storyboard uses the sides of the screen" })
+        out.push(Lever { act: .Flag(true), area: Area { x: box.x, y: box.y + 38.0, w: box.w, h: 34.0 }, word: "Warn of flashes", on: a.edit.craft.told("[General]", "EpilepsyWarning") == "1", mould: .Flip, tip: "osu! shows a warning before the map" })
         return
     }
     let d = a.edit.decors[i]
@@ -530,7 +530,9 @@ fn App.side_levers(a: App, mut out: Vec<Lever>, box: Area) {
         half_blank(mut out, box, 252.0, 0, .Worth(0), if kind == "R" { "From, °" } else { "From" })
         half_blank(mut out, box, 252.0, 1, .Worth(1), if kind == "R" { "To, °" } else { "To" })
     }
-    couple(mut out, box, if kind == "M" || kind == "V" { 330.0 } else { 282.0 }, "Easing", EASES[std.num.min(s.cell_at(1).max(0.0).to_u64(), EASES.len() - 1)].clone(), .Ease(false), .Ease(true))
+    let y = box.y + (if kind == "M" || kind == "V" { 348.0 } else { 300.0 })
+    out.push(Lever { act: .Ease(false), area: Area { x: box.x + 2.0, y, w: 30.0, h: 32.0 }, word: "−", name: "Easing", mould: .Less })
+    out.push(Lever { act: .Ease(true), area: Area { x: box.x + box.w - 32.0, y, w: 30.0, h: 32.0 }, word: "+", told: EASES[std.num.min(s.cell_at(1).max(0.0).to_u64(), EASES.len() - 1)].clone(), mould: .Bare })
 }
 
 fn half_blank(mut out: Vec<Lever>, box: Area, y: f32, k: u64, b: Blank, move name: str) {
@@ -759,6 +761,7 @@ fn App.draw_design(a: App, mut c: Paint) needs { Mac } {
         c.bar(x, y.minus(x).y.atan2(y.minus(x).x), 0.0, x.far(y), 2.0, ROSE)
     }
     for side in [Area { x: 0.0, y: 0.0, w: c.room.w, h: v.y }, Area { x: 0.0, y: v.y + v.h, w: c.room.w, h: c.room.h - v.y - v.h }, Area { x: 0.0, y: v.y, w: v.x, h: v.h }, Area { x: v.x + v.w, y: v.y, w: c.room.w - v.x - v.w, h: v.h }] { c.plate(side, 0.0, 0xFF140B0E) }
+    a.draw_rails(mut c)
     c.frame(v, 0.0, 0, faded(WHITE, 0.22), 1.5)
     if way is .Some((from, to)) {
         let (x, y) = (v.seen(from), v.seen(to))
@@ -772,11 +775,11 @@ fn App.draw_design(a: App, mut c: Paint) needs { Mac } {
 fn App.draw_cast(a: App, mut c: Paint) needs { Mac } {
     let (cast, turns, s) = (cast_area(c.room), stunts_area(c.room), stage_area(c.room))
     for (box, n, at) in [(cast, a.edit.decors.len(), a.edit.cast), (turns, a.edit.stunts.len(), a.edit.turns)] {
-        c.plate(box, 8.0, 0x12FFFFFF)
+        c.plate(box, 9.0, BASE)
         let tall = n.to_f32() * CAST_TALL
         if tall > box.h { c.plate(Area { x: box.x + box.w + 2.0, y: box.y + at / tall * box.h, w: 3.0, h: (box.h * box.h / tall).max(12.0) }, 1.5, faded(WHITE, 0.4)) }
     }
-    if a.edit.decors.is_empty() { for (i, line) in [(0u64, "No pictures yet."), (1, "Drop a picture on the window"), (2, "or press + Picture.")] { c.write(line, P { x: cast.x + cast.w / 2.0, y: cast.y + 26.0 + i.to_f32() * 22.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.5) } }
+    if a.edit.decors.is_empty() { for (i, line) in [(0u64, "No pictures yet."), (1, "Drop a picture on the window"), (2, "or press Picture.")] { c.write(line, P { x: cast.x + cast.w / 2.0, y: cast.y + 26.0 + i.to_f32() * 22.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.5) } }
     if a.edit.stunts.is_empty() { c.write(if a.star() is .None { "Choose a picture first" } else { "No commands, so it is not seen" }, P { x: turns.x + turns.w / 2.0, y: turns.y + 26.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.5) }
     let hint = if a.star() is .None { "Click a picture to choose it" } else if a.way() is .Some(_) { "Drag the ring to the start of the way and the dot to its end" } else { "Drag the picture with its whole way, click again for the one behind it" }
     let v = theatre(c.room)
@@ -792,7 +795,7 @@ fn skill_name(kind: str) -> str {
 fn App.draw_part(a: App, mut c: Paint, l: Lever, h: Heat) needs { Mac } {
     let area = l.area
     let y = area.y + area.h / 2.0
-    c.plate(area, 6.0, if l.on { faded(ROSE, 0.55) } else { mixed(0x14FFFFFF, 0x38FFFFFF, h.warm) })
+    c.frame(area, 7.0, mixed(if l.on { BRIGHT } else { faded(RAISED, 0.7) }, BRIGHT, h.warm), if l.on { ROSE } else { 0 }, if l.on { 1.5 } else { 0.0 })
     if l.act is .Cast(i) {
         let d = a.edit.decors[i]
         let seen = d.sprite != NOWHERE && a.edit.at >= d.starts && a.edit.at < d.ends

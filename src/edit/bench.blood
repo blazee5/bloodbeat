@@ -11,7 +11,7 @@ const LONGEST_MAP: f64 = 600000.0
 
 @derive(Copy, Eq) pub enum Tool { Choose, Circle, Slider, Spinner }
 
-@derive(Copy, Eq) pub enum Drag { None, Box(P), Notes(P, P), Bend(u64), Time(f64, f64), Tail, Fall(f64, f64, u64), Reach, Pull, Pan(f32, f64), Seek, Decor(P, bool), Way(bool) }
+@derive(Copy, Eq) pub enum Drag { None, Box(P), Notes(P, P), Bend(u64), Time(f64, f64), Tail, Fall(f64, f64, u64), Reach, Pull, Pan(f32, f64), Seek, Decor(P, bool), Way(bool), Dial(Blank) }
 
 pub struct Bench {
     craft: Craft = Craft {}

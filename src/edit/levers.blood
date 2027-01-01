@@ -8,16 +8,22 @@ const FLANK: f32 = 204.0
 const LEVERS: u64 = 9000
 const PEG_TALL: f32 = 34.0
 const STOCK_NAMES: [str; 4] = ["auto", "normal", "soft", "drum"]
-const TOOLS: [(Tool, u32, str); 4] = [(.Choose, ICON_MOUSE, "1"), (.Circle, ICON_CIRCLE, "2"), (.Slider, ICON_SLIDER, "3"), (.Spinner, ICON_SPINNER, "4")]
+const TOOLS: [(Tool, u32, str); 4] = [(.Choose, ICON_ARROW, "1"), (.Circle, ICON_CIRCLE, "2"), (.Slider, ICON_SLIDER, "3"), (.Spinner, ICON_SPINNER, "4")]
+const TOOL_TIPS: [[str; 4]; 4] = [["Choose and move", "Circle", "Slider", "Spinner"], ["Choose and move", "Hit", "Drum roll", "Swell"], ["Choose and move", "Fruit", "Juice stream", "Banana shower"], ["Choose and move", "Note", "Hold", ""]]
+const GUTTER: f32 = 44.0
+const NOTCHES: f32 = 112.0
+const LINE_TALL: f32 = 38.0
 const MOST_TINTS: u64 = 8
 const DIALS_OF: [[Blank; 8]; 4] = [[.Size, .Approach, .Hard, .Drain, .Multiplier, .Ticks, .Lean, .Tint], [.Hard, .Drain, .Multiplier, .Ticks, .At, .At, .At, .At], [.Size, .Approach, .Drain, .Multiplier, .Ticks, .Tint, .At, .At], [.Size, .Hard, .Drain, .At, .At, .At, .At, .At]]
 const GRIDS: [f32; 5] = [0.0, 4.0, 8.0, 16.0, 32.0]
 
 @derive(Copy, Eq) pub enum Blank { Title, OwnTitle, Artist, OwnArtist, Mapper, Name, Source, Tags, Size, Approach, Hard, Drain, Multiplier, Ticks, Lean, Tint, At, Beat, Meter, Speed, Volume, Custom, Side(bool), Edge(bool), Worth(u64), Laps }
 
-@derive(Copy, Eq) pub enum Act { Leave, Desk(Desk), Undo, Redo, Save, Pack, Try, Roll, Pace(u64), Tool(Tool), Fresh, Ring(u8), Rim, Mode(u64), Tint(u64), MoreTints, Doom, Drown, Binds, Stock(bool), Spaced, Grid, Divide(bool), Space(bool), Zoom(bool), Rest, Fill(Blank), Nudge(Blank, bool), Pick(u64), Add(bool), Drop, Here, Kiai, Tap, Ticks, Preview, Level(bool), Files, Keep, Lose, Stay, Cast(u64), Turn(u64), Skill(u64), Strike, Raise(bool), Layer, Hold, Share, Cover, Bound(bool), Ease(bool), Effect, Flag(bool) }
+@derive(Copy, Eq) pub enum Act { Leave, Desk(Desk), Undo, Redo, Save, Pack, Try, Roll, Pace(u64), Tool(Tool), Fresh, Ring(u8), Rim, Mode(u64), Tint(u64), MoreTints, Doom, Drown, Binds, Stock(bool), Spaced, Grid, Divide(bool), Space(bool), Zoom(bool), Rest, Fill(Blank), Nudge(Blank, bool), Slip(Blank), Pick(u64), Add(bool), Drop, Here, Kiai, Tap, Ticks, Preview, Level(bool), Files, Keep, Lose, Stay, Cast(u64), Turn(u64), Skill(u64), Strike, Raise(bool), Layer, Hold, Share, Cover, Bound(bool), Ease(bool), Effect, Flag(bool) }
 
-pub struct Lever { act: Act, area: Area, word: str = "", icon: u32 = 0, on: bool = false, name: str = "", told: str = "", idle: bool = false }
+@derive(Copy, Eq) pub enum Mould { Plain, Tab, Tool, Bare, Solid, Flip, Cycle, Part, Slip, Less }
+
+pub struct Lever { act: Act, area: Area, word: str = "", icon: u32 = 0, on: bool = false, name: str = "", told: str = "", idle: bool = false, mould: Mould = .Plain, tone: u32 = ROSE, tip: str = "" }
 
 pub struct Scale { blank: Blank, name: str, room: str, key: str, low: f64, high: f64, step: f64, usual: f64 }
 
@@ -204,39 +210,70 @@ fn App.next_blank(a: App, b: Blank, back: bool) -> Blank {
     b
 }
 
+fn App.peg_now(a: App) -> u64 {
+    let out: u64 = 0
+    for i in 0..a.edit.craft.marks.len() { if a.edit.craft.marks[i].at <= a.edit.at + 0.5 { out = i } }
+    out
+}
+
 fn App.peg_blanks(a: App) -> Vec<Blank> {
     if a.edit.peg >= a.edit.craft.marks.len() { return [] }
     if a.edit.craft.marks[a.edit.peg].red { [.At, .Beat, .Meter, .Volume, .Custom] } else { [.At, .Speed, .Volume, .Custom] }
 }
 
-fn blank_levers(mut out: Vec<Lever>, b: Blank, move name: str, box: Area, y: f32, turns: bool) {
+fn App.blank_levers(a: App, mut out: Vec<Lever>, b: Blank, move name: str, box: Area, y: f32, turns: bool) {
     let x = box.x + 140.0
-    let w = box.w - 140.0 - (if turns { 76.0 } else { 0.0 })
-    out.push(Lever { act: .Fill(b), area: Area { x, y, w, h: 32.0 }, name })
-    if !turns { return }
+    let slips = turns && a.scale_of(b) is .Some(_) && !(b is .Size && a.edit.craft.mode == MANIA)
+    if slips { out.push(Lever { act: .Slip(b), area: Area { x, y, w: box.w - 212.0, h: 32.0 }, mould: .Slip }) }
+    let w = if slips { 64.0 } else { box.w - 140.0 - (if turns { 76.0 } else { 0.0 }) }
+    out.push(Lever { act: .Fill(b), area: Area { x: if slips { box.x + box.w - w } else { x }, y, w, h: 32.0 }, name })
+    if !turns || slips { return }
     out.push(Lever { act: .Nudge(b, false), area: Area { x: x + w + 6.0, y, w: 32.0, h: 32.0 }, word: "−" })
     out.push(Lever { act: .Nudge(b, true), area: Area { x: x + w + 42.0, y, w: 32.0, h: 32.0 }, word: "+" })
 }
 
-fn App.caption_levers(a: App, r: Room) -> Vec<Lever> {
-    let out: Vec<Lever> = [Lever { act: .Leave, area: Area { x: 8.0, y: 6.0, w: 40.0, h: 32.0 }, icon: ICON_LEFT }]
-    let desks: [(Desk, str); 4] = [(.Setup, "Setup"), (.Compose, "Compose"), (.Design, "Design"), (.Timing, "Timing")]
-    for i in 0..desks.len() { out.push(Lever { act: .Desk(desks[i].0), area: Area { x: 56.0 + i.to_f32() * 92.0, y: 6.0, w: 88.0, h: 32.0 }, word: desks[i].1.clone(), on: a.edit.desk == desks[i].0 }) }
-    let x = r.w - 8.0
-    for (act, word, w, idle) in [(Act.Pack, "Export", 72.0f32, false), (.Save, "Save", 60.0, !a.unsaved()), (.Redo, "Redo", 60.0, a.edit.later.is_empty()), (.Undo, "Undo", 60.0, a.edit.past.is_empty())] {
-        x -= w
-        out.push(Lever { act, area: Area { x, y: 6.0, w, h: 32.0 }, word: word.clone(), idle })
-        x -= 6.0
+fn App.share_of(a: App, s: Scale) -> f32 {
+    let v = std.num.parse_f64(a.told_blank(s.blank)) catch { std.Malformed { .. } => s.usual }
+    ((v - s.low) / (s.high - s.low)).clamp(0.0, 1.0).to_f32()
+}
+
+fn App.slip(mut a: App, b: Blank) needs { Mac } {
+    let .Some(s) = a.scale_of(b) else { return }
+    for l in a.levers(a.room) {
+        if l.act != .Slip(b) { continue }
+        let share = ((a.pointer.x - l.area.x - SLIP_PAD) / (l.area.w - SLIP_PAD * 2.0)).clamp(0.0, 1.0).to_f64()
+        let _ = a.fill_blank(b, "${((s.low + share * (s.high - s.low)) / s.step).round() * s.step}")
+        a.edit.stale = true
+        return
     }
+}
+
+fn App.caption_levers(a: App, r: Room) -> Vec<Lever> {
+    let out: Vec<Lever> = [Lever { act: .Leave, area: Area { x: 4.0, y: 4.0, w: 40.0, h: CAPTION - 8.0 }, icon: ICON_LEFT, mould: .Bare, tip: "Leave the editor, Esc" }]
+    let desks: [(Desk, str, u32, str); 4] = [(.Setup, "Setup", ICON_SLIDERS, "F1"), (.Compose, "Compose", ICON_BRUSH, "F2"), (.Design, "Design", ICON_PICTURE, "F3"), (.Timing, "Timing", ICON_TEMPO, "F4")]
+    let w = tab_wide(r)
+    for i in 0..desks.len() { out.push(Lever { act: .Desk(desks[i].0), area: Area { x: 48.0 + i.to_f32() * w, y: 0.0, w, h: CAPTION }, word: desks[i].1.clone(), icon: desks[i].2, on: a.edit.desk == desks[i].0, mould: .Tab, tip: desks[i].3.clone() }) }
+    let (fresh, wide): (bool, f32) = (a.unsaved(), if tight(r) { 40.0 } else { 94.0 })
+    out.push(Lever { act: .Pack, area: Area { x: r.w - 8.0 - wide, y: 6.0, w: wide, h: 32.0 }, word: if tight(r) { "" } else { "Export" }, icon: ICON_EXPORT, tip: "Pack the map into an .osz file" })
+    out.push(Lever { act: .Save, area: Area { x: r.w - 14.0 - wide * 2.0, y: 6.0, w: wide, h: 32.0 }, word: if tight(r) { "" } else { "Save" }, icon: ICON_SAVE, idle: !fresh, mould: .Solid, tip: "Save, Ctrl+S" })
+    out.push(Lever { act: .Redo, area: Area { x: r.w - 58.0 - wide * 2.0, y: 6.0, w: 36.0, h: 32.0 }, icon: ICON_REDO, idle: a.edit.later.is_empty(), mould: .Bare, tip: "Redo, Ctrl+Y" })
+    out.push(Lever { act: .Undo, area: Area { x: r.w - 96.0 - wide * 2.0, y: 6.0, w: 36.0, h: 32.0 }, icon: ICON_UNDO, idle: a.edit.past.is_empty(), mould: .Bare, tip: "Undo, Ctrl+Z" })
     out
 }
 
+fn tight(r: Room) -> bool { r.w < 1100.0 }
+
+fn tab_wide(r: Room) -> f32 { if tight(r) { 96.0 } else { 116.0 } }
+
+fn orders_wide(r: Room) -> f32 { if tight(r) { 184.0 } else { 278.0 } }
+
 fn App.sill_levers(a: App, r: Room) -> Vec<Lever> {
-    let y = r.h - SILL + 11.0
-    let out: Vec<Lever> = [Lever { act: .Roll, area: Area { x: r.w - 376.0, y, w: 44.0, h: 36.0 }, icon: if a.edit.rolls { ICON_PAUSE } else { ICON_PLAY } }]
-    for i in 0..PACES.len() { out.push(Lever { act: .Pace(i), area: Area { x: r.w - 324.0 + i.to_f32() * 54.0, y, w: 50.0, h: 36.0 }, word: "${(PACES[i] * 100.0).to_u64()}%", on: a.edit.pace == i }) }
-    out.push(Lever { act: .Try, area: Area { x: r.w - 96.0, y, w: 88.0, h: 36.0 }, word: "Test" })
-    for (up, k) in [(true, 0.0f32), (false, 1.0)] { out.push(Lever { act: .Zoom(up), area: Area { x: 8.0, y: CAPTION + 12.0 + k * 32.0, w: 28.0, h: 28.0 }, word: if up { "+" } else { "−" } }) }
+    let y = r.h - SILL + 9.0
+    let out: Vec<Lever> = [Lever { act: .Roll, area: Area { x: r.w - 378.0, y, w: 40.0, h: 40.0 }, icon: if a.edit.rolls { ICON_PAUSE } else { ICON_PLAY }, mould: .Solid, tip: if a.edit.rolls { "Pause, Space" } else { "Play, Space" } }]
+    for i in 0..PACES.len() { out.push(Lever { act: .Pace(i), area: Area { x: r.w - 324.0 + i.to_f32() * 53.0, y: y + 2.0, w: 53.0, h: 36.0 }, word: "${(PACES[i] * 100.0).to_u64()}%", on: a.edit.pace == i, mould: .Part }) }
+    out.push(Lever { act: .Try, area: Area { x: r.w - 100.0, y, w: 92.0, h: 40.0 }, word: "Test", icon: ICON_PAD, mould: .Solid, tone: AMBER, tip: "Play the map from here, F5" })
+    for (up, k) in [(true, 0.0f32), (false, 1.0)] { out.push(Lever { act: .Zoom(up), area: Area { x: 7.0, y: CAPTION + 10.0 + k * 34.0, w: 30.0, h: 30.0 }, word: if up { "+" } else { "−" }, mould: .Bare, tip: if up { "A shorter part of the song, =" } else { "A longer part of the song, −" } }) }
+    for (up, x) in [(false, 6.0f32), (true, NOTCHES - 34.0)] { out.push(Lever { act: .Divide(up), area: Area { x: r.w - NOTCHES + x, y: CAPTION + 10.0, w: 28.0, h: 30.0 }, word: if up { "+" } else { "−" }, mould: .Bare, tip: if up { "More steps in a beat" } else { "Fewer steps in a beat" } }) }
     out
 }
 
@@ -264,32 +301,35 @@ fn App.fresh_now(a: App) -> bool {
 }
 
 fn couple(mut out: Vec<Lever>, box: Area, y: f32, move name: str, move told: str, down: Act, up: Act) {
-    out.push(Lever { act: down, area: Area { x: box.x, y: box.y + y + 18.0, w: 32.0, h: 30.0 }, word: "−", name })
-    out.push(Lever { act: up, area: Area { x: box.x + box.w - 32.0, y: box.y + y + 18.0, w: 32.0, h: 30.0 }, word: "+", told })
+    out.push(Lever { act: down, area: Area { x: box.x + box.w - 100.0, y: box.y + y, w: 30.0, h: 34.0 }, word: "−", name, mould: .Less })
+    out.push(Lever { act: up, area: Area { x: box.x + box.w - 32.0, y: box.y + y, w: 30.0, h: 34.0 }, word: "+", told, mould: .Bare })
+}
+
+fn flank_area(r: Room) -> Area {
+    let s = stage_area(r)
+    Area { x: r.w - FLANK, y: s.y + 10.0, w: FLANK - 8.0, h: 34.0 }
 }
 
 fn App.compose_levers(a: App, r: Room) -> Vec<Lever> {
     let s = stage_area(r)
     let out: Vec<Lever> = []
-    let step = ((s.h - 20.0) / 8.3).min(56.0)
+    let step = ((s.h - 20.0) / 8.3).min(54.0)
     let side = (step - 6.0).min(48.0)
-    for i in 0..a.tools() { out.push(Lever { act: .Tool(TOOLS[i].0), area: Area { x: 8.0, y: s.y + 8.0 + i.to_f32() * step, w: side, h: side }, icon: TOOLS[i].1, name: TOOLS[i].2.clone(), on: a.edit.tool == TOOLS[i].0 }) }
+    for i in 0..a.tools() { out.push(Lever { act: .Tool(TOOLS[i].0), area: Area { x: 8.0, y: s.y + 10.0 + i.to_f32() * step, w: 48.0, h: side }, icon: TOOLS[i].1, name: TOOLS[i].2.clone(), on: a.edit.tool == TOOLS[i].0, mould: .Tool, tip: TOOL_TIPS[a.edit.craft.mode][i].clone() }) }
     let bits = a.sounds_now()
-    let marks: Vec<(Act, str, str, bool)> = if a.edit.craft.mode == TAIKO { [(.Rim, "W", "kat", bits & KATS != 0), (.Ring(4), "E", "big", bits & 4 != 0)] } else { [(.Fresh, "Q", "new", a.fresh_now()), (.Ring(2), "W", "whistle", bits & 2 != 0), (.Ring(4), "E", "finish", bits & 4 != 0), (.Ring(8), "R", "clap", bits & 8 != 0)] }
+    let marks: Vec<(Act, str, u32, str, bool, u32)> = if a.edit.craft.mode == TAIKO { [(.Rim, "W", ICON_RING, "Rim of the drum", bits & KATS != 0, 0xFF5AB9F0), (.Ring(4), "E", ICON_DRUM, "Big note", bits & 4 != 0, AMBER)] } else { [(.Fresh, "Q", ICON_FRESH, "New combo", a.fresh_now(), LIME), (.Ring(2), "W", ICON_WHISTLE, "Whistle", bits & 2 != 0, 0xFF5AB9F0), (.Ring(4), "E", ICON_FINISH, "Finish", bits & 4 != 0, AMBER), (.Ring(8), "R", ICON_CLAP, "Clap", bits & 8 != 0, PINK)] }
     let top: f32 = if a.edit.craft.mode == MANIA { 2.3 } else { 4.3 }
-    for i in 0..marks.len() { if !(marks[i].0 is .Fresh && a.falls()) { out.push(Lever { act: marks[i].0, area: Area { x: 8.0, y: s.y + 8.0 + (i.to_f32() + top) * step, w: side, h: side }, word: marks[i].1.clone(), name: marks[i].2.clone(), on: marks[i].3 }) } }
-    let box = Area { x: r.w - FLANK, y: s.y + 8.0, w: FLANK - 8.0, h: 32.0 }
-    couple(mut out, box, 0.0, "Beat divisor", "1/${a.edit.divisor}", .Divide(false), .Divide(true))
-    let half = (box.w - 6.0) / 2.0
-    let y: f32 = if a.falls() { 78.0 } else { 204.0 }
+    for i in 0..marks.len() { if !(marks[i].0 is .Fresh && a.falls()) { out.push(Lever { act: marks[i].0, area: Area { x: 8.0, y: s.y + 10.0 + (i.to_f32() + top) * step, w: 48.0, h: side }, icon: marks[i].2, name: marks[i].1.clone(), on: marks[i].4, mould: .Tool, tone: marks[i].5, tip: marks[i].3.clone() }) } }
+    let box = flank_area(r)
+    let y: f32 = if a.falls() { 28.0 } else { 184.0 }
     if !a.falls() {
-        couple(mut out, box, 54.0, "Distance between notes", "${fixed(a.edit.spacing, 1)}×", .Space(false), .Space(true))
-        out.push(Lever { act: .Spaced, area: Area { x: box.x, y: box.y + 112.0, w: box.w, h: 30.0 }, word: "Snap to the distance", on: a.edit.spaced })
-        out.push(Lever { act: .Grid, area: Area { x: box.x, y: box.y + 148.0, w: box.w, h: 30.0 }, word: if a.edit.grid > 0.0 { "Snap to the grid, ${digits(a.edit.grid.to_f64())}" } else { "Snap to the grid" }, on: a.edit.grid > 0.0 })
+        couple(mut out, box, 28.0, "Distance", "${fixed(a.edit.spacing, 1)}×", .Space(false), .Space(true))
+        out.push(Lever { act: .Spaced, area: Area { x: box.x, y: box.y + 28.0 + LINE_TALL, w: box.w, h: 34.0 }, word: "Snap to it", on: a.edit.spaced, mould: .Flip, tip: "Keep the distance between notes, Y" })
+        out.push(Lever { act: .Grid, area: Area { x: box.x, y: box.y + 28.0 + LINE_TALL * 2.0, w: box.w, h: 34.0 }, name: "Grid", word: if a.edit.grid > 0.0 { digits(a.edit.grid.to_f64()) } else { "off" }, on: a.edit.grid > 0.0, mould: .Cycle, tip: "Snap to a grid, G" })
     }
-    out.push(Lever { act: .Stock(false), area: Area { x: box.x, y: box.y + y, w: half, h: 30.0 }, word: STOCK_NAMES[a.stock_now(false).to_u64()].clone(), name: "Hit sounds" })
-    out.push(Lever { act: .Stock(true), area: Area { x: box.x + half + 6.0, y: box.y + y, w: half, h: 30.0 }, word: STOCK_NAMES[a.stock_now(true).to_u64()].clone(), name: "Additions" })
-    out.push(Lever { act: .Rest, area: Area { x: box.x, y: box.y + y + 38.0, w: box.w, h: 30.0 }, word: if a.rest_here() is .Some(_) { "Remove this break" } else { "Put a break here" } })
+    out.push(Lever { act: .Stock(false), area: Area { x: box.x, y: box.y + y, w: box.w, h: 34.0 }, name: "Hits", word: STOCK_NAMES[a.stock_now(false).to_u64()].clone(), mould: .Cycle, tip: "The sound set of the hits" })
+    out.push(Lever { act: .Stock(true), area: Area { x: box.x, y: box.y + y + LINE_TALL, w: box.w, h: 34.0 }, name: "Additions", word: STOCK_NAMES[a.stock_now(true).to_u64()].clone(), mould: .Cycle, tip: "The sound set of whistle, finish and clap" })
+    out.push(Lever { act: .Rest, area: Area { x: box.x, y: box.y + y + LINE_TALL * 2.0 + 10.0, w: box.w, h: 34.0 }, word: if a.rest_here() is .Some(_) { "Remove this break" } else { "Put a break here" }, icon: ICON_CUP })
     out
 }
 
@@ -303,8 +343,10 @@ fn App.rest_here(a: App) -> Option<u64> {
 fn App.timing_levers(a: App, r: Room) -> Vec<Lever> {
     let (left, right, list) = (form_area(r, true), form_area(r, false), pegs_area(r))
     let out: Vec<Lever> = []
-    let third = (left.w - 12.0) / 3.0
-    for (i, act, word) in [(0u64, Act.Add(true), "+ Timing"), (1, .Add(false), "+ Speed"), (2, .Drop, "Delete")] { out.push(Lever { act, area: Area { x: left.x + i.to_f32() * (third + 6.0), y: left.y, w: third, h: 34.0 }, word: word.clone(), idle: act is .Drop && a.edit.peg >= a.edit.craft.marks.len() }) }
+    let wide = (left.w - 52.0) / 2.0
+    out.push(Lever { act: .Add(true), area: Area { x: left.x, y: left.y, w: wide, h: 34.0 }, word: "Timing", icon: ICON_PLUS, tip: "A new BPM from here" })
+    out.push(Lever { act: .Add(false), area: Area { x: left.x + wide + 6.0, y: left.y, w: wide, h: 34.0 }, word: "Speed", icon: ICON_PLUS, tip: "A new slider speed, volume or kiai from here" })
+    out.push(Lever { act: .Drop, area: Area { x: left.x + left.w - 40.0, y: left.y, w: 40.0, h: 34.0 }, icon: ICON_TRASH, idle: a.edit.peg >= a.edit.craft.marks.len(), tip: "Delete the chosen point" })
     for i in 0..a.edit.craft.marks.len() {
         let y = list.y + i.to_f32() * PEG_TALL - a.edit.list
         if y < list.y || y + PEG_TALL > list.y + list.h { continue }
@@ -312,20 +354,21 @@ fn App.timing_levers(a: App, r: Room) -> Vec<Lever> {
     }
     let y = right.y
     let half = (right.w - 6.0) / 2.0
-    out.push(Lever { act: .Tap, area: Area { x: right.x, y, w: half, h: 34.0 }, word: if a.edit.taps.is_empty() { "Tap to the beat (T)" } else { "${a.edit.taps.len()} taps" }, on: !a.edit.taps.is_empty() })
-    out.push(Lever { act: .Ticks, area: Area { x: right.x + half + 6.0, y, w: half, h: 34.0 }, word: "Metronome", on: a.edit.ticks })
-    y += 54.0
+    out.push(Lever { act: .Tap, area: Area { x: right.x, y, w: half, h: 34.0 }, word: if a.edit.taps.is_empty() { "Tap to the beat" } else { "${a.edit.taps.len()} taps" }, icon: ICON_TEMPO, mould: .Solid, tip: "Press it on every beat, T" })
+    out.push(Lever { act: .Ticks, area: Area { x: right.x + half + 6.0, y, w: half, h: 34.0 }, word: "Metronome", on: a.edit.ticks, mould: .Flip })
+    y += 46.0
     if a.edit.peg >= a.edit.craft.marks.len() { return out }
     for b in a.peg_blanks() {
-        for (one, name) in PEG_BLANKS { if one == b { blank_levers(mut out, b, move name.clone(), right, y, true) } }
-        y += 40.0
+        for (one, name) in PEG_BLANKS { if one == b { a.blank_levers(mut out, b, move name.clone(), right, y, true) } }
+        y += LINE_TALL
     }
     let p = a.edit.craft.marks[a.edit.peg]
-    out.push(Lever { act: .Stock(false), area: Area { x: right.x + 140.0, y, w: right.w - 140.0, h: 32.0 }, word: STOCK_NAMES[p.bank.to_u64()].clone(), name: "Hit sounds" })
-    y += 48.0
-    out.push(Lever { act: .Kiai, area: Area { x: right.x, y, w: half, h: 34.0 }, word: "Kiai", on: p.flags & 1 != 0 })
-    out.push(Lever { act: .Here, area: Area { x: right.x + half + 6.0, y, w: half, h: 34.0 }, word: "Move to the cursor" })
-    if p.red { out.push(Lever { act: .Binds, area: Area { x: right.x, y: y + 40.0, w: right.w, h: 34.0 }, word: "Move the notes with the beat", on: a.edit.binds }) }
+    y += 6.0
+    out.push(Lever { act: .Stock(false), area: Area { x: right.x, y, w: half, h: 34.0 }, name: "Hit sounds", word: STOCK_NAMES[p.bank.to_u64()].clone(), mould: .Cycle })
+    out.push(Lever { act: .Kiai, area: Area { x: right.x + half + 6.0, y, w: half, h: 34.0 }, word: "Kiai", on: p.flags & 1 != 0, mould: .Flip, tone: ORANGE })
+    y += LINE_TALL + 2.0
+    out.push(Lever { act: .Here, area: Area { x: right.x, y, w: if p.red { half } else { right.w }, h: 34.0 }, word: "Move to the cursor" })
+    if p.red { out.push(Lever { act: .Binds, area: Area { x: right.x + half + 6.0, y, w: half, h: 34.0 }, word: "Carry the notes", on: a.edit.binds, mould: .Flip, tip: "The notes follow a new BPM or a new first beat" }) }
     out
 }
 
@@ -334,43 +377,43 @@ fn App.setup_levers(a: App, r: Room) -> Vec<Lever> {
     let out: Vec<Lever> = []
     let y = left.y + 30.0
     for (b, name, _) in WORDS {
-        blank_levers(mut out, b, move name.clone(), left, y, false)
+        a.blank_levers(mut out, b, move name.clone(), left, y, false)
         y += row_tall(left)
     }
     y += 14.0
     let (half, third) = ((left.w - 6.0) / 2.0, (left.w - 12.0) / 3.0)
-    for (i, act, word) in [(0u64, Act.Level(false), "New difficulty"), (1, .Level(true), "Copy it"), (2, .Doom, "Delete it")] { out.push(Lever { act, area: Area { x: left.x + i.to_f32() * (third + 6.0), y, w: third, h: 34.0 }, word: word.clone() }) }
-    for mode in 0..4u64 { out.push(Lever { act: .Mode(mode), area: Area { x: right.x + right.w - (4 - mode).to_f32() * 40.0 + 4.0, y: right.y - 6.0, w: 36.0, h: 30.0 }, icon: MODE_ICONS[mode], on: a.edit.craft.mode == mode }) }
+    for (i, act, word, icon, tip) in [(0u64, Act.Level(false), "New", ICON_PLUS, "An empty difficulty"), (1, .Level(true), "Copy", ICON_COPY, "A copy of this difficulty"), (2, .Doom, "Delete", ICON_TRASH, "Delete this difficulty")] { out.push(Lever { act, area: Area { x: left.x + i.to_f32() * (third + 6.0), y, w: third, h: 34.0 }, word: word.clone(), icon, tip: tip.clone() }) }
+    for mode in 0..4u64 { out.push(Lever { act: .Mode(mode), area: Area { x: right.x + right.w - (4 - mode).to_f32() * 40.0 + 4.0, y: right.y - 6.0, w: 36.0, h: 30.0 }, icon: MODE_ICONS[mode], on: a.edit.craft.mode == mode, tip: RULES[mode].clone() }) }
     y = right.y + 30.0
     for b in a.dials_shown() {
-        if a.scale_of(b) is .Some(s) { blank_levers(mut out, b, move s.name.clone(), right, y, true) } else { a.tint_levers(mut out, right, y) }
+        if a.scale_of(b) is .Some(s) { a.blank_levers(mut out, b, move s.name.clone(), right, y, true) } else { a.tint_levers(mut out, right, y) }
         y += row_tall(right)
     }
     y = right.y + 44.0 + WORDS.len().to_f32() * row_tall(right)
-    out.push(Lever { act: .Files, area: Area { x: right.x, y, w: half, h: 34.0 }, word: "Song or background" })
-    out.push(Lever { act: .Preview, area: Area { x: right.x + half + 6.0, y, w: half, h: 34.0 }, word: "Preview from here" })
+    out.push(Lever { act: .Files, area: Area { x: right.x, y, w: half, h: 34.0 }, word: "Song or picture", icon: ICON_FOLDER, tip: "Another song or background" })
+    out.push(Lever { act: .Preview, area: Area { x: right.x + half + 6.0, y, w: half, h: 34.0 }, word: "Preview from here", icon: ICON_NOTE, tip: "Where the song starts in song select" })
     out
 }
 
 fn App.tint_levers(a: App, mut out: Vec<Lever>, box: Area, y: f32) {
     if a.edit.blank is .Some(.Tint) {
-        blank_levers(mut out, .Tint, "Colour, hex", box, y, false)
+        a.blank_levers(mut out, .Tint, "Colour, hex", box, y, false)
         return
     }
     let all = a.edit.craft.tints()
     let step = (box.w - 140.0) / (MOST_TINTS + 1).to_f32()
     for i in 0..std.num.min(all.len(), MOST_TINTS) { out.push(Lever { act: .Tint(i), area: Area { x: box.x + 140.0 + i.to_f32() * step, y: y + 2.0, w: step - 4.0, h: 28.0 } }) }
-    if all.len() < MOST_TINTS { out.push(Lever { act: .MoreTints, area: Area { x: box.x + 140.0 + all.len().to_f32() * step, y: y + 2.0, w: step - 4.0, h: 28.0 }, word: "+" }) }
+    if all.len() < MOST_TINTS { out.push(Lever { act: .MoreTints, area: Area { x: box.x + 140.0 + all.len().to_f32() * step, y: y + 2.0, w: step - 4.0, h: 28.0 }, icon: ICON_PLUS, tip: "One more combo colour" }) }
 }
 
 fn App.levers(a: App, r: Room) -> Vec<Lever> {
     if a.edit.dooms {
         let (x, y) = (r.w / 2.0 - 163.0, r.h / 2.0 + 6.0)
-        return [Lever { act: .Drown, area: Area { x, y, w: 160.0, h: 42.0 }, word: "Delete" }, Lever { act: .Stay, area: Area { x: x + 166.0, y, w: 160.0, h: 42.0 }, word: "Keep it", on: true }]
+        return [Lever { act: .Drown, area: Area { x, y, w: 160.0, h: 42.0 }, word: "Delete", icon: ICON_TRASH, mould: .Solid, tone: BAD }, Lever { act: .Stay, area: Area { x: x + 166.0, y, w: 160.0, h: 42.0 }, word: "Keep it" }]
     }
     if a.edit.asks {
         let (x, y) = (r.w / 2.0 - 246.0, r.h / 2.0 + 6.0)
-        return [Lever { act: .Keep, area: Area { x, y, w: 160.0, h: 42.0 }, word: "Save", on: true }, Lever { act: .Lose, area: Area { x: x + 166.0, y, w: 160.0, h: 42.0 }, word: "Do not save" }, Lever { act: .Stay, area: Area { x: x + 332.0, y, w: 160.0, h: 42.0 }, word: "Stay here" }]
+        return [Lever { act: .Keep, area: Area { x, y, w: 160.0, h: 42.0 }, word: "Save", icon: ICON_SAVE, mould: .Solid }, Lever { act: .Lose, area: Area { x: x + 166.0, y, w: 160.0, h: 42.0 }, word: "Do not save" }, Lever { act: .Stay, area: Area { x: x + 332.0, y, w: 160.0, h: 42.0 }, word: "Stay here" }]
     }
     let out = a.caption_levers(r)
     for l in a.sill_levers(r) { out.push(l.clone()) }
@@ -391,6 +434,10 @@ fn App.act_on(mut a: App, act: Act, when: f64) needs { Mac, std.sys.Fs } {
         .Desk(d) => {
             a.end_path(false)
             a.edit.desk = d
+            if d is .Timing && a.edit.peg >= a.edit.craft.marks.len() {
+                a.edit.peg = a.peg_now()
+                a.show_peg()
+            }
             a.stage_tale()
         }
         .Undo => a.step_back(false),
@@ -440,6 +487,10 @@ fn App.act_on(mut a: App, act: Act, when: f64) needs { Mac, std.sys.Fs } {
         .Rest => a.turn_rest(),
         .Fill(b) => a.start_typing(b),
         .Nudge(b, up) => a.nudge_blank(b, up),
+        .Slip(b) => {
+            a.edit.drag = .Dial(b)
+            a.slip(b)
+        }
         .Pick(i) => {
             a.edit.peg = i
             a.move_to(a.edit.craft.marks[i].at)

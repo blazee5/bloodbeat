@@ -60,6 +60,25 @@ const ICON_PAD: u32 = 0xE025
 const ICON_WRENCH: u32 = 0xE026
 const ICON_DRUM: u32 = 0xE027
 const ICON_FRUIT: u32 = 0xE028
+const ICON_UNDO: u32 = 0xE029
+const ICON_REDO: u32 = 0xE02A
+const ICON_SAVE: u32 = 0xE02B
+const ICON_EXPORT: u32 = 0xE02C
+const ICON_PLUS: u32 = 0xE02D
+const ICON_TRASH: u32 = 0xE02E
+const ICON_UP: u32 = 0xE02F
+const ICON_PICTURE: u32 = 0xE030
+const ICON_ARROW: u32 = 0xE031
+const ICON_GRID: u32 = 0xE032
+const ICON_APART: u32 = 0xE033
+const ICON_FRESH: u32 = 0xE034
+const ICON_WHISTLE: u32 = 0xE035
+const ICON_FINISH: u32 = 0xE036
+const ICON_CLAP: u32 = 0xE037
+const ICON_CUP: u32 = 0xE038
+const ICON_COPY: u32 = 0xE039
+const ICON_FLAME: u32 = 0xE03A
+const ICON_TAG: u32 = 0xE03B
 
 fn linear(a: u32, b: u32, k: f32) -> u32 {
     let out: u32 = 0

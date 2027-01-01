@@ -253,6 +253,7 @@ fn App.tow(mut a: App) needs { Mac } {
         .Fall(from, lead, lane) => a.tow_fall(from, lead, lane),
         .Reach => a.pull_end(a.edit.at + a.chute(a.room).left(a.pointer)),
         .Decor(_, _) | .Way(_) => a.restage(a.towed_block()),
+        .Dial(b) => a.slip(b),
         _ => {}
     }
 }
@@ -282,7 +283,7 @@ fn App.let_drag_go(mut a: App) needs { Mac } {
     if drag is .Pull && a.edit.moved { let _ = a.end_fall() }
     if drag is .Box(from) && a.edit.moved { if a.falls() { a.choose_falls(from) } else { a.choose_in(from) } }
     if a.edit.tapped.take() is .Some(k) && !a.edit.moved { a.edit.node = if k == NOWHERE || a.edit.node == .Some(k) { .None } else { .Some(k) } }
-    if drag is .Notes(_, _) | .Bend(_) | .Time(_, _) | .Tail | .Fall(_, _, _) | .Reach {
+    if drag is .Notes(_, _) | .Bend(_) | .Time(_, _) | .Tail | .Fall(_, _, _) | .Reach | .Dial(_) {
         a.edit.stale = true
         a.mend()
     }

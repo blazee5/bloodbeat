@@ -54,8 +54,8 @@ and choose Edit. For a new map, drop an `.mp3`, `.ogg` or `.wav` file on the men
    or as a copy, and a difficulty of your own map can be deleted. Drop a picture or another song on the editor to change the
    background or the song.
 2. **Timing**: play the song and tap T to the beat, then correct the BPM and the time of the first beat by ear with the
-   metronome, or by eye with the wave of the song. The notes follow the beat unless you turn off "Move the notes with the
-   beat". Speed points change the slider speed, the volume, the sounds and kiai.
+   metronome, or by eye with the wave of the song. The notes follow the beat unless you turn off "Carry the notes". Speed
+   points change the slider speed, the volume, the sounds and kiai.
 3. **Compose**: place the notes, and drag them on the field or on the timeline at the top. Taiko and mania have a field that
    scrolls. Catch is placed on the field of osu!, and its fruits fall beside it as in the game. Test plays the map from the
    place where you are.

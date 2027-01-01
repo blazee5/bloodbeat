@@ -1,0 +1,188 @@
+namespace bloosu
+
+const SLIP_PAD: f32 = 12.0
+const SIDE_TONE: u32 = 0xF21B1315
+
+fn Paint.card(mut c: Paint, a: Area) {
+    c.shadow(Area { x: a.x - 12.0, y: a.y - 8.0, w: a.w + 24.0, h: a.h + 26.0 }, 20.0, 16.0, 0x70000000, 0.0)
+    c.plate(a, 14.0, faded(BASE, 0.95))
+}
+
+fn Paint.title_of(mut c: Paint, icon: u32, word: str, at: P) needs { Mac } {
+    c.icon(icon, P { x: at.x + 8.0, y: at.y }, 15.0, ROSE)
+    c.write(word, P { x: at.x + 24.0, y: at.y }, 15.0, .Bold, ROSE, 0.0)
+}
+
+fn Paint.marked_word(mut c: Paint, icon: u32, word: str, area: Area, size: f32, ink: u32) needs { Mac } {
+    let hub = area.middle()
+    if word.is_empty() {
+        c.icon(icon, hub, size + 4.0, ink)
+        return
+    }
+    let side: f32 = if icon == 0 { 0.0 } else { size + 8.0 }
+    let small = if measure(word, size, .Bold) + side > area.w - 8.0 { size - 1.5 } else { size }
+    let text = fitted(word, small, .Bold, area.w - 8.0 - side)
+    let x = hub.x - (measure(text, small, .Bold) + side) / 2.0
+    if icon != 0 { c.icon(icon, P { x: x + size / 2.0, y: hub.y }, size + 1.0, ink) }
+    c.write(text, P { x: x + side, y: hub.y }, small, .Bold, ink, 0.0)
+}
+
+fn Paint.switch(mut c: Paint, end: f32, y: f32, on: bool, tone: u32) {
+    let pill = Area { x: end - 38.0, y: y - 9.0, w: 38.0, h: 18.0 }
+    c.frame(pill, 9.0, if on { tone } else { DEEP }, tone, 2.0)
+    c.disc(P { x: pill.x + (if on { 29.0 } else { 9.0 }), y }, 5.0, if on { WHITE } else { faded(tone, 0.7) })
+}
+
+fn App.draw_lever(a: App, mut c: Paint, l: Lever, h: Heat) needs { Mac } {
+    let area = l.area
+    match l.act {
+        .Fill(b) => {
+            a.draw_slot(mut c, l, b, h)
+            return
+        }
+        .Pick(i) => {
+            a.draw_peg(mut c, l, i, h)
+            return
+        }
+        .Cast(_) | .Turn(_) => {
+            a.draw_part(mut c, l, h)
+            return
+        }
+        .Tint(i) => {
+            c.frame(area, 8.0, a.edit.craft.tints()[i] | 0xFF000000, faded(WHITE, 0.3 + 0.7 * h.warm), 2.0)
+            return
+        }
+        _ => {}
+    }
+    let hub = area.middle()
+    let alpha: f32 = if l.idle { 0.3 } else { 1.0 }
+    let (ink, row) = (faded(WHITE, alpha), faded(RAISED, 0.6 + 0.4 * h.warm))
+    match l.mould {
+        .Tab => {
+            c.plate(area, 0.0, if l.on { RAISED } else { faded(WHITE, 0.08 * h.warm + 0.15 * h.flash) })
+            let x = hub.x - (measure(l.word, 14.0, .Bold) + 24.0) / 2.0
+            c.icon(l.icon, P { x: x + 8.0, y: hub.y }, 16.0, if l.on { ROSE } else { faded(WHITE, 0.6 + 0.4 * h.warm) })
+            c.write(l.word, P { x: x + 24.0, y: hub.y }, 14.0, .Bold, faded(WHITE, if l.on { 1.0 } else { 0.7 + 0.3 * h.warm }), 0.0)
+            let wide = area.w * (if l.on { 1.0 } else { 0.4 * h.warm })
+            if wide > 1.0 { c.plate(Area { x: hub.x - wide / 2.0, y: area.y + area.h - 3.0, w: wide, h: 3.0 }, 1.5, faded(ROSE, if l.on { 1.0 } else { 0.6 })) }
+        }
+        .Tool => {
+            if l.on { c.shadow(area.inset(-6.0), 16.0, 10.0, faded(l.tone, 0.45), 0.0) }
+            c.plate(area, 12.0, mixed(if l.on { l.tone } else { faded(WHITE, 0.06 + 0.12 * h.warm) }, WHITE, 0.3 * h.flash))
+            let front = if l.on && light_of(l.tone) > 0.62 { INK } else { WHITE }
+            c.icon(l.icon, P { x: hub.x - 2.0, y: hub.y + 1.0 }, (area.h * 0.5).min(23.0), faded(front, if l.on { 1.0 } else { 0.75 + 0.25 * h.warm }))
+            c.write(l.name, P { x: area.x + area.w - 5.0, y: area.y + 9.0 }, 9.5, .Bold, faded(front, if l.on { 0.8 } else { 0.5 }), 1.0)
+        }
+        .Bare => {
+            c.plate(area, 8.0, faded(WHITE, 0.14 * h.warm + 0.25 * h.flash))
+            c.marked_word(l.icon, l.word, area, 15.0, faded(WHITE, alpha * (0.8 + 0.2 * h.warm)))
+            if !l.told.is_empty() { c.write(l.told, P { x: if l.act is .Ease(_) { area.x + area.w + 2.0 - (FLANK - 8.0) / 2.0 } else { area.x - 19.0 }, y: hub.y }, 13.0, .Bold, WHITE, 0.5) }
+        }
+        .Solid => {
+            let back = if l.idle { faded(WHITE, 0.07) } else { mixed(l.tone, WHITE, 0.16 * h.warm + 0.3 * h.flash) }
+            c.plate(area, if l.word.is_empty() { area.h / 2.0 } else { 10.0 }, back)
+            c.marked_word(l.icon, l.word, area, 14.0, if !l.idle && light_of(l.tone) > 0.62 { INK } else { ink })
+        }
+        .Flip => {
+            c.plate(area, 9.0, row)
+            c.write(fitted(l.word, 13.0, .Bold, area.w - 62.0), P { x: area.x + 12.0, y: hub.y }, 13.0, .Bold, WHITE, 0.0)
+            c.switch(area.x + area.w - 9.0, hub.y, l.on, l.tone)
+        }
+        .Cycle => {
+            c.plate(area, 9.0, row)
+            c.write(l.name, P { x: area.x + 12.0, y: hub.y }, 13.0, .Bold, WHITE, 0.0)
+            let wide = measure(l.word, 12.5, .Bold) + 20.0
+            let pill = Area { x: area.x + area.w - 7.0 - wide, y: hub.y - 11.0, w: wide, h: 22.0 }
+            c.plate(pill, 7.0, mixed(if l.on { ROSE } else { BRIGHT }, WHITE, 0.15 * h.warm + 0.3 * h.flash))
+            c.write(l.word, pill.middle(), 12.5, .Bold, WHITE, 0.5)
+        }
+        .Part => {
+            if l.on { c.plate(area.inset(3.0), 8.0, BRIGHT) }
+            c.write(l.word, hub, 13.0, .Bold, if l.on { WHITE } else { faded(WHITE, 0.55 + 0.45 * h.warm) }, 0.5)
+        }
+        .Less => {
+            let wide = l.act is .Ease(_)
+            let left = if wide { area.x - 2.0 } else { area.x + 108.0 - FLANK }
+            c.plate(Area { x: left, y: area.y, w: FLANK - 8.0, h: area.h }, 9.0, faded(RAISED, 0.6))
+            if wide { c.write(l.name, P { x: left, y: area.y - 10.0 }, 12.0, .Plain, faded(WHITE, 0.7), 0.0) } else { c.write(l.name, P { x: left + 12.0, y: hub.y }, 13.0, .Bold, WHITE, 0.0) }
+            c.plate(area, 8.0, faded(WHITE, 0.14 * h.warm + 0.25 * h.flash))
+            c.write(l.word, hub, 15.0, .Bold, faded(WHITE, 0.8 + 0.2 * h.warm), 0.5)
+        }
+        .Slip => if l.act is .Slip(b) { if a.scale_of(b) is .Some(s) { c.draw_slip(area, a.share_of(s), a.edit.drag == .Dial(b), h.warm) } }
+        .Plain => {
+            c.plate(area, 9.0, mixed(if l.on { ROSE } else { faded(RAISED, if l.idle { 0.5 } else { 1.0 }) }, if l.on { WHITE } else { BRIGHT }, if l.on { 0.15 * h.warm } else { h.warm }))
+            c.marked_word(l.icon, l.word, area, 13.5, ink)
+            if !l.name.is_empty() { c.write(l.name, P { x: area.x, y: area.y - 10.0 }, 12.0, .Plain, faded(WHITE, 0.7), 0.0) }
+        }
+    }
+}
+
+fn Paint.draw_slip(mut c: Paint, area: Area, share: f32, held: bool, warm: f32) {
+    let y = area.y + area.h / 2.0
+    let (x, wide) = (area.x + SLIP_PAD, area.w - SLIP_PAD * 2.0)
+    let knob = x + wide * share
+    c.plate(Area { x, y: y - 3.0, w: wide, h: 6.0 }, 3.0, DEEP)
+    c.plate(Area { x, y: y - 3.0, w: wide * share, h: 6.0 }, 3.0, ROSE)
+    c.plate(Area { x: knob - 15.0, y: y - 8.0, w: 30.0, h: 16.0 }, 8.0, if held { WHITE } else { ROSE })
+    c.plate(Area { x: knob - 12.0, y: y - 5.0, w: 24.0, h: 10.0 }, 5.0, faded(WHITE, 0.85 + 0.15 * warm))
+}
+
+fn App.draw_tips(a: App, mut c: Paint, all: Vec<Lever>) needs { Mac } {
+    for i in 0..all.len() {
+        let k = ((a.heat(LEVERS + i).warm - 0.4) / 0.6).clamp(0.0, 1.0)
+        if all[i].tip.is_empty() || k <= 0.0 || !(a.edit.drag is .None) { continue }
+        let (one, r) = (all[i].area, c.room)
+        let wide = measure(all[i].tip, 12.5, .Bold) + 20.0
+        let x = one.x + one.w / 2.0 - wide / 2.0
+        let at = if all[i].mould is .Tool { P { x: one.x + one.w + 12.0, y: one.y + one.h / 2.0 - 14.0 } } else if one.x > r.w - FLANK - 1.0 && one.y > CAPTION + RULER && one.y < r.h - SILL { P { x: one.x - wide - 16.0, y: one.y + one.h / 2.0 - 14.0 } } else { P { x: x.clamp(6.0, r.w - wide - 6.0), y: if one.y < r.h / 2.0 { one.y + one.h + 7.0 } else { one.y - 35.0 } } }
+        let box = Area { x: at.x, y: at.y, w: wide, h: 28.0 }
+        c.veil = k
+        c.shadow(box.inset(-6.0), 12.0, 8.0, 0x80000000, 0.0)
+        c.plate(box, 8.0, 0xFF0F0A0B)
+        c.write(all[i].tip, box.middle(), 12.5, .Bold, faded(WHITE, 0.95), 0.5)
+        c.veil = 1.0
+    }
+}
+
+fn App.draw_rails(a: App, mut c: Paint) needs { Mac } {
+    let (s, box) = (stage_area(c.room), flank_area(c.room))
+    c.plate(Area { x: c.room.w - FLANK - 8.0, y: s.y, w: FLANK + 8.0, h: s.h }, 0.0, SIDE_TONE)
+    if a.edit.desk is .Design {
+        c.plate(Area { x: 0.0, y: s.y, w: CAST_WIDE + 16.0, h: s.h }, 0.0, SIDE_TONE)
+        return
+    }
+    c.plate(Area { x: 0.0, y: s.y, w: RACK, h: s.h }, 0.0, SIDE_TONE)
+    let step = ((s.h - 20.0) / 8.3).min(54.0)
+    c.plate(Area { x: 16.0, y: s.y + 10.0 + (a.tools().to_f32() + 0.15) * step - 4.0, w: 32.0, h: 2.0 }, 1.0, faded(WHITE, 0.14))
+    if a.falls() {
+        c.title_of(ICON_SOUND, "Sounds", P { x: box.x, y: box.y + 10.0 })
+        return
+    }
+    c.title_of(ICON_APART, "Snapping", P { x: box.x, y: box.y + 10.0 })
+    c.title_of(ICON_SOUND, "Sounds", P { x: box.x, y: box.y + 166.0 })
+}
+
+fn App.draw_caption(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: CAPTION }, 0.0, DEEP)
+    let from = 48.0 + tab_wide(r) * 4.0 + 14.0
+    let wide = r.w - orders_wide(r) - 12.0 - from
+    if wide < 60.0 { return }
+    let level = fitted(a.edit.craft.told("[Metadata]", "Version"), 12.0, .Bold, wide * 0.4)
+    let pill = measure(level, 12.0, .Bold) + 20.0
+    let name = fitted(if tight(r) { a.edit.craft.told("[Metadata]", "Title") } else { a.edit.craft.song_name() }, 14.0, .Bold, wide - pill - 34.0)
+    let long = measure(name, 14.0, .Bold)
+    let (x, y) = (from + (wide - long - pill - 34.0) / 2.0, CAPTION / 2.0)
+    c.icon(MODE_ICONS[a.edit.craft.mode], P { x: x + 8.0, y }, 16.0, ROSE)
+    c.write(name, P { x: x + 24.0, y }, 14.0, .Bold, faded(WHITE, 0.95), 0.0)
+    c.plate(Area { x: x + long + 34.0, y: y - 10.0, w: pill, h: 20.0 }, 10.0, BRIGHT)
+    c.write(level, P { x: x + long + 34.0 + pill / 2.0, y }, 12.0, .Bold, faded(WHITE, 0.9), 0.5)
+}
+
+fn App.draw_question(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xB0000000)
+    c.card(Area { x: r.w / 2.0 - 270.0, y: r.h / 2.0 - 84.0, w: 540.0, h: 156.0 })
+    let text = if a.edit.dooms { "Delete ${a.edit.craft.told("[Metadata]", "Version")}? It cannot be undone." } else { "Save the changes to this map?" }
+    c.write(fitted(text, 20.0, .Bold, 500.0), P { x: r.w / 2.0, y: r.h / 2.0 - 42.0 }, 20.0, .Bold, WHITE, 0.5)
+}

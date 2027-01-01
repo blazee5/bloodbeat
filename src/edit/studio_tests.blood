@@ -258,6 +258,36 @@ test "numbers typed in the fields stay in their limits, and words are refused" {
     }
 }
 
+test "a number of the difficulty is dragged by steps, and one undo takes the whole drag back" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.does(.Desk(.Setup))
+        let was = a.told_blank(.Hard)
+        for l in a.levers(BENCH_ROOM) {
+            if l.act != .Slip(.Hard) { continue }
+            let (y, wide) = (l.area.y + 16.0, l.area.w - SLIP_PAD * 2.0)
+            a.take_touch(Touch { at: 1.0, kind: MOVED, x: l.area.x + SLIP_PAD, y }, BENCH_ROOM)
+            a.take_touch(Touch { at: 1.0, kind: PRESSED, code: MOUSE, x: l.area.x + SLIP_PAD, y }, BENCH_ROOM)
+            assert a.told_blank(.Hard) == "0"
+            a.take_touch(Touch { at: 1.1, kind: MOVED, x: l.area.x + SLIP_PAD + wide * 0.734, y }, BENCH_ROOM)
+            a.take_touch(Touch { at: 1.2, kind: RELEASED, code: MOUSE, x: l.area.x + SLIP_PAD + wide * 0.734, y }, BENCH_ROOM)
+        }
+        assert a.told_blank(.Hard) == "7.3" && a.unsaved()
+        a.does(.Undo)
+        assert a.told_blank(.Hard) == was && !a.unsaved()
+    }
+}
+
+test "the timing tab opens on the point that is heard now" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.edit.craft.add_peg(2000.0, false)
+        a.move_to(2500.0)
+        a.does(.Desk(.Timing))
+        assert a.edit.craft.marks[a.edit.peg].at == 2000.0
+    }
+}
+
 test "a changed name is kept on Enter and forgotten on Esc" {
     provide { std.sys.MemFs, Mac } {
         let a = mine()?
