@@ -11,10 +11,10 @@
     {
       packages.x86_64-linux.default = pkgs.stdenv.mkDerivation (bloodbeat: {
         pname = "bloodbeat";
-        version = "0.13.0";
+        version = "0.14.0";
         src = pkgs.fetchurl {
           url = "https://github.com/blazee5/bloodbeat/releases/download/v${bloodbeat.version}/Bloodbeat-${bloodbeat.version}-linux-x64.tar.gz";
-          hash = "sha256-dqMNFDvvFFZhUuvIakYjBbn4QwN306WRd4n9dwboqCw=";
+          hash = "sha256-BBHyZrhOIaGl240eeqITQCzg8iTzCJi/swO2MuVEPJ4=";
         };
         nativeBuildInputs = [
           pkgs.autoPatchelfHook
