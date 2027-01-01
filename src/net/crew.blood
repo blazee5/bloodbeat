@@ -8,7 +8,7 @@ const QUEUES: u64 = 5
 pub struct Trip { id: u64, title: str, file: str }
 
 pub enum Chore {
-    Hunt(u64, str)
+    Hunt(u64, str, str)
     Covers(Vec<u64>)
     Voice(u64)
     Face(u64, str)
@@ -43,13 +43,15 @@ pub struct Wire {
     turn: std.sync.Atomic<u64>
     home: str
     larder: str
+    tired: std.sync.Atomic<bool>
     mirror: str = MIRROR
+    spare: str = SPARE
     site: str = SITE
     usher: str = USHER
     pace: u64 = 150
 }
 
-pub fn Wire.new(home: str, larder: str) -> Wire { Wire { stop: std.sync.Atomic.new(false), turn: std.sync.Atomic.new(0u64), home: home.clone(), larder: larder.clone() } }
+pub fn Wire.new(home: str, larder: str) -> Wire { Wire { stop: std.sync.Atomic.new(false), turn: std.sync.Atomic.new(0u64), tired: std.sync.Atomic.new(false), home: home.clone(), larder: larder.clone() } }
 
 pub fn larder_of() -> str needs { std.sys.Env } {
     let home = std.sys.Env.var("HOME") ?? ""
@@ -76,6 +78,19 @@ fn Wire.gather(w: Wire, pairs: Vec<(str, str)>) needs { std.sys.Fs, std.sys.Proc
     if pairs.len() == 1 { let _ = end? }
 }
 
+fn calling_card() -> str { "Bloosu/$VERSION (+$RELEASES)" }
+
+fn Wire.call(w: Wire, main: Letter, spare: Letter, patience: u64) -> str needs { std.sys.Process } fails { Snag } {
+    let tired = w.tired.load(.Acquire)
+    let (first, second) = if tired { (envelope([spare.clone()], patience), envelope([main.clone()], patience)) } else { (envelope([main.clone()], patience), envelope([spare.clone()], patience)) }
+    send(first, w.stop) catch { s => {
+        if !s.may_pass() { fail s }
+        let out = send(second, w.stop) catch { _ => fail s }
+        if !(s is .Missing) { w.tired.store(!tired, .Release) }
+        out
+    } }
+}
+
 fn Wire.fetch(w: Wire, e: Trip) -> (Vec<Song>, str) needs { std.sys.Fs, std.sys.Process } fails { Snag } {
     let file = crate_file(w.larder, e.id)
     let head = "$file.head"
@@ -84,7 +99,7 @@ fn Wire.fetch(w: Wire, e: Trip) -> (Vec<Song>, str) needs { std.sys.Fs, std.sys.
         drop_file(head)
     }
     std.sys.Fs.make_dir_all(w.larder) catch { std.sys.IoError { .. } => fail .Disk }
-    let _ = send(envelope([Letter { url: "${w.mirror}/api/d/${e.id}", to: file.clone(), head: head.clone() }], LONG_PATIENCE), w.stop)?
+    let _ = w.call(Letter { url: "${w.mirror}/api/d/${e.id}", to: file.clone(), head: head.clone() }, Letter { url: "${w.spare}/d/${e.id}", to: file.clone(), head: head.clone(), agent: calling_card() }, LONG_PATIENCE)?
     let named = "${w.larder}/${e.file}.osz"
     std.sys.Fs.rename(file, named) catch { std.sys.IoError { .. } => fail .Disk }
     defer { drop_file(named) }
@@ -184,8 +199,8 @@ fn Wire.climb(w: Wire, p: Pass, q: Quest) -> (u64, Ladder) needs { std.sys.Proce
 
 fn Wire.do(w: Wire, ask: Chore, news: std.sync.Channel<News>) -> News needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } {
     match ask {
-        .Hunt(turn, url) => {
-            let text = send(envelope([Letter { url: url.clone() }], BRIEF), w.stop) catch { e => return .Lost(turn, e) }
+        .Hunt(turn, url, spare) => {
+            let text = w.call(Letter { url: url.clone() }, Letter { url: spare.clone(), agent: calling_card() }, BRIEF) catch { e => return .Lost(turn, e) }
             let (offers, seen) = read_offers(text) catch { std.json.Bad { .. } => return .Lost(turn, .Damaged) }
             .Found(turn, offers, seen)
         }

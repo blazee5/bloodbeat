@@ -168,7 +168,8 @@ fn App.hunt_maps(mut a: App, more: bool) {
         a.market.over = false
         a.market.picked = .None
     }
-    a.asks.push(.Hunt(a.market.turn, a.market.wish.url(MIRROR, a.market.text, a.market.seen)))
+    let (wish, text, seen) = (a.market.wish, a.market.text.clone(), a.market.seen)
+    a.asks.push(.Hunt(a.market.turn, wish.url(MIRROR, text, seen), wish.spare_url(SPARE, text, seen)))
 }
 
 fn App.retype(mut a: App, text: str) {

@@ -12,10 +12,10 @@ const DYES: [Dye; 2] = [
 ]
 const TINTS: [u32; 6] = [0xFFE9388C, 0xFFF07A21, 0xFF0096EC, 0xFFFFFFFF, 0xFF2C4A7D, 0xFF6E9BEB]
 const TABS: [(str, u64); 5] = [("Collections", GROUP_PILES), ("Recently played", GROUP_LAST), ("By artist", 1), ("By difficulty", GROUP_STARS), ("No grouping", 0)]
-const OLD_GROUPS: [str; 15] = ["No grouping", "By artist", "By creator", "By BPM", "Collections", "By date added", "By difficulty", "Recently played", "By length", "By rank achieved", "By title", "By date ranked", "By ranked status", "By source", "By keys"]
-const OLD_GROUP_LIST: [u64; 12] = [0, GROUP_STARS, 1, GROUP_LAST, GROUP_PILES, 8, 3, 2, 5, 10, GROUP_RANK, GROUP_STATUS]
-const OLD_SORTS: [str; 12] = ["By title", "By artist", "By difficulty", "By length", "By BPM", "By date added", "By creator", "By date ranked", "By date submitted", "By last played", "By source", "By rank achieved"]
-const OLD_SORT_LIST: [u64; 8] = [SORT_ARTIST, SORT_BPM, SORT_AUTHOR, SORT_ADDED, SORT_STARS, SORT_LENGTH, SORT_RANK, 0]
+const OLD_GROUPS: [str; 16] = ["No grouping", "By artist", "By creator", "By BPM", "Collections", "By date added", "By difficulty", "Recently played", "By length", "By rank achieved", "By title", "By date ranked", "By ranked status", "By source", "By keys", "By accuracy"]
+const OLD_GROUP_LIST: [u64; 13] = [0, GROUP_STARS, 1, GROUP_LAST, GROUP_PILES, 8, 3, 2, 5, 10, GROUP_RANK, GROUP_SHARE, GROUP_STATUS]
+const OLD_SORTS: [str; 13] = ["By title", "By artist", "By difficulty", "By length", "By BPM", "By date added", "By creator", "By date ranked", "By date submitted", "By last played", "By source", "By rank achieved", "By accuracy"]
+const OLD_SORT_LIST: [u64; 9] = [SORT_ARTIST, SORT_BPM, SORT_AUTHOR, SORT_ADDED, SORT_STARS, SORT_LENGTH, SORT_RANK, SORT_SHARE, 0]
 const OLD_ORDERS: [str; 8] = ["Local ranking, by score", "Local ranking, by accuracy", "Local ranking, by combo", "Local ranking, newest first", "Country ranking", "Global ranking", "Global ranking, selected mods", "Friend ranking"]
 const PAGE: (f32, f32) = (1366.0, 768.0)
 const NARROWEST: f32 = 1024.0

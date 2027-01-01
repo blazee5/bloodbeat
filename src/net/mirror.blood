@@ -1,12 +1,15 @@
 namespace bloosu
 
 const MIRROR: str = "https://osu.direct"
+const SPARE: str = "https://catboy.best"
 const COVERS: str = "https://assets.ppy.sh/beatmaps"
 const VOICES: str = "https://b.ppy.sh/preview"
 const PAGE_OF: u64 = 30
 const STATES: [(str, str); 6] = [("Any", ""), ("Ranked", "1,2"), ("Qualified", "3"), ("Loved", "4"), ("Pending", "0,-1"), ("Graveyard", "-2")]
 const TASTES: [(str, str); 7] = [("Relevance", ""), ("Title", "title"), ("Artist", "artist"), ("Difficulty", "beatmaps.difficulty_rating"), ("Ranked", "ranked_date"), ("Plays", "play_count"), ("Favourites", "favourite_count")]
 const TASTE_RANKED: u64 = 4
+const SPARE_STATES: [str; 6] = ["", "1", "3", "4", "0", "-2"]
+const SPARE_TASTES: [str; 7] = ["", "", "", "", "ranked", "played", "favourites"]
 const LONGEST_NAME: u64 = 120
 
 @derive(Copy, Eq) pub struct Wish { mode: u64 = 0, rank: u64 = 1, taste: u64 = TASTE_RANKED, up: bool = false }
@@ -24,6 +27,19 @@ pub fn Wish.url(w: Wish, host: str, text: str, from: u64) -> str {
     }
     if w.rank > 0 { out.push("&status=${STATES[w.rank % STATES.len()].1}") }
     if w.taste > 0 { out.push("&sort=${TASTES[w.taste % TASTES.len()].1}:${if w.up { "asc" } else { "desc" }}") }
+    out
+}
+
+pub fn Wish.spare_url(w: Wish, host: str, text: str, from: u64) -> str {
+    let out = "$host/api/v2/search?limit=$PAGE_OF&offset=$from&mode=${w.mode}"
+    let words = text.trim()
+    if !words.is_empty() {
+        out.push("&query=")
+        std.url.encode_component(mut out, words)
+    }
+    let (state, taste) = (SPARE_STATES[w.rank % SPARE_STATES.len()], SPARE_TASTES[w.taste % SPARE_TASTES.len()])
+    if !state.is_empty() { out.push("&status=$state") }
+    if !taste.is_empty() { out.push("&sort=$taste") }
     out
 }
 

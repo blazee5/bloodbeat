@@ -55,6 +55,20 @@ test "maps are sorted by author, dates, last play and source as in osu!, a set b
     a.tops.insert("0 7th 1", 1)
     a.sift()
     assert [e.song for e in a.shelves[0].entries] == [2, 0, 1]
+    a.library.pasts[0].accuracy = 0.991
+    a.library.pasts[1].accuracy = 0.98
+    a.settings.sort = SORT_SHARE
+    a.sift()
+    assert [(e.song, e.charts[0]) for e in a.shelves[0].entries].slice(0, 2) == [(0u64, 1u64), (2, 0)]
+    a.settings.group = GROUP_SHARE
+    a.sift()
+    assert std.text.join([s.label.name.clone() for s in a.shelves], ",") == "99 - 100%,98 - 99%,Unplayed"
+}
+
+test "every accuracy has its group, and only a perfect one is in the first" {
+    assert share_label(.Some(1.0)).name == "100%" && share_label(.Some(0.9999)).name == "99 - 100%" && share_label(.Some(0.97)).name == "97 - 98%"
+    assert share_label(.Some(0.12)).name == "Below 80%" && share_label(.None).name == "Unplayed"
+    for i in 1..SHARES.len() { assert SHARES[i].0 < SHARES[i - 1].0 }
 }
 
 test "groups by year, status and source come in the order of osu!" {

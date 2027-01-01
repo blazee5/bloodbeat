@@ -40,7 +40,8 @@ Bloosu finds the maps and skins of osu!lazer and osu!stable by itself. If you ha
 osu! folder is not in the usual place, drop it on the window or choose it in Settings → Maps.
 
 Press browse in the menu to search for maps, listen to them and download them. The maps come from
-[osu.direct](https://osu.direct), a mirror that needs no account. You can also drop an `.osz` file on the window, press
+[osu.direct](https://osu.direct), a mirror that needs no account, and from [Mino](https://catboy.best) when the first one
+does not answer. You can also drop an `.osz` file on the window, press
 open a file in the same place, or open the file with Bloosu. Maps are unpacked into the `Songs` folder next to your settings.
 
 On Linux this needs `curl`, which Windows and macOS already have.
@@ -199,7 +200,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - skins from `.osk` files, and a list of skins with a search in the settings
 - the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map
-- search with the filters of osu!lazer, all its ways to sort, a star range, and a random song that does not repeat
+- search with the filters of osu!lazer, all its ways to sort, sorts and groups by your accuracy, a star range, and a random song that does not repeat
 - songs in groups: by artist, mapper, stars, BPM, length, rank, last play, source, ranked status, collection and more
 - the source, the dates and the tags of a map, a mark on the difficulties you have played, and titles in the original language
   if you want them
