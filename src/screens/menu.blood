@@ -1,7 +1,7 @@
 namespace bloosu
 
 const VERSION: str = "0.12.1"
-const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 136.0, AMBER, ICON_RANDOM, "random"), (424.0, 136.0, LIME, ICON_SEARCH, "browse"), (560.0, 136.0, PINK, ICON_CLOSE, "exit")]
+const STRIP: [(f32, f32, u32, u32, str); 6] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 102.0, 0xFF3C8FD0, ICON_RANDOM, "random"), (390.0, 102.0, AMBER, ICON_BRUSH, "edit"), (492.0, 102.0, LIME, ICON_SEARCH, "browse"), (594.0, 102.0, PINK, ICON_CLOSE, "exit")]
 const HIGH: f32 = 100.0
 const WIDEN: f32 = 0.3
 const ROCK: f32 = 0.14
@@ -76,7 +76,18 @@ fn App.to_select(mut a: App) needs { Mac, std.sys.Fs } {
     if a.held { a.hold_music() }
     if a.find(a.song, a.chart) is .None { a.clear_filter() }
     a.resift()
+    a.crafting = false
     a.go(.Select)
+}
+
+fn App.to_craft(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.library.songs.is_empty() {
+        a.say("drop an .mp3, .ogg or .wav here to make a new map")
+        return
+    }
+    a.to_select()
+    a.crafting = true
+    a.say("choose a map to edit, or drop an .mp3, .ogg or .wav for a new one")
 }
 
 fn App.shuffle(mut a: App) needs { Mac, std.sys.Fs } {
@@ -110,7 +121,8 @@ fn App.do_menu(mut a: App, id: u64, r: Room) needs { Mac, std.sys.Fs } {
             0 => a.toggle_panel(.Options),
             1 => a.to_select(),
             2 => a.shuffle(),
-            3 => a.open_market(),
+            3 => a.to_craft(),
+            4 => a.open_market(),
             _ => { a.quit = true }
         },
     }

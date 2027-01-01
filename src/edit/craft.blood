@@ -1,0 +1,399 @@
+namespace bloosu
+
+const EOL: str = "\r\n"
+const BLANK_MAP: str = "osu file format v14
+
+[General]
+AudioFilename: 
+AudioLeadIn: 0
+PreviewTime: -1
+Countdown: 0
+SampleSet: Soft
+StackLeniency: 0.7
+Mode: 0
+LetterboxInBreaks: 0
+WidescreenStoryboard: 0
+
+[Editor]
+DistanceSpacing: 1
+BeatDivisor: 4
+GridSize: 16
+TimelineZoom: 1
+
+[Metadata]
+Title:
+TitleUnicode:
+Artist:
+ArtistUnicode:
+Creator:
+Version:Normal
+Source:
+Tags:
+BeatmapID:0
+BeatmapSetID:-1
+
+[Difficulty]
+HPDrainRate:5
+CircleSize:4
+OverallDifficulty:6
+ApproachRate:8
+SliderMultiplier:1.4
+SliderTickRate:1
+
+[Events]
+//Background and Video events
+//Break Periods
+
+[TimingPoints]
+
+[HitObjects]
+"
+
+@derive(Copy, Eq, Show) pub enum Unread { NotMap, OtherMode, Line { at: u64 } }
+
+pub struct Sample { hit: u8 = 0, more: u8 = 0, custom: u64 = 0, volume: u64 = 0, file: str = "" }
+
+pub struct Chip {
+    kind: Kind
+    at: f64
+    end: f64 = 0.0
+    place: P
+    fresh: bool = false
+    skip: u64 = 0
+    sound: u8 = 0
+    knots: Vec<Knot> = []
+    spans: u64 = 1
+    length: f64 = 0.0
+    edges: Vec<u8> = []
+    banks: Vec<Bank> = []
+    sample: Sample = Sample {}
+    held: bool = false
+    raw: str = ""
+    seal: str = ""
+}
+
+pub struct Peg {
+    at: f64
+    beat: f64 = 500.0
+    meter: u64 = 4
+    bank: u8 = 0
+    custom: u64 = 0
+    volume: f64 = 100.0
+    red: bool = true
+    flags: u64 = 0
+    raw: str = ""
+    seal: str = ""
+}
+
+pub struct Page { name: str, lines: Vec<str> = [] }
+
+pub struct Craft {
+    version: u64 = 14
+    mode: u64 = 0
+    pages: Vec<Page> = []
+    notes: Vec<Chip> = []
+    marks: Vec<Peg> = []
+    rests: Vec<Rest> = []
+    seat: u64 = 0
+}
+
+pub fn digits(v: f64) -> str { if v.fract() == 0.0 && v.abs() < 1000000000000.0 { "${v.to_i64()}" } else { "$v" } }
+
+fn Craft.early(c: Craft) -> f64 { if c.version < 5 { EARLY } else { 0.0 } }
+
+fn Craft.dot(c: Craft, v: f32) -> str { digits(if c.version < LAZER { v.to_f64().round() } else { v.to_f64() }) }
+
+fn Craft.spot(c: Craft, p: P) -> str { "${c.dot(p.x)}:${c.dot(p.y)}" }
+
+fn Sample.read(cell: str) -> Sample {
+    let part = cell.split(":")
+    if part.len() < 2 { return Sample {} }
+    let (bank, custom) = sample_of(cell)
+    let s = Sample { hit: bank.hit, more: bank.more, custom }
+    if part.len() > 3 { s.volume = std.num.parse_u64(part[3].trim()) catch { std.Malformed { .. } | std.Overflow { .. } => 0 } }
+    if part.len() > 4 { s.file = part[4].clone() }
+    s
+}
+
+fn Sample.text(s: Sample) -> str { "${s.hit}:${s.more}:${s.custom}:${s.volume}:${s.file}" }
+
+fn Shape.letter(s: Shape) -> str {
+    match s {
+        .Linear => "L",
+        .Arc => "P",
+        .Catmull => "C",
+        .Bezier => "B",
+    }
+}
+
+fn Craft.path_text(c: Craft, knots: Vec<Knot>) -> str {
+    let cells: Vec<str> = []
+    let last: Option<Shape> = .None
+    for i in 0..knots.len() {
+        if knots[i].shape is .Some(shape) {
+            let doubled = i > 1 && knots[i - 1].at == knots[i - 2].at
+            if last != .Some(shape) || shape is .Arc || i == knots.len() - 1 || doubled {
+                cells.push(shape.letter())
+                last = .Some(shape)
+            } else { cells.push(c.spot(knots[i].at)) }
+        }
+        if i > 0 { cells.push(c.spot(knots[i].at)) }
+    }
+    std.text.join(cells, "|")
+}
+
+fn Craft.note_text(c: Craft, n: Chip) -> str {
+    let kind: u64 = match n.kind { .Slider => 2, .Spinner => 8, .Hold => HOLDS, _ => 1 }
+    let flags = kind | (if n.fresh { 4 | ((n.skip & 7) << 4) } else { 0 })
+    let head = "${c.dot(n.place.x)},${c.dot(n.place.y)},${digits(n.at - c.early())},$flags,${n.sound}"
+    match n.kind {
+        .Slider => {
+            let edges = std.text.join(["$e" for e in n.edges], "|")
+            let banks = std.text.join(["${b.hit}:${b.more}" for b in n.banks], "|")
+            "$head,${c.path_text(n.knots)},${n.spans},${digits(n.length)},$edges,$banks,${n.sample.text()}"
+        }
+        .Spinner => "$head,${digits(n.end - c.early())},${n.sample.text()}",
+        .Hold => "$head,${digits(n.end - c.early())}:${n.sample.text()}",
+        _ => "$head,${n.sample.text()}",
+    }
+}
+
+fn Craft.mark_text(c: Craft, m: Peg) -> str { "${digits(m.at - c.early())},${if m.beat.is_nan() { "NaN" } else { digits(m.beat) }},${m.meter},${m.bank},${m.custom},${digits(m.volume)},${if m.red { 1u8 } else { 0 }},${m.flags}" }
+
+fn Craft.read_note(c: Craft, line: str) -> Chip fails { std.Malformed } {
+    let cells = line.split(",")
+    if cells.len() < 5 { fail std.Malformed { at: 0 } }
+    let frame = Beatmap { version: c.version, mode: c.mode }
+    let place = frame.place(cells[0], cells[1])?
+    let at = real(cells[2])? + c.early()
+    let flags = whole(cells[3])?.to_u64()
+    let sound = whole(cells[4])?.to_u8()
+    let n = Chip { kind: .Circle, at, end: at, place, fresh: flags & 4 != 0, skip: if flags & 4 != 0 { (flags >> 4) & 7 } else { 0 }, sound }
+    if flags & 1 != 0 { if cells.len() > 5 { n.sample = Sample.read(cells[5]) } } else if flags & 2 != 0 {
+        if cells.len() < 7 { fail std.Malformed { at: 0 } }
+        n.kind = .Slider
+        n.knots = [Knot { at: k.at.plus(place), shape: k.shape } for k in frame.read_knots(cells[5], place)?]
+        n.spans = std.num.clamp(whole(cells[6])?, 1, 9000).to_u64()
+        if cells.len() > 7 { n.length = within(cells[7], MOST_AWAY)?.max(0.0) }
+        if cells.len() > 10 { n.sample = Sample.read(cells[10]) }
+        n.edges = Vec.filled(n.spans + 1, sound)
+        n.banks = Vec.filled(n.spans + 1, Bank { hit: n.sample.hit, more: n.sample.more })
+        if cells.len() > 8 && !cells[8].is_empty() {
+            let given = cells[8].split("|")
+            for i in 0..std.num.min(n.edges.len(), given.len()) { n.edges[i] = (whole(given[i]) ?? 0).to_u8() }
+        }
+        if cells.len() > 9 && !cells[9].is_empty() {
+            let given = cells[9].split("|")
+            for i in 0..std.num.min(n.banks.len(), given.len()) { n.banks[i] = sample_of(given[i]).0 }
+        }
+    } else if flags & 8 != 0 {
+        if cells.len() < 6 { fail std.Malformed { at: 0 } }
+        n.kind = .Spinner
+        n.place = CENTRE
+        n.end = at.max(real(cells[5])? + c.early())
+        if cells.len() > 6 { n.sample = Sample.read(cells[6]) }
+    } else if flags & HOLDS != 0 && c.mode == MANIA {
+        let (until, rest) = pair(if cells.len() > 5 { cells[5] } else { "" })
+        n.kind = .Hold
+        n.end = if until.is_empty() { at } else { at.max(real(until)? + c.early()) }
+        n.sample = Sample.read(rest)
+    } else { fail std.Malformed { at: 0 } }
+    n.seal = c.note_text(n)
+    if n.seal != line { n.raw = line.clone() }
+    n
+}
+
+fn Craft.read_mark(c: Craft, line: str) -> Peg fails { std.Malformed } {
+    let cells = line.split(",")
+    if cells.len() < 2 { fail std.Malformed { at: 0 } }
+    let m = Peg { at: real(cells[0])? + c.early(), beat: if cells[1].trim() == "NaN" { std.f64.NAN } else { real(cells[1])? } }
+    if cells.len() > 2 { m.meter = std.num.max(whole(cells[2]) ?? 4, 1).to_u64() }
+    if cells.len() > 3 { m.bank = bank_of(cells[3]) }
+    if cells.len() > 4 { m.custom = std.num.max(whole(cells[4])?, 0).to_u64() }
+    if cells.len() > 5 { m.volume = real(cells[5])? }
+    if cells.len() > 6 { m.red = cells[6].starts_with("1") }
+    if cells.len() > 7 { m.flags = std.num.max(whole(cells[7]) ?? 0, 0).to_u64() }
+    m.seal = c.mark_text(m)
+    if m.seal != line { m.raw = line.clone() }
+    m
+}
+
+pub fn Craft.read(text: str) -> Craft fails { Unread } {
+    let lines = text.lines()
+    let head = if lines.is_empty() { "" } else { lines[0].trim() }
+    let mark = head.find("osu file format v") catch { NotFound => fail .NotMap }
+    let c = Craft { version: std.num.parse_u64(head[mark + 17..]) catch { _ => fail .NotMap } }
+    let page = Page { name: "" }
+    let sat = false
+    for i in 1..lines.len() {
+        let line = lines[i].trim_end()
+        let bare = line.trim()
+        if bare.starts_with("[") {
+            c.pages.push(std.mem.replace(mut page, Page { name: bare }))
+            continue
+        }
+        if page.name == "[General]" && pair(bare).0 == "Mode" { c.mode = match pair(bare).1 { "0" => 0, "1" => TAIKO, "2" => CATCH, "3" => MANIA, _ => fail .OtherMode } }
+        if page.name == "[TimingPoints]" || page.name == "[HitObjects]" {
+            if bare.is_empty() || bare.starts_with("//") { continue }
+            if page.name == "[TimingPoints]" { c.marks.push(c.read_mark(bare) catch { std.Malformed { .. } => fail .Line { at: i + 1 } }) } else { c.notes.push(c.read_note(bare) catch { std.Malformed { .. } => fail .Line { at: i + 1 } }) }
+            continue
+        }
+        if page.name == "[Events]" {
+            let cells = bare.split(",")
+            if cells.len() >= 3 && (cells[0] == "2" || cells[0] == "Break") {
+                let from = (real(cells[1]) catch { std.Malformed { .. } => fail .Line { at: i + 1 } }) + c.early()
+                let to = (real(cells[2]) catch { std.Malformed { .. } => fail .Line { at: i + 1 } }) + c.early()
+                c.rests.push(Rest { from, to: from.max(to) })
+                if !sat { c.seat = page.lines.len() }
+                sat = true
+                continue
+            }
+            page.lines.push(line)
+            if !sat && bare == "//Break Periods" {
+                c.seat = page.lines.len()
+                sat = true
+            }
+            continue
+        }
+        page.lines.push(line)
+    }
+    c.pages.push(move page)
+    c.sort()
+    c
+}
+
+pub fn Craft.sort(mut c: Craft) {
+    c.notes.sort_by { a, b => order(a.at, b.at) }
+    c.marks.sort_by { a, b => order(a.at, b.at) }
+    c.rests.sort_by { a, b => order(a.from, b.from) }
+}
+
+pub fn Craft.text(c: Craft) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("osu file format v${c.version}$EOL")
+    for p in c.pages {
+        if !p.name.is_empty() { b.push_str("${p.name}$EOL") }
+        for i in 0..=p.lines.len() {
+            if p.name == "[Events]" && i == c.seat { for r in c.rests { b.push_str("2,${digits(r.from - c.early())},${digits(r.to - c.early())}$EOL") } }
+            if i < p.lines.len() { b.push_str("${p.lines[i]}$EOL") }
+        }
+        if p.name == "[TimingPoints]" {
+            for m in c.marks {
+                let told = c.mark_text(m)
+                b.push_str("${if told == m.seal && !m.raw.is_empty() { m.raw.clone() } else { told }}$EOL")
+            }
+            b.push_str(EOL)
+        }
+        if p.name == "[HitObjects]" {
+            for n in c.notes {
+                let told = c.note_text(n)
+                b.push_str("${if told == n.seal && !n.raw.is_empty() { n.raw.clone() } else { told }}$EOL")
+            }
+        }
+    }
+    b.to_str() ?? ""
+}
+
+fn Craft.page(mut c: Craft, name: str) -> u64 {
+    let at = c.pages.len()
+    for i in 0..c.pages.len() {
+        if c.pages[i].name == name { return i }
+        if c.pages[i].name == "[HitObjects]" { at = i }
+    }
+    c.pages.insert(at, Page { name: name.clone(), lines: [""] }) ?? ()
+    at
+}
+
+pub fn Craft.told(c: Craft, name: str, key: str) -> str {
+    for p in c.pages {
+        if p.name != name { continue }
+        for line in p.lines {
+            let (k, v) = pair(line)
+            if k == key { return v }
+        }
+    }
+    ""
+}
+
+pub fn Craft.tell(mut c: Craft, name: str, key: str, value: str) {
+    let at = c.page(name)
+    let line = "$key:${if name == "[General]" || name == "[Editor]" { " " } else { "" }}$value"
+    let last: u64 = 0
+    for i in 0..c.pages[at].lines.len() {
+        if pair(c.pages[at].lines[i]).0 == key {
+            c.pages[at].lines[i] = line
+            return
+        }
+        if !c.pages[at].lines[i].trim().is_empty() { last = i + 1 }
+    }
+    c.pages[at].lines.insert(last, line) ?? ()
+}
+
+pub fn Craft.back(c: Craft) -> str {
+    for p in c.pages { if p.name == "[Events]" { return back_in("[Events]\n${std.text.join(p.lines, "\n")}") } }
+    ""
+}
+
+pub fn Craft.set_back(mut c: Craft, name: str) {
+    let at = c.page("[Events]")
+    let line = "0,0,\"$name\",0,0"
+    let first: u64 = 0
+    for i in 0..c.pages[at].lines.len() {
+        let old = c.pages[at].lines[i].clone()
+        if !back_in("[Events]\n$old").is_empty() {
+            c.pages[at].lines[i] = line
+            return
+        }
+        if old.trim() == "//Background and Video events" { first = i + 1 }
+    }
+    c.pages[at].lines.insert(first, line) ?? ()
+    if c.seat >= first { c.seat += 1 }
+}
+
+pub fn Craft.tints(c: Craft) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for p in c.pages { if p.name == "[Colours]" { for line in p.lines { if line.trim().starts_with("Combo") { if colour_of(pair(line).1) is .Some(tone) { out.push(tone) } } } } }
+    out
+}
+
+pub fn Craft.retint(mut c: Craft, tones: Vec<u32>) {
+    let at = c.page("[Colours]")
+    let rest = [line.clone() for line in c.pages[at].lines if !line.trim().starts_with("Combo")]
+    c.pages[at].lines = ["Combo${i + 1} : ${(tones[i] >> 16) & 255},${(tones[i] >> 8) & 255},${tones[i] & 255}" for i in 0..tones.len()]
+    for line in rest { c.pages[at].lines.push(line.clone()) }
+}
+
+pub fn Craft.stakes(c: Craft) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for cell in c.told("[Editor]", "Bookmarks").split(",") { out.push(real(cell) catch { std.Malformed { .. } => continue }) }
+    out.sort_by { a, b => order(a, b) }
+    out
+}
+
+pub fn Craft.restake(mut c: Craft, all: Vec<f64>) {
+    let sorted = all.clone()
+    sorted.sort_by { a, b => order(a, b) }
+    c.tell("[Editor]", "Bookmarks", std.text.join([digits(at.round()) for at in sorted], ","))
+}
+
+pub fn Craft.turn_mode(mut c: Craft, mode: u64) -> bool {
+    if !c.notes.is_empty() && !(mode % 2 == 0 && c.mode % 2 == 0) { return false }
+    c.mode = mode
+    c.tell("[General]", "Mode", "$mode")
+    true
+}
+
+pub fn Craft.lanes(c: Craft) -> u64 { lanes_in((real(c.told("[Difficulty]", "CircleSize")) ?? 5.0).to_f32()) }
+
+pub fn lane_of(x: f32, lanes: u64) -> u64 { (x / (WIDE / lanes.to_f32())).floor().clamp(0.0, (lanes - 1).to_f32()).to_u64() }
+
+pub fn lane_x(lane: u64, lanes: u64) -> f32 { ((lane.to_f32() + 0.5) * WIDE / lanes.to_f32()).floor() }
+
+pub fn Craft.rekey(mut c: Craft, from: u64, to: u64) { for i in 0..c.notes.len() { c.notes[i].place.x = lane_x(std.num.min(lane_of(c.notes[i].place.x, from), to - 1), to) } }
+
+pub fn Craft.played_as(c: Craft) -> str {
+    if c.mode != CATCH { return c.text() }
+    let own = c.clone()
+    own.tell("[General]", "Mode", "0")
+    own.text()
+}

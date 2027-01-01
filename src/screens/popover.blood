@@ -32,6 +32,7 @@ fn App.deed_face(a: App, d: Deed) -> (str, u32, u32) {
         .Level if a.pinned is .Some(_) => ("Hide this difficulty", ICON_CLOSE, WHITE),
         .Song => if is_ours(a.home, a.library.songs[a.song].folder) { ("Delete...", ICON_CLOSE, BAD) } else { ("Hide", ICON_CLOSE, WHITE) },
         .Play => ("Play", ICON_PLAY, WHITE),
+        .Edit => ("Edit", ICON_BRUSH, WHITE),
         .Mark => (if a.last_here() == 0 { "Mark as played" } else { "Remove from played" }, if a.last_here() == 0 { ICON_CLOCK } else { ICON_CLOSE }, WHITE),
         .Wear => ("Use these mods", ICON_MODS, WHITE),
         .Watch => ("Watch replay", ICON_PLAY, WHITE),

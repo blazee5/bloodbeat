@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy, Eq) pub enum Screen { Intro, Menu, Select, Load, Play, Results }
+@derive(Copy, Eq) pub enum Screen { Intro, Menu, Select, Load, Play, Results, Edit }
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still }
 
@@ -196,6 +196,8 @@ pub struct App {
     drawn_lots: Set<str> = Set.new()
     palm: Palm = Palm {}
     holding: Option<(u32, f64)> = .None
+    edit: Bench = Bench {}
+    crafting: bool = false
 }
 
 const TICKED: u32 = 1
@@ -288,7 +290,10 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     a.rest = a.pointer
     a.halt = .None
     a.awake = a.since + 5.0
-    if screen is .Menu { a.lining = false }
+    if screen is .Menu {
+        a.lining = false
+        a.crafting = false
+    }
     if screen is .Menu && !a.settings.menu_music && !a.held { a.hold_music() }
     if screen is .Select | .Menu {
         a.play.album.close()
@@ -338,7 +343,7 @@ fn App.rate(a: App) -> f64 { a.play.game.rate }
 fn App.song_time(a: App, host: f64) -> f64 needs { Mac } { Mac.song_at(host) + a.ahead() }
 
 fn App.read_map(a: App, mods: Mods) -> Beatmap needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, BadMap } {
-    let map = Beatmap.cast_to(std.sys.Fs.read_text(a.library.songs[a.song].charts[a.chart].file)?, mods, a.mode_of(a.library.songs[a.song].charts[a.chart]))?
+    let map = Beatmap.cast_to(if a.tries() { a.edit.text.clone() } else { std.sys.Fs.read_text(a.library.songs[a.song].charts[a.chart].file)? }, mods, if a.tries() { 0 } else { a.mode_of(a.library.songs[a.song].charts[a.chart]) })?
     if map.objects.is_empty() { fail BadMap.NotMap }
     map
 }
@@ -379,7 +384,7 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
     }
     play.game.walks = play.game.map.mode == CATCH && !mods.has(.Relax) && (if play.reel is .Some(r) { r.exact } else { true })
     play.game.gentle = a.settings.first_ring
-    if a.drill is .Some(_) && !mods.strict() { play.game.health.lives = std.u64.MAX }
+    if (a.drill is .Some(_) && !mods.strict()) || a.tries() { play.game.health.lives = std.u64.MAX }
     if a.drill is .Some(d) && d.moved {
         let next = d.clone()
         next.moved = false
@@ -403,13 +408,13 @@ fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     a.suit.close()
     a.suit.rest()
     let watching = a.watching is .Some(_)
-    let map = a.read_map(if watching { a.watched } else if a.drill is .Some(d) { d.mods } else { a.mods.rolled((Mac.now() * 1000000.0).floor() % 2147483647.0) }) catch {
+    let map = a.read_map(if a.tries() { Mods {} } else if watching { a.watched } else if a.drill is .Some(d) { d.mods } else { a.mods.rolled((Mac.now() * 1000000.0).floor() % 2147483647.0) }) catch {
         std.sys.IoError { path, .. } => {
             a.say("cannot read $path")
             return false
         }
         std.Malformed { .. } | BadMap.NotMap => {
-            a.say("this file is not a map")
+            a.say(if a.library.songs[a.song].charts[a.chart].length == 0.0 { "this map has no notes yet" } else { "this file is not a map" })
             return false
         }
         BadMap.Line { at } => {
@@ -419,6 +424,7 @@ fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     }
     let board = a.read_board(mut map)
     if !watching && a.drill is .Some(d) { map.cut(d.from, d.to) }
+    if a.edit.tests is .Some(at) { map.cut(map.first_after(at), map.objects.len() - 1) }
     let files = a.library.songs[a.song].files
     a.filmed = !(files.lookup(plain(map.film)) ?? "").is_empty()
     if !a.filmed || !(a.settings.video || map.mods.has(.Cinema)) { map.film = "" }
@@ -451,7 +457,7 @@ fn App.launch(mut a: App) needs { Mac, std.sys.Fs } {
     a.quick = 1.0
     let first = a.play.game.map.objects[0].start
     let from = first - LEAD_IN * a.rate()
-    if a.drill is .Some(_) { a.play.board.speak(from, 0.0, 1.0) } else {
+    if a.drill is .Some(_) || a.tries() { a.play.board.speak(from, 0.0, 1.0) } else {
         from = from.min(a.play.board.start)
         if !a.watches() { a.count_play() }
     }
@@ -465,6 +471,10 @@ fn App.launch(mut a: App) needs { Mac, std.sys.Fs } {
 pub fn App.start(mut a: App) needs { Mac, std.sys.Fs } { if a.prepare() { a.launch() } }
 
 pub fn App.enter(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.crafting {
+        a.open_bench()
+        return
+    }
     if !a.prepare() { return }
     a.go(.Load)
     if a.warned || a.settings.loud() > QUIETEST { return }
@@ -485,6 +495,10 @@ fn App.play_song(mut a: App, from: f64, mods: Mods, rate: f64) needs { Mac } {
 }
 
 fn App.leave(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.tries() {
+        a.end_try()
+        return
+    }
     if a.halt is .Failed { a.heard = .None }
     if a.play.game.map.mods.live() { a.sung = Speed { rate: 0.0 } }
     if a.halt is .Menu | .Aim | .Still { Mac.song_roll(1) }
@@ -733,6 +747,7 @@ fn App.take_touch(mut a: App, given: Touch, r: Room) needs { Mac, std.sys.Fs } {
         .Play => a.touch_play(t, r),
         .Load => a.touch_load(t, r),
         .Results => a.touch_results(t, r),
+        .Edit => a.touch_bench(t, r),
     }
 }
 
@@ -767,7 +782,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         if a.play.game.map.mods.live() { Mac.song_tempo(a.rate() * (if a.play.game.map.mods.sings() { a.quick } else { 1.0 })) }
         if a.play.game.map.mods.has(.Muted) { Mac.song_volume(a.settings.loud() * a.play.song_level()) }
         a.play.board.speak(live, a.settings.level(), a.rate())
-        if a.settings.pp && a.drill is .None { a.play.earn(a.play.game.next) }
+        if a.settings.pp && a.drill is .None && !a.tries() { a.play.earn(a.play.game.next) }
         if a.play.lost() { a.lose() }
     }
     if a.watches() {
@@ -799,6 +814,10 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     if a.retro() && !a.sorting { a.draw_tray(mut c) }
     if a.halt is .None && a.drill is .Some(_) {
         if a.play.game.finished() && live > map.objects[map.objects.len() - 1].end + LAP * a.rate() { a.lap() }
+        return
+    }
+    if a.halt is .None && ended && a.tries() {
+        a.end_try()
         return
     }
     if a.halt is .None && ended && live >= a.play.board.end {
@@ -848,6 +867,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         a.open_parcels()
         a.keep_music()
     }
+    if a.screen is .Edit { a.take_dropped() }
     a.swell()
     a.appraise()
     if now >= a.wears_at {
@@ -862,7 +882,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     }
     a.calm()
     if a.suit.look() { a.stir(now) }
-    if a.screen is .Load | .Play { a.play.album.read(now + (gone / 2.0).clamp(READING, 0.2)) }
+    if a.screen is .Load | .Play | .Edit { a.play.album.read(now + (gone / 2.0).clamp(READING, 0.2)) }
     if a.screen is .Load && a.lingers(c.room, now) { a.since = a.since.max(now - LOADING + PARTING) }
     if a.screen is .Load && a.parting is .None && now - a.since > LOADING - FADES_OUT && a.play.album.waits.is_empty() { a.parting = .Some(now) }
     a.muffle()
@@ -900,6 +920,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
             a.draw_options(mut c)
             a.draw_crown(mut c)
         }
+        .Edit => a.tick_bench(mut c, now, due),
     }
     let shade = 1.0 - ((now - a.dark) / 0.25).clamp(0.0, 1.0)
     if shade > 0.0 { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(0xFF000000, shade.to_f32())) }
@@ -914,8 +935,9 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
             c.write(a.said, P { x: c.room.w / 2.0, y: c.room.h / 2.0 }, 30.0 * k, .Plain, faded(WHITE, alpha), 0.5)
         } else {
         let wide = measure(a.said, 15.0, .Bold) + 40.0
-        c.plate(Area { x: (c.room.w - wide) / 2.0, y: 64.0, w: wide, h: 40.0 }, 20.0, faded(0xE8202026, alpha))
-        c.write(a.said, P { x: c.room.w / 2.0, y: 84.0 }, 15.0, .Bold, faded(WHITE, alpha), 0.5)
+        let y = if a.screen is .Edit { CAPTION + RULER + 10.0 } else { 64.0 }
+        c.plate(Area { x: (c.room.w - wide) / 2.0, y, w: wide, h: 40.0 }, 20.0, faded(0xE8202026, alpha))
+        c.write(a.said, P { x: c.room.w / 2.0, y: y + 20.0 }, 15.0, .Bold, faded(WHITE, alpha), 0.5)
         }
     }
     a.draw_meters(mut c)
@@ -1032,7 +1054,8 @@ fn App.take_dropped(mut a: App) needs { Mac, std.sys.Fs } {
     loop {
         let n = Mac.dropped(mut name)
         if n == 0 { return }
-        a.bring(name[..n].to_str() catch { std.Malformed { .. } => continue })
+        let path = name[..n].to_str() catch { std.Malformed { .. } => continue }
+        if a.screen is .Edit { a.bring_to_bench(path) } else { a.bring(path) }
     }
 }
 
@@ -1045,8 +1068,12 @@ fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
         a.bring_skin(path)
         return
     }
+    if is_one_of(path, SONG_ENDS) {
+        a.plant_song(path)
+        return
+    }
     if !plain(path).ends_with(".osz") {
-        if is_osu(path) { a.adopt(path) } else { a.say("this is not an .osz, .osk or .osr file or an osu! folder") }
+        if is_osu(path) { a.adopt(path) } else { a.say("this is not an .osz, .osk or .osr file, a song or an osu! folder") }
         return
     }
     let dir = unpack(path, "${folder(a.home)}/Songs") catch {
@@ -1059,7 +1086,7 @@ fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
             return
         }
     }
-    let songs = read_folder(dir)
+    let songs = read_folder(dir, false)
     if songs.is_empty() {
         a.say("there are no osu! maps in this file")
         a.discard(dir)
@@ -1191,7 +1218,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
         for _ in 0..HEAVY { hands.push_linear(fork { w.serve(heavy, news) }) }
         loop {
             let flags = Mac.wait()
-            if flags & CLOSED != 0 || a.quit { break }
+            if (flags & CLOSED != 0 || a.quit) && !a.holds_work() { break }
             if flags & TOUCHED != 0 { a.stir(Mac.now()) }
             Mac.size(mut c.room)
             a.crop(mut c)

@@ -147,7 +147,7 @@ fn App.draw_ruler(a: App, mut c: Paint, s: Sheet, at: f64) {
 }
 
 fn App.gather_rivals(mut a: App) {
-    let all = if a.drill is .None { [a.row_past(place) for place in 0..a.rows()] } else { [] }
+    let all = if a.drill is .None && !a.tries() { [a.row_past(place) for place in 0..a.rows()] } else { [] }
     all.sort_by { x, y => y.total.cmp(x.total) }
     a.rivals = move all
     a.flow.rival = std.num.min(a.rivals.len(), RIVALS - 1).to_f32()

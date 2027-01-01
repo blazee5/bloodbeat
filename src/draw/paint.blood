@@ -89,6 +89,8 @@ extern service Mac {
     fn song_veil(low: f64, high: f64) = "bc_song_veil";
     fn master(v: f32, seconds: f32) = "bc_master";
     fn song_wave(mut out: [f32]) = "bc_song_wave";
+    fn scan(path: [u8]) = "bc_scan";
+    fn scanned(mut out: [f32]) -> u32 = "bc_scanned";
     fn sample(id: u32, data: [f32]) = "bc_sample";
     fn sample_file(path: [u8]) -> u32 = "bc_sample_file";
     fn samples_clear() = "bc_samples_clear";

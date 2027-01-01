@@ -23,7 +23,7 @@ fn face_of(clock: u64) -> Watch {
 fn App.crowned(a: App) -> bool {
     if a.retro() || a.uncrowned { return false }
     match a.screen {
-        .Intro | .Play => false,
+        .Intro | .Play | .Edit => false,
         .Menu => a.opened,
         _ => true,
     }

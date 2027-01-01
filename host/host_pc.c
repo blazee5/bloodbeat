@@ -433,6 +433,17 @@ static struct {
     _Atomic uint64_t heard_us;
 } a = { .music = 1.0f, .veil_low = 22049.0f, .low = { .cut = 22049.0f }, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
 
+enum { SCAN_RATE = 16000, SCAN_STEP = 64 };
+
+typedef struct { uint32_t turn; char *path; } Scan;
+
+static struct {
+    SDL_SpinLock lock;
+    _Atomic uint32_t turn;
+    float *peaks;
+    uint32_t len;
+} w;
+
 double bc_now(void) { return SDL_GetTicksNS() * 1e-9; }
 
 int64_t bc_wall(void) { return time(NULL); }
@@ -755,7 +766,7 @@ static void SDLCALL chosen(void *ctx, const char *const *files, int filter) {
 }
 
 void bc_pick(uint32_t folder) {
-    static const SDL_DialogFileFilter kinds[] = { { "osu! maps, skins and replays", "osz;osk;osr" } };
+    static const SDL_DialogFileFilter kinds[] = { { "osu! maps, skins and replays, songs and pictures", "osz;osk;osr;mp3;ogg;wav;jpg;jpeg;png" } };
     if (!g.picked) g.picked = SDL_RegisterEvents(1);
     if (folder) {
         SDL_ShowOpenFolderDialog(chosen, NULL, g.window, NULL, false);
@@ -2244,6 +2255,59 @@ uint32_t bc_sample_file(const uint8_t *path, size_t len) {
     a.samples[a.samples_len] = realloc(data, have * 8);
     a.lengths[a.samples_len] = (uint32_t)have;
     return a.samples_len++;
+}
+
+static int SDLCALL scan(void *ctx) {
+    Scan *s = ctx;
+    Song song = { 0 };
+    bool more = open_song(&song, s->path, SCAN_RATE);
+    float chunk[CHUNK * 2], *peaks = NULL;
+    size_t at = 0, len = 0, room = 0;
+    while (more && atomic_load(&w.turn) == s->turn) {
+        uint32_t n = read_song(&song, chunk, CHUNK);
+        if (n == 0) break;
+        size_t want = (at + n) / SCAN_STEP + 1;
+        if (want > room) {
+            peaks = realloc(peaks, want * 2 * sizeof *peaks);
+            memset(peaks + room, 0, (want * 2 - room) * sizeof *peaks);
+            room = want * 2;
+        }
+        for (uint32_t i = 0; i < n; i++, at++) peaks[at / SCAN_STEP] = MAX(peaks[at / SCAN_STEP], fabsf(chunk[i * 2] + chunk[i * 2 + 1]) * 0.5f);
+        len = want;
+    }
+    close_song(&song);
+    SDL_LockSpinlock(&w.lock);
+    if (atomic_load(&w.turn) == s->turn) {
+        w.peaks = peaks;
+        w.len = len ? (uint32_t)len : 1;
+        peaks = NULL;
+    }
+    SDL_UnlockSpinlock(&w.lock);
+    free(peaks);
+    free(s->path);
+    free(s);
+    return 0;
+}
+
+void bc_scan(const uint8_t *path, size_t len) {
+    SDL_LockSpinlock(&w.lock);
+    uint32_t turn = atomic_fetch_add(&w.turn, 1) + 1;
+    free(w.peaks);
+    w.peaks = NULL;
+    w.len = 0;
+    SDL_UnlockSpinlock(&w.lock);
+    Scan *s = calloc(1, sizeof *s);
+    s->turn = turn;
+    s->path = text_of(path, len);
+    SDL_DetachThread(SDL_CreateThread(scan, "scan", s));
+}
+
+uint32_t bc_scanned(float *out, size_t n) {
+    SDL_LockSpinlock(&w.lock);
+    uint32_t len = w.len;
+    if (w.peaks) memcpy(out, w.peaks, MIN(n, len) * sizeof *out);
+    SDL_UnlockSpinlock(&w.lock);
+    return len;
 }
 
 void bc_loop(uint32_t slot, uint32_t id, float gain, float pan) {

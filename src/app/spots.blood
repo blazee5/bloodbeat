@@ -7,7 +7,6 @@ const SPOT_NOTE: u64 = 3
 const SPOT_LAST: u64 = 4
 const SPOT_PAUSE: u64 = 5
 const SPOT_NEXT: u64 = 6
-const SPOT_STRIP: u64 = 7
 const SPOT_BACK: u64 = 12
 const SPOT_MODS: u64 = 13
 const SPOT_RANDOM: u64 = 14
@@ -45,7 +44,8 @@ const SPOT_PROBE: u64 = 180
 const SPOT_CLOCK: u64 = 181
 const SPOT_RULE: u64 = 182
 const SPOT_CROSS: u64 = 186
-const WARMS: u64 = 187
+const SPOT_STRIP: u64 = 187
+const WARMS: u64 = 193
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
@@ -95,7 +95,7 @@ fn App.spots(a: App, r: Room) -> Vec<Button> {
     }
     if a.panel is .Quit | .Sure { return [Button { id: SPOT_HALT + i, area: halt_area(r, i, 3) } for i in 0..2u64] }
     match a.screen {
-        .Intro => [],
+        .Intro | .Edit => [],
         .Menu => a.menu_spots(r),
         .Select => if a.panel is .Mods { a.mod_spots(r) } else { a.select_spots(r) },
         .Load => a.group_spots(r),

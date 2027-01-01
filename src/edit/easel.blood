@@ -1,0 +1,386 @@
+namespace bloosu
+
+const NEAR_NOTE: f32 = 7.0
+const KNOT_SIDE: f32 = 7.0
+const STARTS_DRAG: f32 = 4.0
+const ONE_SPOT: f32 = 4.0
+const LONGEST_LEAP: f64 = 4.0
+
+fn Beatmap.visible(m: Beatmap, i: u64, at: f64) -> bool { m.objects[i].start - m.preempt <= at && at <= m.objects[i].end + LEFT_BEHIND }
+
+fn Beatmap.touches(m: Beatmap, i: u64, p: P) -> bool {
+    let o = m.objects[i]
+    let r = m.radius()
+    if o.kind is .Spinner { return p.far(CENTRE) <= r }
+    if p.far(m.spot(i)) <= r { return true }
+    let from = m.spot(i)
+    for k in 1..o.curve.points.len() { if p.beside(from.plus(o.curve.points[k - 1]), from.plus(o.curve.points[k])) <= r { return true } }
+    false
+}
+
+fn App.note_at(a: App, p: P) -> Option<u64> {
+    let m = a.play.game.map
+    let found: Option<u64> = .None
+    for i in 0..m.objects.len() {
+        if !m.visible(i, a.edit.at) || !m.touches(i, p) { continue }
+        if a.edit.craft.notes[i].held { return .Some(i) }
+        if found is .None || (found is .Some(k) && m.objects[k].end < a.edit.at) { found = .Some(i) }
+    }
+    found
+}
+
+fn App.only_slider(a: App) -> Option<u64> {
+    let held = a.edit.craft.chosen()
+    if held.len() == 1 && a.edit.craft.notes[held[0]].kind is .Slider { .Some(held[0]) } else { .None }
+}
+
+fn App.bend_at(a: App, f: Field) -> Option<u64> {
+    let i = a.only_slider() ?? return .None
+    for k in 0..a.edit.craft.notes[i].knots.len() {
+        let at = f.on(a.edit.craft.notes[i].knots[k].at)
+        if (at.x - a.pointer.x).abs() <= KNOT_SIDE + 2.0 && (at.y - a.pointer.y).abs() <= KNOT_SIDE + 2.0 { return .Some(k) }
+    }
+    .None
+}
+
+fn App.before(a: App, at: f64) -> Option<(P, f64)> {
+    let m = a.play.game.map
+    let out: Option<(P, f64)> = .None
+    for i in 0..m.objects.len() {
+        if m.objects[i].start >= at - SAME_TIME { break }
+        if i < a.edit.craft.notes.len() && a.edit.craft.notes[i].held && a.edit.drag is .Notes(_, _) { continue }
+        out = if m.objects[i].kind is .Spinner { .None } else { .Some((m.objects[i].tip, m.objects[i].end)) }
+    }
+    out
+}
+
+fn App.guide(a: App, p: P, at: f64) -> P {
+    let m = a.play.game.map
+    if a.edit.spaced && a.before(at) is .Some((from, end)) {
+        let beats = (at - end) / m.beat_of(at).length
+        let way = p.minus(from)
+        if beats > 0.0 && beats <= LONGEST_LEAP && way.length() > 0.5 { return from.plus(way.times((beats * 100.0 * m.multiplier * a.edit.spacing).to_f32() / way.length())).within() }
+    }
+    if a.edit.grid > 0.0 { return P { x: (p.x / a.edit.grid).round() * a.edit.grid, y: (p.y / a.edit.grid).round() * a.edit.grid }.within() }
+    for i in 0..m.objects.len() {
+        if m.objects[i].kind is .Spinner || !m.visible(i, a.edit.at) || (i < a.edit.craft.notes.len() && a.edit.craft.notes[i].held) { continue }
+        for near in [m.objects[i].at, m.objects[i].tip] { if p.far(near) <= NEAR_NOTE { return near } }
+    }
+    p.within()
+}
+
+fn App.place_at(a: App) -> f64 { if a.edit.begun is .Some(at) { at } else if a.edit.craft.marks.is_empty() { a.edit.at.round() } else { a.play.game.map.snapped(a.edit.at, a.edit.divisor) } }
+
+fn App.take_tool(mut a: App, t: Tool) needs { Mac } {
+    a.end_path(false)
+    a.edit.tool = t
+    if !(t is .Choose) {
+        a.edit.craft.choose_all(false)
+        a.edit.node = .None
+    }
+}
+
+fn App.blank_note(a: App, kind: Kind, at: f64, place: P) -> Chip { Chip { kind, at, end: at, place, fresh: a.edit.fresh, sound: a.edit.sound, sample: Sample { hit: a.edit.bank.hit, more: a.edit.bank.more } } }
+
+fn App.put_note(mut a: App, move n: Chip) needs { Mac } {
+    a.edit.craft.put(move n)
+    a.edit.fresh = false
+    a.edit.begun = .None
+    a.edit.path = []
+    a.carved()
+}
+
+fn App.path_now(a: App, p: P) -> Vec<Knot> {
+    let out = a.edit.path.clone()
+    if !out.is_empty() && p.far(out[out.len() - 1].at) > ONE_SPOT { out.push(Knot { at: p }) }
+    out
+}
+
+fn App.slider_now(a: App, p: P) -> Option<Chip> {
+    let knots = a.path_now(p)
+    if knots.len() < 2 { return .None }
+    let n = a.blank_note(.Slider, a.edit.begun ?? a.edit.at, knots[0].at)
+    n.knots = move knots
+    n.repeat(1)
+    n.shape(a.play.game.map, a.edit.divisor)
+    .Some(n)
+}
+
+fn App.end_path(mut a: App, keep: bool) needs { Mac } {
+    let .Some(from) = a.edit.begun else { return }
+    if keep && a.falls() {
+        let _ = a.end_fall()
+        return
+    }
+    if keep && a.edit.tool is .Slider {
+        if a.slider_now(a.guide(a.table(a.room).under(a.pointer), from)) is .Some(n) {
+            a.put_note(n)
+            return
+        }
+    }
+    if keep && a.edit.tool is .Spinner {
+        let end = a.play.game.map.snapped(a.edit.at, a.edit.divisor)
+        if end > from {
+            let n = a.blank_note(.Spinner, from, CENTRE)
+            n.end = end
+            a.put_note(move n)
+            return
+        }
+        a.say("move to the end of the spinner, then click again")
+        return
+    }
+    a.edit.begun = .None
+    a.edit.path = []
+}
+
+fn App.press_easel(mut a: App) needs { Mac } {
+    if a.falls() {
+        a.press_falls()
+        return
+    }
+    let f = a.table(a.room)
+    let p = f.under(a.pointer)
+    let at = a.place_at()
+    match a.edit.tool {
+        .Circle => {
+            a.put_note(a.blank_note(.Circle, at, a.guide(p, at)))
+            a.ring_note(at)
+        }
+        .Slider => {
+            let spot = a.guide(p, at)
+            if a.edit.begun is .None {
+                a.edit.begun = .Some(at)
+                a.edit.path = [Knot { at: spot, shape: .Some(.Bezier) }]
+                return
+            }
+            let last = a.edit.path.len() - 1
+            if spot.far(a.edit.path[last].at) > ONE_SPOT { a.edit.path.push(Knot { at: spot }) } else if last > 0 { a.edit.path[last].shape = if a.edit.path[last].shape is .Some(_) { .None } else { .Some(.Bezier) } }
+        }
+        .Spinner => if a.edit.begun is .None { a.edit.begun = .Some(at) } else { a.end_path(true) },
+        .Choose => a.take_hold(f, p),
+    }
+}
+
+fn App.take_hold(mut a: App, f: Field, p: P) needs { Mac } {
+    let more = a.with & CTRL != 0
+    a.edit.base = a.edit.craft.clone()
+    if a.bend_at(f) is .Some(k) {
+        let i = a.only_slider() ?? return
+        if more {
+            a.edit.craft.notes[i].break_at(k)
+            a.edit.craft.notes[i].shape(a.play.game.map, a.edit.divisor)
+            a.carved()
+        } else { a.edit.drag = .Bend(k) }
+        return
+    }
+    let .Some(i) = a.note_at(p) else {
+        if !more { a.edit.craft.choose_all(false) }
+        a.edit.node = .None
+        a.edit.drag = .Box(a.pointer)
+        return
+    }
+    if more && a.only_slider() == .Some(i) {
+        a.edit.craft.notes[i].add_knot(a.guide(p, a.edit.craft.notes[i].at))
+        a.edit.craft.notes[i].shape(a.play.game.map, a.edit.divisor)
+        a.carved()
+        return
+    }
+    if !a.edit.craft.notes[i].held || more {
+        a.edit.craft.choose(i, more)
+        a.edit.node = .None
+    }
+    a.edit.base = a.edit.craft.clone()
+    if a.edit.craft.notes[i].held && !(a.edit.craft.notes[i].kind is .Spinner) { a.edit.drag = .Notes(p, a.edit.craft.notes[i].place) }
+}
+
+fn App.press_away(mut a: App) needs { Mac } {
+    if a.falls() {
+        a.press_falls_away()
+        return
+    }
+    if a.edit.begun is .Some(_) {
+        a.end_path(true)
+        return
+    }
+    let f = a.table(a.room)
+    if a.bend_at(f) is .Some(k) {
+        let i = a.only_slider() ?? return
+        a.edit.craft.notes[i].drop_knot(k)
+        a.edit.craft.notes[i].shape(a.play.game.map, a.edit.divisor)
+        a.carved()
+        return
+    }
+    if a.note_at(f.under(a.pointer)) is .Some(i) { a.drop_note(i) }
+}
+
+fn App.drop_note(mut a: App, i: u64) needs { Mac } {
+    if !a.edit.craft.notes[i].held { a.edit.craft.choose(i, false) }
+    a.drop_notes()
+}
+
+fn App.drop_notes(mut a: App) needs { Mac } {
+    if a.edit.craft.chosen().is_empty() { return }
+    a.edit.craft.drop_chosen()
+    a.edit.node = .None
+    a.carved()
+}
+
+fn App.ring_note(mut a: App, at: f64) needs { Mac } { if !a.edit.rolls { for e in a.play.game.map.strikes(at - 1.0, at) { a.play.game.ring(a.kit, e, a.settings.level(), 0.0) } } }
+
+fn App.tow(mut a: App) needs { Mac } {
+    let f = a.table(a.room)
+    let p = f.under(a.pointer)
+    match a.edit.drag {
+        .Notes(from, lead) => {
+            let at = std.f64.INFINITY
+            for n in a.edit.base.notes { if n.held && n.place == lead { at = at.min(n.at) } }
+            let to = a.guide(p.minus(from).plus(lead), at)
+            a.edit.craft = a.edit.base.clone()
+            a.edit.craft.slide(to.minus(lead))
+        }
+        .Bend(k) => {
+            a.edit.craft = a.edit.base.clone()
+            let i = a.only_slider() ?? return
+            a.edit.craft.notes[i].knots[k].at = a.guide(p, a.edit.craft.notes[i].at)
+            a.edit.craft.notes[i].shape(a.play.game.map, a.edit.divisor)
+        }
+        .Time(from, lead) => {
+            let to = a.play.game.map.snapped(a.time_under(a.pointer.x) - from + lead, a.edit.divisor)
+            a.edit.craft = a.edit.base.clone()
+            a.edit.craft.delay(to - lead)
+        }
+        .Tail => a.pull_end(a.time_under(a.pointer.x)),
+        .Fall(from, lead, lane) => a.tow_fall(from, lead, lane),
+        .Reach => a.pull_end(a.edit.at + a.chute(a.room).left(a.pointer)),
+        _ => {}
+    }
+}
+
+fn App.pull_end(mut a: App, at: f64) {
+    let held = a.edit.craft.chosen()
+    if held.len() != 1 { return }
+    let i = held[0]
+    let m = a.play.game.map
+    if a.edit.craft.notes[i].kind is .Slider && !a.falls() {
+        let o = m.objects[i]
+        let span = (o.end - o.start) / o.spans.to_f64()
+        a.edit.craft.notes[i].repeat(((at - o.start) / span.max(1.0)).round().clamp(1.0, 99.0).to_u64())
+        return
+    }
+    let first = m.beside(a.edit.craft.notes[i].at, a.edit.divisor, true)
+    a.edit.craft.notes[i].stretch(m, m.snapped(at, a.edit.divisor).max(first))
+}
+
+fn App.let_drag_go(mut a: App) needs { Mac } {
+    let drag = a.edit.drag
+    if a.edit.stale && a.edit.moved { a.tow() }
+    a.edit.drag = .None
+    if drag is .Pull && a.edit.moved { let _ = a.end_fall() }
+    if drag is .Box(from) && a.edit.moved { if a.falls() { a.choose_falls(from) } else { a.choose_in(from) } }
+    if a.edit.tapped.take() is .Some(k) && !a.edit.moved { a.edit.node = if k == NOWHERE || a.edit.node == .Some(k) { .None } else { .Some(k) } }
+    if drag is .Notes(_, _) | .Bend(_) | .Time(_, _) | .Tail | .Fall(_, _, _) | .Reach {
+        a.edit.stale = true
+        a.mend()
+    }
+    if drag is .Fall(_, _, _) && !a.edit.moved && a.with & CTRL == 0 && a.edit.craft.chosen().len() > 1 { if a.note_under(a.chute(a.room), a.pointer) is .Some((i, _)) { a.edit.craft.choose(i, false) } }
+    if drag is .Notes(from, _) && !a.edit.moved && a.with & CTRL == 0 && a.edit.craft.chosen().len() > 1 { if a.note_at(from) is .Some(i) { a.edit.craft.choose(i, false) } }
+    a.edit.moved = false
+    if a.edit.resumes {
+        a.edit.resumes = false
+        a.roll_song(true)
+    }
+}
+
+fn App.choose_in(mut a: App, from: P) {
+    let f = a.table(a.room)
+    let (low, high) = bounds([f.under(from), f.under(a.pointer)])
+    for i in 0..a.edit.craft.notes.len() {
+        if !a.play.game.map.visible(i, a.edit.at) || a.play.game.map.objects[i].kind is .Spinner { continue }
+        let at = a.play.game.map.spot(i)
+        if at.x >= low.x && at.x <= high.x && at.y >= low.y && at.y <= high.y { a.edit.craft.notes[i].held = true }
+    }
+}
+
+fn App.outline(a: App, mut c: Paint, f: Field, i: u64, tone: u32, alpha: f32) {
+    let m = a.play.game.map
+    let r = m.radius() * f.k
+    let o = m.objects[i]
+    if o.kind is .Spinner {
+        c.ring(f.on(CENTRE), r, 3.0, faded(tone, alpha))
+        return
+    }
+    let from = m.spot(i)
+    if o.kind is .Slider { c.tube([f.on(from.plus(p)) for p in o.curve.points], r, 0, tone, 2.5, alpha * 0.8) }
+    c.ring(f.on(from), r, 3.0, faded(tone, alpha))
+}
+
+fn App.draw_knots(a: App, mut c: Paint, f: Field, knots: Vec<Knot>) {
+    for k in 1..knots.len() {
+        let (from, to) = (f.on(knots[k - 1].at), f.on(knots[k].at))
+        c.bar(from, to.minus(from).y.atan2(to.minus(from).x), 0.0, from.far(to), 1.5, faded(WHITE, 0.55))
+    }
+    for k in 0..knots.len() {
+        let at = f.on(knots[k].at)
+        let over = (at.x - a.pointer.x).abs() <= KNOT_SIDE && (at.y - a.pointer.y).abs() <= KNOT_SIDE
+        let side = if over { KNOT_SIDE + 2.0 } else { KNOT_SIDE }
+        c.frame(Area { x: at.x - side, y: at.y - side, w: side * 2.0, h: side * 2.0 }, 3.0, if k > 0 && knots[k].shape is .Some(_) { RED } else { WHITE }, 0xFF000000, 1.5)
+    }
+}
+
+fn App.draw_easel(a: App, mut c: Paint) needs { Mac } {
+    if a.falls() {
+        a.draw_falls(mut c)
+        return
+    }
+    if a.edit.craft.mode == CATCH { a.draw_rain(mut c) }
+    let f = a.table(c.room)
+    let m = a.play.game.map
+    let at = a.edit.at
+    c.frame(Area { x: f.x, y: f.y, w: WIDE * f.k, h: TALL * f.k }, 4.0, 0x30000000, faded(WHITE, 0.22), 1.5)
+    if a.edit.grid > 0.0 { a.draw_grid(mut c, f) }
+    for i in 0..m.objects.len() { if m.objects[i].end < at && at - m.objects[i].end < LEFT_BEHIND { a.outline(mut c, f, i, WHITE, 0.5 * (1.0 - ((at - m.objects[i].end) / LEFT_BEHIND).to_f32())) } }
+    let s = a.settings.clone()
+    s.border = 0
+    a.play.draw_field(mut c, a.play.album.look, s, f, at)
+    for i in 0..a.edit.craft.notes.len() { if a.edit.craft.notes[i].held && i < m.objects.len() { a.outline(mut c, f, i, GOLD, if m.visible(i, at) { 1.0 } else { 0.35 }) } }
+    if a.only_slider() is .Some(i) { a.draw_knots(mut c, f, a.edit.craft.notes[i].knots) }
+    if a.edit.drag is .Box(from) && a.edit.moved {
+        let (low, high) = bounds([from, a.pointer])
+        c.frame(Area { x: low.x, y: low.y, w: high.x - low.x, h: high.y - low.y }, 2.0, 0x30FFFFFF, WHITE, 1.0)
+    }
+    a.draw_ghost(mut c, f)
+}
+
+fn App.draw_grid(a: App, mut c: Paint, f: Field) {
+    let step = a.edit.grid
+    while step * f.k < 10.0 { step *= 2.0 }
+    let x = step
+    while x < WIDE {
+        c.plate(Area { x: f.x + x * f.k - 0.5, y: f.y, w: 1.0, h: TALL * f.k }, 0.0, faded(WHITE, if x == WIDE / 2.0 { 0.3 } else { 0.09 }))
+        x += step
+    }
+    let y = step
+    while y < TALL {
+        c.plate(Area { x: f.x, y: f.y + y * f.k - 0.5, w: WIDE * f.k, h: 1.0 }, 0.0, faded(WHITE, if y == TALL / 2.0 { 0.3 } else { 0.09 }))
+        y += step
+    }
+}
+
+fn App.draw_ghost(a: App, mut c: Paint, f: Field) needs { Mac } {
+    if a.edit.tool is .Choose || !stage_area(c.room).holds(a.pointer) || (a.lever_at(c.room) != NOWHERE) { return }
+    let r = a.play.game.map.radius() * f.k
+    let p = a.guide(f.under(a.pointer), a.place_at())
+    match a.edit.tool {
+        .Circle => c.frame(Area { x: f.on(p).x - r, y: f.on(p).y - r, w: r * 2.0, h: r * 2.0 }, r, 0x40FFFFFF, faded(WHITE, 0.8), 3.0),
+        .Slider => {
+            if a.slider_now(p) is .Some(n) {
+                let curve = Curve.build([Knot { at: k.at.minus(n.place), shape: k.shape } for k in n.knots], .Some(n.length))
+                c.tube([f.on(n.place.plus(q)) for q in curve.points], r, 0x60FFFFFF, WHITE, 3.0, 0.8)
+            }
+            let knots = a.path_now(p)
+            c.ring(f.on(if knots.is_empty() { p } else { knots[0].at }), r, 3.0, faded(WHITE, 0.8))
+            if !knots.is_empty() { a.draw_knots(mut c, f, knots) }
+        }
+        _ => c.ring(f.on(CENTRE), if a.edit.begun is .Some(_) { 120.0 * f.k } else { 90.0 * f.k }, 3.0, faded(WHITE, 0.6)),
+    }
+}

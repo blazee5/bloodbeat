@@ -94,6 +94,7 @@ fn App.orders(a: App) -> Vec<Order> {
 }
 
 fn App.all_orders(a: App) -> Vec<Order> {
+    if a.tries() { return [.Continue, .Again, .Quit] }
     if a.watches() { return if a.halt is .Failed { [.Again, .Play, .Quit] } else { [.Continue, .Again, .Quit] } }
     if a.halt is .Failed { return [.Again, .Practice, .Watch, .Quit] }
     if a.drill is .Some(_) { [.Continue, .Again, .Whole, .Quit] } else { [.Continue, .Again, .Practice, .Quit] }
@@ -108,7 +109,7 @@ fn App.told_order(a: App, o: Order) -> (str, u32, u32) {
         .Whole => ("Play the whole map", 0xFF3C8FD0, ICON_PLAY),
         .Watch => ("Watch it", 0xFF3C8FD0, ICON_PLAY),
         .Play => ("Play", 0xFF3C8FD0, ICON_PLAY),
-        .Quit => ("Quit", HALT_TONES[2].0, ICON_CLOSE),
+        .Quit => (if a.tries() { "Back to the editor" } else { "Quit" }, HALT_TONES[2].0, ICON_CLOSE),
     }
 }
 

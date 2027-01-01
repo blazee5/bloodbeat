@@ -12,7 +12,7 @@ fn App.dial(a: App) -> f64 {
     if i >= DRAG_TWIST && i - DRAG_TWIST < a.mods.dials.len() { a.mods.dials[i - DRAG_TWIST] } else { 0.0 }
 }
 
-fn App.letters(a: App) -> u64 { a.query.len() + a.hunt.len() + a.draft.len() + a.market.text.len() + a.gate.id.len() + a.gate.secret.len() + a.probe.text.len() }
+fn App.letters(a: App) -> u64 { a.query.len() + a.hunt.len() + a.draft.len() + a.market.text.len() + a.gate.id.len() + a.gate.secret.len() + a.probe.text.len() + a.edit.draft.len() }
 
 fn App.sense(a: App, t: Touch) -> Sense {
     let flags: Vec<f64> = []
@@ -58,6 +58,7 @@ fn App.ring_out(mut a: App, id: u32) needs { Mac } {
 fn App.touching(a: App, r: Room) -> u64 {
     if a.meter_at(r) is .Some(_) { return NOWHERE }
     if a.on_crown() { return a.crown_at(r) ?? NOWHERE }
+    if a.screen is .Edit { return a.lever_at(r) }
     if a.screen is .Load { return if a.side_at(r) is .Some(s) { DRAG_ASIDE + s.handle.code() } else { NOWHERE } }
     if a.panel is .Mods && !a.retro() { if a.preset_heat(r) is .Some(id) { return id } }
     if a.spot_at(r) is .Some(id) { return id }

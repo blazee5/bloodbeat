@@ -332,6 +332,17 @@ static struct {
     _Atomic uint64_t heard_us;
 } a = { .lock = OS_UNFAIR_LOCK_INIT, .shelf = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .veil_low = 22049.0f, .low = { .cut = 22049.0f }, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
 
+enum { SCAN_RATE = 16000, SCAN_STEP = 64 };
+
+typedef struct { uint32_t turn; char path[]; } Scan;
+
+static struct {
+    os_unfair_lock lock;
+    _Atomic uint32_t turn;
+    float *peaks;
+    uint32_t len;
+} w = { .lock = OS_UNFAIR_LOCK_INIT };
+
 double bc_now(void) { return CACurrentMediaTime(); }
 
 int64_t bc_wall(void) { return time(NULL); }
@@ -1099,7 +1110,7 @@ void bc_pick(uint32_t folder) {
         panel.canChooseDirectories = folder;
         panel.canChooseFiles = !folder;
         NSMutableArray<UTType *> *kinds = [NSMutableArray array];
-        for (NSString *end in @[ @"osz", @"osk", @"osr" ]) {
+        for (NSString *end in @[ @"osz", @"osk", @"osr", @"mp3", @"ogg", @"wav", @"jpg", @"jpeg", @"png" ]) {
             UTType *kind = [UTType typeWithFilenameExtension:end];
             if (kind) [kinds addObject:kind];
         }
@@ -1983,6 +1994,58 @@ uint32_t bc_sample_file(const uint8_t *path, size_t len) {
     a.samples[a.samples_len] = realloc(data, have * 8);
     a.lengths[a.samples_len] = (uint32_t)have;
     return a.samples_len++;
+}
+
+static void scan(Scan *s) {
+    double pad = 0.0;
+    Plain plain = { 0 };
+    ExtAudioFileRef file = open_song(s->path, SCAN_RATE, &pad, &plain);
+    float chunk[CHUNK * 2], *peaks = NULL;
+    size_t at = (size_t)llround(pad * SCAN_RATE), len = 0, room = 0;
+    while (file && atomic_load(&w.turn) == s->turn) {
+        UInt32 n = CHUNK;
+        AudioBufferList list = { 1, { { 2, sizeof chunk, chunk } } };
+        if (ExtAudioFileRead(file, &n, &list) || n == 0) break;
+        size_t want = (at + n) / SCAN_STEP + 1;
+        if (want > room) {
+            peaks = realloc(peaks, want * 2 * sizeof *peaks);
+            memset(peaks + room, 0, (want * 2 - room) * sizeof *peaks);
+            room = want * 2;
+        }
+        for (UInt32 i = 0; i < n; i++, at++) peaks[at / SCAN_STEP] = MAX(peaks[at / SCAN_STEP], fabsf(chunk[i * 2] + chunk[i * 2 + 1]) * 0.5f);
+        len = want;
+    }
+    close_song(file, &plain);
+    os_unfair_lock_lock(&w.lock);
+    if (atomic_load(&w.turn) == s->turn) {
+        w.peaks = peaks;
+        w.len = len ? (uint32_t)len : 1;
+        peaks = NULL;
+    }
+    os_unfair_lock_unlock(&w.lock);
+    free(peaks);
+    free(s);
+}
+
+void bc_scan(const uint8_t *path, size_t len) {
+    os_unfair_lock_lock(&w.lock);
+    uint32_t turn = atomic_fetch_add(&w.turn, 1) + 1;
+    free(w.peaks);
+    w.peaks = NULL;
+    w.len = 0;
+    os_unfair_lock_unlock(&w.lock);
+    Scan *s = calloc(1, sizeof *s + len + 1);
+    s->turn = turn;
+    memcpy(s->path, path, len);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ scan(s); });
+}
+
+uint32_t bc_scanned(float *out, size_t n) {
+    os_unfair_lock_lock(&w.lock);
+    uint32_t len = w.len;
+    if (w.peaks) memcpy(out, w.peaks, MIN(n, len) * sizeof *out);
+    os_unfair_lock_unlock(&w.lock);
+    return len;
 }
 
 void bc_loop(uint32_t slot, uint32_t id, float gain, float pan) {

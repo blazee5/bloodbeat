@@ -113,7 +113,7 @@ pub fn Library.gather(roots: Vec<str>, home: str) -> Library needs { std.sys.Env
         for p in unlike(more.pasts, l.pasts) { l.pasts.push(p.clone()) }
         l.join(more)
     }
-    l.join(Library { songs: read_folders("${folder(home)}/Songs") })
+    l.join(Library { songs: read_folders("${folder(home)}/Songs", true) })
     l.add_own_skins(home)
     l.songs.sort_by { a, b => earlier(a, b) }
     l

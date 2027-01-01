@@ -92,7 +92,7 @@ fn Wire.fetch(w: Wire, e: Trip) -> (Vec<Song>, str) needs { std.sys.Fs, std.sys.
         std.sys.IoError { .. } => fail .Disk
         _ => fail .Damaged
     }
-    let songs = read_folder(dir)
+    let songs = read_folder(dir, false)
     if songs.is_empty() {
         drop_file(dir)
         fail .Damaged

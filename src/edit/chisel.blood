@@ -1,0 +1,376 @@
+namespace bloosu
+
+const DIVISORS: [u64; 9] = [1, 2, 3, 4, 6, 8, 12, 16, 5]
+const SAME_TIME: f64 = 2.0
+const NEARLY: f64 = 0.001
+const REST_AFTER: f64 = 200.0
+const REST_BEFORE: f64 = 450.0
+const SHORTEST_REST: f64 = 650.0
+
+pub fn Beatmap.snapped(m: Beatmap, at: f64, divisor: u64) -> f64 {
+    let b = m.beat_of(at)
+    let step = b.length / divisor.to_f64()
+    let on = b.at + ((at - b.at) / step).round() * step
+    for next in m.beats { if next.at > b.at && on > next.at - NEARLY { return next.at } }
+    on.round()
+}
+
+pub fn Beatmap.beside(m: Beatmap, at: f64, divisor: u64, ahead: bool) -> f64 {
+    let b = m.beat_of(if ahead { at } else { at - 1.0 })
+    let step = b.length / divisor.to_f64()
+    let n = (at - b.at) / step
+    let slack = 1.0 / step
+    let to = b.at + (if ahead { (n + slack).floor() + 1.0 } else { (n - slack).ceil() - 1.0 }) * step
+    if ahead { for next in m.beats { if next.at > b.at && next.at > at + 1.0 && to > next.at { return next.at } } }
+    to.round()
+}
+
+pub fn Beatmap.stride(m: Beatmap, at: f64, divisor: u64) -> f64 { 100.0 * m.multiplier * m.pace_at(at).rate / divisor.to_f64() }
+
+pub fn Beatmap.fitting(m: Beatmap, at: f64, divisor: u64, whole: f64) -> f64 {
+    let step = m.stride(at, divisor)
+    (whole / step + NEARLY).floor().max(1.0) * step
+}
+
+pub fn Beatmap.room_for_rest(m: Beatmap, at: f64) -> Option<Rest> {
+    let from = std.f64.NEG_INFINITY
+    let to = std.f64.INFINITY
+    for o in m.objects {
+        if o.start <= at { from = from.max(o.end) } else {
+            to = o.start
+            break
+        }
+    }
+    if !from.is_finite() || !to.is_finite() { return .None }
+    let rest = Rest { from: from + REST_AFTER, to: to - m.preempt.max(REST_BEFORE) }
+    if rest.to - rest.from < SHORTEST_REST { .None } else { .Some(rest) }
+}
+
+pub fn Craft.chosen(c: Craft) -> Vec<u64> { [i for i in 0..c.notes.len() if c.notes[i].held] }
+
+pub fn Craft.choose_all(mut c: Craft, on: bool) { for i in 0..c.notes.len() { c.notes[i].held = on } }
+
+pub fn Craft.choose(mut c: Craft, i: u64, more: bool) {
+    if !more {
+        c.choose_all(false)
+        c.notes[i].held = true
+    } else { c.notes[i].held = !c.notes[i].held }
+}
+
+pub fn Craft.put(mut c: Craft, move n: Chip) {
+    let lanes = if c.mode == MANIA { c.lanes() } else { 1 }
+    c.notes = [one.clone() for one in c.notes if (one.at - n.at).abs() >= SAME_TIME || lane_of(one.place.x, lanes) != lane_of(n.place.x, lanes)]
+    c.notes.push(move n)
+    c.sort()
+}
+
+pub fn Craft.drop_chosen(mut c: Craft) { c.notes = [n.clone() for n in c.notes if !n.held] }
+
+fn P.within(p: P) -> P { P { x: p.x.clamp(0.0, WIDE), y: p.y.clamp(0.0, TALL) } }
+
+fn Chip.points(n: Chip) -> Vec<P> { if n.kind is .Slider { [k.at for k in n.knots] } else { [n.place] } }
+
+fn bounds(points: Vec<P>) -> (P, P) {
+    let (low, high) = (points[0], points[0])
+    for p in points {
+        low = P { x: low.x.min(p.x), y: low.y.min(p.y) }
+        high = P { x: high.x.max(p.x), y: high.y.max(p.y) }
+    }
+    (low, high)
+}
+
+fn hemmed(by: f32, low: f32, high: f32, most: f32) -> f32 { by.max(-low.max(0.0)).min((most - high).max(0.0)) }
+
+fn Craft.held_points(c: Craft) -> Vec<P> {
+    let out: Vec<P> = []
+    for n in c.notes { if n.held && !(n.kind is .Spinner) { for p in n.points() { out.push(p) } } }
+    out
+}
+
+pub fn Chip.each(mut n: Chip, to: |P| -> P) {
+    if n.kind is .Spinner { return }
+    n.place = to(n.place)
+    for i in 0..n.knots.len() { n.knots[i].at = to(n.knots[i].at) }
+}
+
+pub fn Craft.slide(mut c: Craft, by: P) {
+    let points = c.held_points()
+    if points.is_empty() { return }
+    let (low, high) = bounds(points)
+    let way = P { x: hemmed(by.x, low.x, high.x, WIDE), y: hemmed(by.y, low.y, high.y, TALL) }
+    for i in 0..c.notes.len() { if c.notes[i].held { c.notes[i].each() { p => p.plus(way) } } }
+}
+
+pub fn Craft.flip(mut c: Craft, across: bool) { for i in 0..c.notes.len() { if c.notes[i].held { c.notes[i].each() { p => if across { P { x: WIDE - p.x, y: p.y } } else { P { x: p.x, y: TALL - p.y } } } } } }
+
+pub fn Craft.turn(mut c: Craft, right: bool) {
+    let points = c.held_points()
+    if points.is_empty() { return }
+    let (low, high) = bounds(points)
+    let hub = low.plus(high).times(0.5)
+    for i in 0..c.notes.len() {
+        if c.notes[i].held { c.notes[i].each() { p =>
+            let d = p.minus(hub)
+            hub.plus(if right { P { x: -d.y, y: d.x } } else { P { x: d.y, y: -d.x } })
+        } }
+    }
+    let (left, far) = bounds(c.held_points())
+    let back = P { x: (-left.x).max(0.0) - (far.x - WIDE).max(0.0), y: (-left.y).max(0.0) - (far.y - TALL).max(0.0) }
+    for i in 0..c.notes.len() { if c.notes[i].held { c.notes[i].each() { p => p.plus(back) } } }
+}
+
+pub fn Craft.delay(mut c: Craft, by: f64) {
+    let first = std.f64.INFINITY
+    for n in c.notes { if n.held { first = first.min(n.at) } }
+    let step = by.max(-first)
+    for i in 0..c.notes.len() {
+        if c.notes[i].held {
+            c.notes[i].at = (c.notes[i].at + step).round()
+            c.notes[i].end = (c.notes[i].end + step).round()
+        }
+    }
+    c.sort()
+}
+
+pub fn Craft.renew(mut c: Craft) {
+    let all = true
+    for n in c.notes { if n.held { all = all && n.fresh } }
+    for i in 0..c.notes.len() {
+        if c.notes[i].held {
+            c.notes[i].fresh = !all
+            c.notes[i].skip = 0
+        }
+    }
+}
+
+fn Chip.sounds(n: Chip, node: Option<u64>) -> u8 {
+    if !(n.kind is .Slider) { return n.sound }
+    if node is .Some(k) { return if k < n.edges.len() { n.edges[k] } else { 0 } }
+    let out = n.sound
+    for e in n.edges { out = out & e }
+    out
+}
+
+pub fn Craft.ring(mut c: Craft, bit: u8, node: Option<u64>) {
+    let all = true
+    for n in c.notes { if n.held { all = all && n.sounds(node) & bit != 0 } }
+    for i in 0..c.notes.len() {
+        if !c.notes[i].held { continue }
+        if node.is_none() || !(c.notes[i].kind is .Slider) { c.notes[i].sound = if all { c.notes[i].sound & (255 - bit) } else { c.notes[i].sound | bit } }
+        for k in 0..c.notes[i].edges.len() { if node is .None || node == .Some(k) { c.notes[i].edges[k] = if all { c.notes[i].edges[k] & (255 - bit) } else { c.notes[i].edges[k] | bit } } }
+    }
+}
+
+pub fn Craft.stock(mut c: Craft, bank: u8, more: bool, node: Option<u64>) {
+    for i in 0..c.notes.len() {
+        if !c.notes[i].held { continue }
+        if node.is_none() || !(c.notes[i].kind is .Slider) { if more { c.notes[i].sample.more = bank } else { c.notes[i].sample.hit = bank } }
+        for k in 0..c.notes[i].banks.len() { if node is .None || node == .Some(k) { if more { c.notes[i].banks[k].more = bank } else { c.notes[i].banks[k].hit = bank } } }
+    }
+}
+
+pub fn Chip.repeat(mut n: Chip, spans: u64) {
+    n.spans = std.num.max(spans, 1)
+    while n.edges.len() > n.spans + 1 { let _ = n.edges.pop() ?? 0 }
+    while n.banks.len() > n.spans + 1 { let _ = n.banks.pop() ?? Bank {} }
+    while n.edges.len() < n.spans + 1 { n.edges.push(if n.edges.is_empty() { n.sound } else { n.edges[n.edges.len() - 1] }) }
+    while n.banks.len() < n.spans + 1 { n.banks.push(if n.banks.is_empty() { Bank { hit: n.sample.hit, more: n.sample.more } } else { n.banks[n.banks.len() - 1] }) }
+}
+
+pub fn reshaped(knots: Vec<Knot>, version: u64) -> Vec<Knot> {
+    let out = knots.clone()
+    let n = out.len()
+    let starts: Vec<u64> = [i for i in 0..n if i == 0 || (out[i].shape.is_some() && i + 1 < n)]
+    out[n - 1].shape = .None
+    for s in 0..starts.len() {
+        let from = starts[s]
+        let to = if s + 1 < starts.len() { starts[s + 1] } else { n - 1 }
+        let count = to - from + 1
+        let own = out[from].shape ?? .Bezier
+        let alone = starts.len() == 1
+        let shape: Shape = if own is .Catmull { .Catmull } else if count == 3 && (alone || version >= LAZER) && (alone || own is .Arc) { .Arc } else if count == 2 && alone { .Linear } else { .Bezier }
+        out[from].shape = .Some(shape)
+    }
+    out
+}
+
+pub fn Chip.whole(n: Chip) -> f64 {
+    let bare = [Knot { at: k.at.minus(n.place), shape: k.shape } for k in n.knots]
+    if bare.len() < 2 { 0.0 } else { Curve.build(bare, .None).distance() }
+}
+
+pub fn Chip.shape(mut n: Chip, m: Beatmap, divisor: u64) {
+    n.knots = reshaped(n.knots, m.version)
+    n.place = n.knots[0].at
+    n.length = m.fitting(n.at, divisor, n.whole())
+}
+
+pub fn Chip.break_at(mut n: Chip, i: u64) {
+    if i == 0 || i + 1 >= n.knots.len() { return }
+    n.knots[i].shape = if n.knots[i].shape is .Some(_) { .None } else { .Some(.Bezier) }
+}
+
+pub fn Chip.drop_knot(mut n: Chip, i: u64) {
+    if n.knots.len() <= 2 { return }
+    let first = n.knots[0].shape
+    n.knots.remove(i) ?? return
+    if i == 0 { n.knots[0].shape = first }
+}
+
+pub fn Chip.add_knot(mut n: Chip, p: P) {
+    let (best, near): (u64, f32) = (n.knots.len() - 1, std.f32.INFINITY)
+    for i in 1..n.knots.len() {
+        let far = p.beside(n.knots[i - 1].at, n.knots[i].at)
+        if far < near {
+            best = i
+            near = far
+        }
+    }
+    n.knots.insert(best, Knot { at: p }) ?? ()
+}
+
+pub fn P.beside(p: P, a: P, b: P) -> f32 {
+    let way = b.minus(a)
+    let size = way.square()
+    if size <= 0.0 { return p.far(a) }
+    let d = p.minus(a)
+    p.far(a.plus(way.times(((d.x * way.x + d.y * way.y) / size).clamp(0.0, 1.0))))
+}
+
+pub fn Craft.copied(c: Craft) -> Vec<Chip> { [n.clone() for n in c.notes if n.held] }
+
+pub fn Craft.paste(mut c: Craft, clip: Vec<Chip>, at: f64) {
+    if clip.is_empty() { return }
+    c.choose_all(false)
+    let by = at - clip[0].at
+    for one in clip {
+        let n = one.clone()
+        n.at = (n.at + by).round()
+        n.end = (n.end + by).round()
+        n.held = true
+        n.raw = ""
+        n.seal = ""
+        c.put(move n)
+    }
+}
+
+pub fn Craft.peg_at(c: Craft, at: f64, red: bool) -> Option<u64> {
+    let out: Option<u64> = .None
+    for i in 0..c.marks.len() { if c.marks[i].red == red && c.marks[i].at <= at + 0.5 { out = .Some(i) } }
+    out
+}
+
+pub fn Craft.add_peg(mut c: Craft, at: f64, red: bool) -> u64 {
+    let like: Option<u64> = .None
+    for i in 0..c.marks.len() { if c.marks[i].at <= at + 0.5 { like = .Some(i) } }
+    let p = if like is .Some(i) { c.marks[i].clone() } else { Peg { at } }
+    if red { p.beat = if c.peg_at(at, true) is .Some(i) { c.marks[i].beat } else { 500.0 } } else if p.red { p.beat = -100.0 }
+    p.red = red
+    p.at = at
+    p.raw = ""
+    p.seal = ""
+    for i in 0..c.marks.len() {
+        if c.marks[i].red == red && (c.marks[i].at - at).abs() < 0.5 { return i }
+    }
+    c.marks.push(move p)
+    c.sort()
+    for i in 0..c.marks.len() { if c.marks[i].red == red && c.marks[i].at == at { return i } }
+    0
+}
+
+fn Peg.carried(p: Peg, old: Peg, at: f64) -> f64 {
+    let k = (at - old.at) / old.beat
+    for part in [16.0f64, 12.0] {
+        let on = (k * part).round() / part
+        if ((k - on) * old.beat).abs() < SAME_TIME {
+            k = on
+            break
+        }
+    }
+    (p.at + k * p.beat).round()
+}
+
+pub fn Craft.rebeat(mut c: Craft, i: u64, old: Peg) {
+    let p = c.marks[i].clone()
+    if !p.red || (p.at == old.at && p.beat == old.beat) { return }
+    let (from, to) = (std.f64.NEG_INFINITY, std.f64.INFINITY)
+    for k in 0..c.marks.len() {
+        if k == i || !c.marks[k].red { continue }
+        if c.marks[k].at < old.at { from = old.at - 1.0 } else if c.marks[k].at > old.at { to = to.min(c.marks[k].at - 1.0) }
+    }
+    for n in mut c.notes {
+        if n.at < from || n.at >= to { continue }
+        n.at = p.carried(old, n.at)
+        n.end = p.carried(old, n.end)
+    }
+    for m in mut c.marks { if !m.red && m.at >= from && m.at < to { m.at = p.carried(old, m.at) } }
+    for r in mut c.rests { if r.from >= from && r.from < to { r = Rest { from: p.carried(old, r.from), to: p.carried(old, r.to) } } }
+    let stakes = c.stakes()
+    if !stakes.is_empty() { c.restake([if at >= from && at < to { p.carried(old, at) } else { at } for at in stakes]) }
+    let heard = real(c.told("[General]", "PreviewTime")) ?? -1.0
+    if heard >= 0.0 && heard >= from && heard < to { c.tell("[General]", "PreviewTime", digits(p.carried(old, heard).max(0.0))) }
+}
+
+pub fn Craft.sidle(mut c: Craft, by: i64) {
+    let lanes = c.lanes()
+    let held = [lane_of(n.place.x, lanes).to_i64() for n in c.notes if n.held]
+    if held.is_empty() { return }
+    let (low, high) = (held[0], held[0])
+    for lane in held {
+        low = std.num.min(low, lane)
+        high = std.num.max(high, lane)
+    }
+    let step = std.num.clamp(by, -low, lanes.to_i64() - 1 - high)
+    for n in mut c.notes { if n.held { n.place.x = lane_x((lane_of(n.place.x, lanes).to_i64() + step).to_u64(), lanes) } }
+}
+
+pub fn Craft.rim(mut c: Craft) {
+    let all = true
+    for n in c.notes { if n.held && n.kind is .Circle { all = all && n.sound & KATS != 0 } }
+    for n in mut c.notes { if n.held && n.kind is .Circle { n.sound = if all { n.sound & (255 - KATS) } else { n.sound | 8 } } }
+}
+
+pub fn Chip.stretch(mut n: Chip, m: Beatmap, end: f64) {
+    n.end = end.round().max(n.at + 1.0)
+    if !(n.kind is .Slider) { return }
+    if m.mode == MANIA {
+        n.kind = .Hold
+        n.knots = []
+        return
+    }
+    n.repeat(1)
+    n.length = (n.end - n.at + 0.01) * 100.0 * m.multiplier * m.pace_at(n.at).rate / m.beat_of(n.at).length
+    n.place = CENTRE
+    n.knots = [Knot { at: CENTRE, shape: .Some(.Linear) }, Knot { at: P { x: CENTRE.x + n.length.to_f32().clamp(1.0, CENTRE.x).ceil(), y: CENTRE.y } }]
+}
+
+pub fn Peg.bpm(p: Peg) -> f64 { 60000.0 / p.beat }
+
+pub fn Peg.speed(p: Peg) -> f64 { if p.beat < 0.0 { -100.0 / p.beat } else { 1.0 } }
+
+pub fn Craft.mend_rests(mut c: Craft, m: Beatmap) -> bool {
+    let n = c.rests.len()
+    c.rests = [r for r in c.rests if !m.overlaps(r)]
+    c.rests.len() != n
+}
+
+fn Beatmap.overlaps(m: Beatmap, r: Rest) -> bool {
+    for o in m.objects { if o.end >= r.from && o.start <= r.to { return true } }
+    false
+}
+
+pub fn tapped_beat(taps: Vec<f64>) -> Option<(f64, f64)> {
+    let n = taps.len()
+    if n < 4 { return .None }
+    let count = n.to_f64()
+    let (ks, ts, kk, kt): (f64, f64, f64, f64) = (0.0, 0.0, 0.0, 0.0)
+    for i in 0..n {
+        let k = i.to_f64()
+        ks += k
+        ts += taps[i]
+        kk += k * k
+        kt += k * taps[i]
+    }
+    let beat = (count * kt - ks * ts) / (count * kk - ks * ks)
+    if beat <= 0.0 { .None } else { .Some((beat, (ts - beat * ks) / count)) }
+}

@@ -1,6 +1,6 @@
 namespace bloosu
 
-const PLANKS: [[(str, u32); 4]; 2] = [[("Play", ICON_CIRCLE), ("Add map", ICON_FOLDER), ("Options", ICON_TICKS), ("Exit", ICON_DOOR)], [("Solo", ICON_RING), ("Random", ICON_RANDOM), ("Back", ICON_LEFT), ("", ICON_LEFT)]]
+const PLANKS: [[(str, u32); 4]; 2] = [[("Play", ICON_CIRCLE), ("Edit", ICON_BRUSH), ("Options", ICON_TICKS), ("Exit", ICON_DOOR)], [("Solo", ICON_RING), ("Random", ICON_RANDOM), ("Add map", ICON_FOLDER), ("Back", ICON_LEFT)]]
 const PLANK_ENDS: [(f32, f32); 4] = [(392.0, -0.25), (411.0, -0.1), (411.0, 0.1), (392.0, 0.25)]
 const PLANK_TALL: f32 = 84.0
 const PLANK_STEP: f32 = 104.0
@@ -33,14 +33,10 @@ const TIPS: [str; 20] = [
     "Hold the smoke key, C at first, to draw with smoke while you play.",
 ]
 
-fn planks(lining: bool) -> u64 { if lining { 3 } else { 4 } }
-
-fn plank_shape(lining: bool, i: u64) -> (f32, f32) { PLANK_ENDS[if lining && i == 2 { 3 } else { i }] }
-
 fn App.plank_area(a: App, r: Room, lining: bool, i: u64) -> Area {
     let s = r.sheet()
-    let y = s.h / 2.0 + (i.to_f32() - (planks(lining) - 1).to_f32() / 2.0) * PLANK_STEP - PLANK_TALL / 2.0
-    s.area(s.w / 2.0 + COOKIE.0, y, plank_shape(lining, i).0 - COOKIE.0 + PLANK_GROWS * a.springs[SPOT_STRIP + i].at, PLANK_TALL)
+    let y = s.h / 2.0 + (i.to_f32() - (PLANK_ENDS.len() - 1).to_f32() / 2.0) * PLANK_STEP - PLANK_TALL / 2.0
+    s.area(s.w / 2.0 + COOKIE.0, y, PLANK_ENDS[i].0 - COOKIE.0 + PLANK_GROWS * a.springs[SPOT_STRIP + i].at, PLANK_TALL)
 }
 
 fn juke_area(r: Room, i: u64) -> Area {
@@ -67,7 +63,7 @@ fn App.foyer_spots(a: App, r: Room) -> Vec<Button> {
         out.push(Button { id: SPOT_REEL, area: reel_area(r), lean: false })
     }
     for one in a.release_spots(r) { out.push(one) }
-    if a.opened { for i in 0..planks(a.lining) { out.push(Button { id: SPOT_STRIP + i, area: a.plank_area(r, a.lining, i), lean: false }) } }
+    if a.opened { for i in 0..PLANK_ENDS.len() { out.push(Button { id: SPOT_STRIP + i, area: a.plank_area(r, a.lining, i), lean: false }) } }
     out
 }
 
@@ -76,13 +72,14 @@ fn App.do_plank(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
         match i {
             0 => a.to_select(),
             1 => a.shuffle(),
+            2 => Mac.pick(0),
             _ => { a.lining = false }
         }
         return
     }
     match i {
         0 => { a.lining = true }
-        1 => Mac.pick(0),
+        1 => a.to_craft(),
         2 => a.toggle_panel(.Options),
         _ => { a.quit = true }
     }
@@ -192,14 +189,14 @@ fn App.draw_planks(a: App, mut c: Paint, s: Sheet, lining: bool, shown: f32) nee
     if shown <= 0.01 { return }
     let veil = c.veil
     let tone = a.dye().plank
-    for i in 0..planks(lining) {
+    for i in 0..PLANK_ENDS.len() {
         let id = SPOT_STRIP + i
         let k = soften(stagger(shown, i))
         let warm = if lining == a.lining { a.warm[id] } else { 0.0 }
         let area = a.plank_area(c.room, lining, i)
         let end = area.x + area.w * k
         c.veil = veil * k
-        c.shadow(Area { x: area.x, y: area.y, w: area.w * k, h: area.h }, 5.0 * s.k, 0.0, mixed(lit(tone, warm * 1.4), WHITE, 0.4 * a.heat(id).flash * on(lining == a.lining)), plank_shape(lining, i).1)
+        c.shadow(Area { x: area.x, y: area.y, w: area.w * k, h: area.h }, 5.0 * s.k, 0.0, mixed(lit(tone, warm * 1.4), WHITE, 0.4 * a.heat(id).flash * on(lining == a.lining)), PLANK_ENDS[i].1)
         let y = area.y + area.h / 2.0
         c.tilt = 0.18
         c.write(PLANKS[if lining { 1 } else { 0 }][i].0, P { x: end - (area.w - (302.0 + 12.0 * warm) * s.k), y: y - 4.0 * s.k }, s.letter(43.0), .Plain, WHITE, 0.0)

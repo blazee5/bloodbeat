@@ -1,0 +1,123 @@
+namespace bloosu
+
+const SONG_ENDS: [str; 3] = [".mp3", ".ogg", ".wav"]
+const BACK_ENDS: [str; 3] = [".jpg", ".jpeg", ".png"]
+
+pub fn is_one_of(path: str, ends: [str]) -> bool {
+    for e in ends { if plain(path).ends_with(e) { return true } }
+    false
+}
+
+pub fn leaf_of(path: str) -> str {
+    let parts = path.replace("\\", "/").split("/")
+    parts[parts.len() - 1].clone()
+}
+
+fn spare_folder(home: str, name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = "${folder(home)}/Songs/$name"
+    let n: u64 = 2
+    while std.sys.Fs.exists(dir)? {
+        dir = "${folder(home)}/Songs/$name ($n)"
+        n += 1
+    }
+    dir
+}
+
+pub fn Craft.level_name(c: Craft) -> str { "${file_name("${c.told("[Metadata]", "Artist")} - ${c.told("[Metadata]", "Title")} (${c.told("[Metadata]", "Creator")}) [${c.told("[Metadata]", "Version")}]")}.osu" }
+
+pub fn Craft.song_name(c: Craft) -> str {
+    let (artist, title) = (c.told("[Metadata]", "Artist"), c.told("[Metadata]", "Title"))
+    stem_of(file_name(if artist.is_empty() { title } else { "$artist - $title" }))
+}
+
+fn Song.inner(s: Song, name: str) -> str {
+    let path = s.files.lookup(name) ?? ""
+    if !s.folder.is_empty() && path.starts_with("${s.folder}/") { path[s.folder.len() + 1..].clone() } else { name.clone() }
+}
+
+pub fn write_level(path: str, c: Craft) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.write_atomic(path, std.bytes.of_str(c.text()))? }
+
+pub fn copy_song(home: str, s: Song, c: Craft) -> (str, str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = spare_folder(home, c.song_name())?
+    std.sys.Fs.make_dir_all(dir)?
+    for name in s.files.keys_view() {
+        let inner = s.inner(name)
+        if name.ends_with(".osu") || !is_safe(inner) { continue }
+        let to = "$dir/$inner"
+        std.sys.Fs.make_dir_all(std.path.parent(to) ?? dir)?
+        std.sys.Fs.write_atomic(to, std.sys.Fs.read(s.files.lookup(name) ?? "")?)?
+    }
+    let file = "$dir/${c.level_name()}"
+    write_level(file, c)?
+    (dir, file)
+}
+
+pub fn own_twin(home: str, md5: str) -> Option<(str, str)> needs { std.sys.Fs } {
+    for dir in folders_in("${folder(home)}/Songs") {
+        for e in std.sys.Fs.list(dir) catch { std.sys.IoError { .. } => continue } {
+            if !plain(e.name).ends_with(".osu") { continue }
+            let bytes = std.sys.Fs.read("$dir/${e.name}") catch { std.sys.IoError { .. } => continue }
+            if std.enc.hex_str(std.crypto.md5(bytes)) == md5 { return .Some((dir.clone(), "$dir/${e.name}")) }
+        }
+    }
+    .None
+}
+
+pub fn guessed(path: str) -> (str, str) {
+    let leaf = leaf_of(path)
+    let name = if is_one_of(leaf, SONG_ENDS) { leaf[..leaf.len() - 4].clone() } else { leaf.clone() }
+    let at = name.find(" - ") ?? name.len()
+    if at == name.len() { ("", name) } else { (name[..at].trim(), name[at + 3..].trim()) }
+}
+
+pub fn plant(home: str, path: str, by: str) -> (str, str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c = Craft.read(BLANK_MAP) catch { _ => Craft {} }
+    let (artist, title) = guessed(path)
+    let sound = "audio${plain(path)[path.len() - 4..]}"
+    c.tell("[General]", "AudioFilename", sound)
+    for (key, value) in [("Title", title.clone()), ("TitleUnicode", title), ("Artist", artist.clone()), ("ArtistUnicode", artist), ("Creator", by.clone())] { c.tell("[Metadata]", key, value) }
+    let bytes = std.sys.Fs.read(path)?
+    let dir = spare_folder(home, c.song_name())?
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.Fs.write_atomic("$dir/$sound", bytes)?
+    let file = "$dir/${c.level_name()}"
+    write_level(file, c)?
+    (dir, file)
+}
+
+pub fn Craft.detach(mut c: Craft) {
+    c.tell("[Metadata]", "BeatmapID", "0")
+    c.tell("[Metadata]", "BeatmapSetID", "-1")
+}
+
+pub fn Craft.sibling(c: Craft, taken: Vec<str>, copy: bool) -> Craft {
+    let next = c.clone()
+    let word = if copy { "${c.told("[Metadata]", "Version")} copy" } else { "New" }
+    let name = word.clone()
+    let n: u64 = 2
+    while taken.contains(name) {
+        name = "$word $n"
+        n += 1
+    }
+    next.tell("[Metadata]", "Version", name)
+    next.tell("[Metadata]", "BeatmapID", "0")
+    if !copy {
+        next.notes = []
+        next.rests = []
+        next.marks = [m.clone() for m in c.marks if m.red]
+    }
+    next
+}
+
+pub fn pack_song(home: str, dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, zip.Error } {
+    let archive = zip.Archive.new()
+    let files = listed(dir)
+    for name in files.keys_view() {
+        let path = files.lookup(name) ?? ""
+        archive.put(path[dir.len() + 1..], std.sys.Fs.read(path)?, if name.ends_with(".osu") || name.ends_with(".osb") { .Deflated } else { .Stored })?
+    }
+    let out = "${folder(home)}/exports/${leaf_of(dir)}.osz"
+    std.sys.Fs.make_dir_all("${folder(home)}/exports")?
+    std.sys.Fs.write_atomic(out, archive.to_bytes())?
+    out
+}

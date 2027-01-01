@@ -29,6 +29,7 @@ fn App.ask_of(a: App, d: Deed, ours: bool) -> Ask {
         .Pile => Ask { word: if a.pile.is_empty() { "Show One Collection" } else { "Show All Beatmaps" }, tone: ASK_VIOLET },
         .Clear => Ask { word: "Clear local scores", tone: ASK_VIOLET },
         .Settings => Ask { word: "Options", tone: ASK_RED },
+        .Edit => Ask { word: "Edit", tone: ASK_RED },
         .Song => Ask { word: if ours { "Delete all difficulties" } else { "Hide all difficulties" }, tone: ASK_RED },
         .Level => Ask { word: "Hide only this difficulty", tone: ASK_RED },
         .Restore => Ask { word: "Show hidden beatmaps (${a.hidden.len()})", tone: ASK_GREEN },

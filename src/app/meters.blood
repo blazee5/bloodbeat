@@ -88,7 +88,7 @@ fn App.wheel_is_free(a: App) -> bool {
     match a.screen {
         .Menu | .Results | .Load => a.panel is .None,
         .Play => (!a.in_action() || a.settings.wheel) && (a.retro() || a.group_at(a.room) is .None),
-        .Intro | .Select => false,
+        .Intro | .Select | .Edit => false,
     }
 }
 

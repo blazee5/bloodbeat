@@ -116,6 +116,7 @@ fn App.tint(mut a: App, r: Room) {
         .Select => (if a.settings.soft && !old { 1.0 } else { 0.0 }, if old { 0.92 } else { 0.72 }),
         .Load => (lerp(1.0, a.settings.blur.to_f32() * SOFTEST / r.w, seen), lerp(0.42, a.settings.light.to_f32(), seen)),
         .Play => (a.play.blur(a.settings, r), a.play.lit_at(a.settings, a.play.game.now) * (if a.halt is .Falling | .Failed { 0.4 } else { 1.0 })),
+        .Edit => (0.0, 0.25),
         .Results => if old { (0.0, if a.pic("ranking-panel") is .Some(_) { 0.6 } else { 0.45 }) } else { (1.0, 0.45) },
     }
     a.soft = glide(a.soft, soft, a.passed, 0.11)

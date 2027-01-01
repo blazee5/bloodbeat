@@ -45,6 +45,27 @@ open a file in the same place, or open the file with Bloosu. Maps are unpacked i
 
 On Linux this needs `curl`, which Windows and macOS already have.
 
+### Editor
+
+Bloosu makes and changes maps of all four modes. Press edit in the menu and choose a map, or right click a map in song select
+and choose Edit. For a new map, drop an `.mp3`, `.ogg` or `.wav` file on the menu or on song select.
+
+1. **Setup**: the names, the mode, the difficulty numbers, the combo colours and the preview point. New difficulties start empty
+   or as a copy, and a difficulty of your own map can be deleted. Drop a picture or another song on the editor to change the
+   background or the song.
+2. **Timing**: play the song and tap T to the beat, then correct the BPM and the time of the first beat by ear with the
+   metronome, or by eye with the wave of the song. The notes follow the beat unless you turn off "Move the notes with the
+   beat". Speed points change the slider speed, the volume, the sounds and kiai.
+3. **Compose**: place the notes, and drag them on the field or on the timeline at the top. Taiko and mania have a field that
+   scrolls. Catch is placed on the field of osu!, and its fruits fall beside it as in the game. Test plays the map from the
+   place where you are.
+
+Choose the mode before the first note: a difficulty with notes can only go from osu! to catch and back.
+
+Your maps are kept in the `Songs` folder next to your settings. A map of osu! is never changed: the first save makes a
+copy of it there, with the difficulty you edited. Export packs a map into an `.osz` file in the `exports` folder, for
+osu! and for other players.
+
 ### Account
 
 Signing in is optional. It shows your name, avatar, rank and pp, and opens the online rankings in song select. Click Guest at
@@ -102,6 +123,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - `src/taiko`: the taiko mode: its maps, rules, stars and drawing
 - `src/catch`: the catch mode: its maps, rules, stars and drawing
 - `src/files`: reading the libraries of osu!, `.osz` files and replays
+- `src/edit`: the editor: reading and writing `.osu` files, the field, the timeline, timing and setup
 - `src/net`: the map mirror, signing in to osu! and downloads
 - `host`: the window, graphics, sound and video of each system in C and Objective-C, with fonts and sounds
 - `server`: the Cloudflare Worker that keeps the secret of the shared OAuth application
@@ -151,6 +173,9 @@ Mac and takes the blood from `host/host_mac.m`.
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
 - storyboards with their animations, triggers and sounds
 - maps from osu!lazer, osu!stable and `.osz` files; maps you get in osu! while Bloosu is open appear by themselves
+- an editor of maps for all four modes: circles, sliders of lines, arcs and Bézier curves, spinners, hits, drum rolls, swells,
+  mania notes and holds, breaks, hit sounds for each edge of a slider, timing, difficulties, combo colours, bookmarks, undo, a
+  test from any place, and export to `.osz`
 - delete maps you added, hide any map or difficulty, and clear the scores made in Bloosu
 - a search for maps online, with previews and downloads; in the look of osu!stable it is osu!direct
 - your osu! profile in the menu, and in song select in the look of osu!stable
@@ -284,6 +309,40 @@ Mac and takes the blood from `host/host_mac.m`.
 | on the results: ` or Space | play again |
 | on the results: F2 | save the replay as an `.osr` file |
 
+| In the editor | |
+|---|---|
+| F1, F2, F4 | setup, compose, timing |
+| F5 | test the map from here; Esc, then Back to the editor, ends the test |
+| Space or C | play and pause |
+| Z, X, V | go to the start, play from the start, go to the end |
+| ← and →, or the mouse wheel | one step of the beat divisor back or forward |
+| ↑ and ↓ | one beat back or forward |
+| Ctrl and the mouse wheel | the beat divisor |
+| − and = | a longer or shorter part of the timeline |
+| Ctrl+S | save |
+| Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z | undo, and redo |
+| Ctrl+B | put a bookmark here or take it away |
+| Ctrl+← and Ctrl+→ with nothing chosen | the bookmark before or after |
+| 1, 2, 3, 4 | choose, circle, slider, spinner; in taiko choose, hit, drum roll, swell; in mania choose, note, hold |
+| slider: click, click the same place again, right click or Enter | add a point, make it a corner, end the slider |
+| spinner: click, go forward in time, click again | its start and its end |
+| drum roll, swell, hold: press and drag | its start and its end |
+| drag, or Ctrl+click | choose several notes, or one more |
+| right click | delete a note, or a point of the chosen slider |
+| Ctrl+click a chosen slider | add a point there, or turn a point into a corner and back |
+| drag the end of a slider on the timeline | repeats; the end of a spinner changes its length |
+| Ctrl+A, Ctrl+C, Ctrl+X, Ctrl+V, Delete | choose all, copy, cut, paste, delete |
+| J and K | move the chosen notes one step back or forward in time |
+| Ctrl+arrows | move them by one pixel; in mania Ctrl+← and Ctrl+→ move them by one lane |
+| Ctrl+H and Ctrl+J, Ctrl+, and Ctrl+. | mirror them, turn them by 90° |
+| Q | new combo |
+| W, E, R | whistle, finish, clap; for one edge after a click on it in the timeline |
+| taiko: W, E | the rim, a big note |
+| Shift or Alt with Q, W, E, R | the sound set of the hits or of the additions: auto, normal, soft, drum |
+| Y, G | snap to the distance, snap to the grid |
+| T, in timing | tap to the beat |
+| Esc | let go of the tool and of the notes, then leave |
+
 The keys for hitting, smoke, the intro, pause, restart and the leaderboard can be changed in the settings, and hitting can have
 two keys on each side. Mania has its own keys for 4 to 10 lanes and for two stages of 4 to 10 lanes, in Settings → Mania, and the keys of taiko and catch are in Settings → Input. The mod screen can use the keys of osu!stable instead.
 
@@ -372,12 +431,17 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **Online rankings** are found by the checksum of the map, so a map that was changed has none. Bloosu asks only after
   you stop on a map, keeps an answer for ten minutes and asks for at most 25 rankings a minute, because osu! wants
   programs to stay under 60 requests a minute.
+- **The editor** keeps every line of a file that it does not show, such as the storyboard and the colour of the slider border. A
+  note you did not touch is written back as it was. A map with a line that it does not understand is not opened, so nothing
+  can get lost. A new BPM or a new first beat carries everything up to the next timing point along, so each note stays on its
+  beat.
 - **Practice** never saves a score and cannot be failed. It starts at a new combo at least four seconds before the chosen
   place, and notes keep the numbers, the colours and the Wind Up speed of the whole map.
 
 ## Not here
 
-Playing online and the editor.
+Playing online. The editor does not change storyboards, does not check a map against the ranking rules and does not upload it
+to osu!.
 
 ## Credits
 

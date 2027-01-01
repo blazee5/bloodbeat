@@ -1,0 +1,221 @@
+namespace bloosu
+
+const BEAD_TALL: f32 = 34.0
+const STAKE: u32 = 0xFF5FD3E8
+const TICK_TONES: [(u64, u32, f32); 6] = [(1, 0xFFFFFFFF, 1.0), (2, 0xFFFF5A5F, 0.72), (3, 0xFFB966C0, 0.62), (4, 0xFF4FA3FF, 0.52), (6, 0xFFB966C0, 0.42), (8, 0xFFF5C04A, 0.34)]
+
+fn App.x_of(a: App, at: f64) -> f32 { a.room.w / 2.0 + (at - a.edit.at).to_f32() * a.edit.zoom }
+
+fn App.time_under(a: App, x: f32) -> f64 { a.edit.at + ((x - a.room.w / 2.0) / a.edit.zoom).to_f64() }
+
+pub fn tick_of(k: u64, divisor: u64) -> (u32, f32) {
+    for (part, tone, tall) in TICK_TONES { if k * part % divisor == 0 { return (tone, tall) } }
+    (0xFF9A9A9A, 0.26)
+}
+
+fn App.node_at(a: App) -> Option<(u64, u64)> {
+    let band = ruler_area(a.room)
+    let m = a.play.game.map
+    for i in 0..m.objects.len() {
+        let o = m.objects[i]
+        if a.x_of(o.end) < a.pointer.x - BEAD_TALL || a.x_of(o.start) > a.pointer.x + BEAD_TALL { continue }
+        let (y, r) = a.bead_spot(band, o)
+        if (a.pointer.y - y).abs() > r { continue }
+        let nodes = if o.kind is .Slider { o.spans } else if o.end > o.start { 1 } else { 0 }
+        for k in 0..=nodes {
+            let x = a.x_of(o.start + (o.end - o.start) * k.to_f64() / std.num.max(nodes, 1).to_f64())
+            if (a.pointer.x - x).abs() <= r.max(6.0) { return .Some((i, k)) }
+        }
+        if a.pointer.x >= a.x_of(o.start) && a.pointer.x <= a.x_of(o.end) { return .Some((i, NOWHERE)) }
+    }
+    .None
+}
+
+fn App.bead_spot(a: App, band: Area, o: Object) -> (f32, f32) {
+    if a.edit.craft.mode != MANIA { return (band.y + band.h / 2.0, BEAD_TALL / 2.0) }
+    let step = (band.h * 0.68 - 6.0) / std.num.max(a.play.game.map.lanes, 1).to_f32()
+    (band.y + 4.0 + (o.lane.to_f32() + 0.5) * step, (step / 2.0).min(9.0))
+}
+
+fn App.press_ruler(mut a: App) needs { Mac } {
+    let more = a.with & CTRL != 0
+    let t = a.time_under(a.pointer.x)
+    if a.edit.desk is .Compose && a.node_at() is .Some((i, k)) {
+        let o = a.play.game.map.objects[i]
+        let (at, spans, slides, spins) = (o.start, o.spans, o.kind is .Slider, !(o.kind is .Slider) && o.end > o.start)
+        let alone = a.edit.craft.notes[i].held && a.edit.craft.chosen().len() == 1
+        if !a.edit.craft.notes[i].held || more {
+            a.edit.craft.choose(i, more)
+            a.edit.node = .None
+        }
+        a.edit.tapped = if alone && slides && !more { .Some(k) } else { .None }
+        a.edit.base = a.edit.craft.clone()
+        if !a.edit.craft.notes[i].held { return }
+        let tail = (slides && k == spans) || (spins && k == 1)
+        a.edit.drag = if tail && a.edit.craft.chosen().len() == 1 { .Tail } else { .Time(t, at) }
+        return
+    }
+    a.pause_for(.Pan(a.pointer.x, a.edit.at))
+}
+
+fn App.pause_for(mut a: App, drag: Drag) needs { Mac } {
+    a.edit.resumes = a.edit.rolls
+    a.roll_song(false)
+    a.edit.drag = drag
+}
+
+fn App.press_sill(mut a: App) needs { Mac } {
+    a.pause_for(.Seek)
+    a.seek_sill()
+}
+
+fn App.seek_sill(mut a: App) needs { Mac } {
+    let line = sill_area(a.room)
+    a.move_to(((a.pointer.x - line.x) / line.w).clamp(0.0, 1.0).to_f64() * a.longest())
+}
+
+fn App.draw_wave(a: App, mut c: Paint, band: Area) {
+    if a.edit.wave.is_empty() { return }
+    let y = band.y + band.h / 2.0
+    let x = band.x
+    while x < band.x + band.w {
+        let (from, to) = (a.time_under(x) / PEAK_MS, a.time_under(x + 2.0) / PEAK_MS)
+        x += 2.0
+        if to < 0.0 || from < 0.0 || from >= a.edit.wave.len().to_f64() { continue }
+        let top: f32 = 0.0
+        for k in from.to_u64()..std.num.min(to.to_u64() + 1, a.edit.wave.len()) { top = top.max(a.edit.wave[k]) }
+        let tall = (top.min(1.0) * band.h * 0.94).max(1.0)
+        c.plate(Area { x: x - 2.0, y: y - tall / 2.0, w: 1.5, h: tall }, 0.0, 0x5CFF6680)
+    }
+}
+
+@derive(Copy) struct Notch { at: f64, tone: u32, tall: f32, first: bool }
+
+fn App.ticks_ahead(a: App, from: f64, to: f64) -> Vec<Notch> {
+    let out: Vec<Notch> = []
+    if a.edit.craft.marks.is_empty() { return out }
+    let m = a.play.game.map
+    for i in 0..m.beats.len() {
+        let b = m.beats[i]
+        let until = if i + 1 < m.beats.len() { m.beats[i + 1].at } else { to }
+        let start = if i == 0 { from } else { b.at.max(from) }
+        let step = b.length / a.edit.divisor.to_f64()
+        if until < from || start > to || (step * a.edit.zoom.to_f64()) < 2.5 { continue }
+        let k = ((start - b.at) / step).ceil()
+        while b.at + k * step < until.min(to) - 0.5 {
+            let part = ((k % a.edit.divisor.to_f64()) + a.edit.divisor.to_f64()) % a.edit.divisor.to_f64()
+            let (tone, tall) = tick_of(part.round().to_u64(), a.edit.divisor)
+            out.push(Notch { at: b.at + k * step, tone, tall, first: part == 0.0 && (k / a.edit.divisor.to_f64()).round() % b.meter.to_f64() == 0.0 })
+            k += 1.0
+        }
+    }
+    out
+}
+
+fn App.draw_ticks(a: App, mut c: Paint, band: Area) {
+    for t in a.ticks_ahead(a.time_under(0.0), a.time_under(band.w)) {
+        let h = band.h * 0.34 * t.tall
+        c.plate(Area { x: a.x_of(t.at) - 0.75, y: band.y + band.h - h, w: if t.first { 2.5 } else { 1.5 }, h }, 0.0, faded(t.tone, if t.first { 1.0 } else { 0.75 }))
+    }
+}
+
+fn App.draw_strip_of_time(a: App, mut c: Paint) needs { Mac } {
+    let band = ruler_area(c.room)
+    let m = a.play.game.map
+    c.plate(band, 0.0, 0xF0181113)
+    a.draw_wave(mut c, band)
+    for i in 0..m.paces.len() {
+        if !m.paces[i].kiai { continue }
+        let to = if i + 1 < m.paces.len() { m.paces[i + 1].at } else { a.longest() }
+        let (x, far) = (a.x_of(m.paces[i].at).max(0.0), a.x_of(to).min(band.w))
+        if far > x { c.plate(Area { x, y: band.y, w: far - x, h: 4.0 }, 0.0, ORANGE) }
+    }
+    for r in a.edit.craft.rests {
+        let (x, far) = (a.x_of(r.from).max(0.0), a.x_of(r.to).min(band.w))
+        if far <= x { continue }
+        c.plate(Area { x, y: band.y + 4.0, w: far - x, h: band.h - 4.0 }, 0.0, 0x38FFFFFF)
+        if far - x > 50.0 { c.write("break", P { x: (x + far) / 2.0, y: band.y + 18.0 }, 12.0, .Bold, faded(WHITE, 0.7), 0.5) }
+    }
+    a.draw_ticks(mut c, band)
+    for at in a.edit.craft.stakes() {
+        let x = a.x_of(at)
+        if x > -10.0 && x < band.w + 10.0 { c.plate(Area { x: x - 1.0, y: band.y, w: 2.0, h: band.h }, 0.0, STAKE) }
+    }
+    for p in a.edit.craft.marks {
+        let x = a.x_of(p.at)
+        if x < -80.0 || x > band.w + 10.0 { continue }
+        let tone = if p.red { BAD } else { GOOD }
+        c.plate(Area { x: x - 1.0, y: band.y, w: 2.0, h: band.h }, 0.0, faded(tone, 0.8))
+        c.write(if p.red { "${trimmed(p.bpm(), 2)} BPM" } else { "${trimmed(p.speed(), 2)}×" }, P { x: x + 5.0, y: band.y + (if p.red { 12.0 } else { 25.0 }) }, 11.0, .Bold, tone, 0.0)
+    }
+    a.draw_beads(mut c, band)
+    c.plate(Area { x: band.w / 2.0 - 1.0, y: band.y, w: 2.0, h: band.h }, 0.0, WHITE)
+    c.drop(P { x: band.w / 2.0, y: band.y + 4.0 }, 6.0, 4.0, WHITE, WHITE)
+}
+
+fn App.draw_beads(a: App, mut c: Paint, band: Area) needs { Mac } {
+    let m = a.play.game.map
+    let falls = a.falls()
+    let i = m.objects.len()
+    while i > 0 {
+        i -= 1
+        let o = m.objects[i]
+        let (x, far) = (a.x_of(o.start), a.x_of(o.end))
+        let (y, r) = a.bead_spot(band, o)
+        if far < -r || x > band.w + r { continue }
+        let held = i < a.edit.craft.notes.len() && a.edit.craft.notes[i].held
+        let tone = if falls { a.fall_tone(o) } else if o.kind is .Spinner { GREY } else { a.play.tones[i].0 | 0xFF000000 }
+        let past = a.edit.at > o.end
+        c.veil = if past && !held { 0.55 } else { 1.0 }
+        if far > x { c.frame(Area { x: x - r, y: y - r, w: far - x + r * 2.0, h: r * 2.0 }, r, faded(mixed(tone, 0xFF000000, 0.45), 0.85), if held { GOLD } else { faded(WHITE, 0.55) }, if held { 3.0 } else { 1.5 }) }
+        if o.kind is .Slider {
+            for k in 1..=o.spans {
+                let at = P { x: x + (far - x) * k.to_f32() / o.spans.to_f32(), y }
+                c.disc(at, r * 0.5, faded(WHITE, if k == o.spans { 0.35 } else { 0.75 }))
+            }
+        }
+        c.frame(Area { x: x - r, y: y - r, w: r * 2.0, h: r * 2.0 }, r, tone, if held { GOLD } else { WHITE }, if r < 8.0 { if held { 2.0 } else { 1.0 } } else if held { 3.0 } else { 2.0 })
+        if falls {
+            if o.strong { c.disc(P { x, y }, r * 0.45, WHITE) }
+            continue
+        }
+        if !(o.kind is .Spinner) { c.write("${o.number}", P { x, y }, 15.0, .Bold, if light_of(tone) > 0.62 { INK } else { WHITE }, 0.5) }
+        if held && a.edit.node is .Some(k) && o.kind is .Slider { c.ring(P { x: x + (far - x) * k.to_f32() / o.spans.to_f32(), y }, r + 3.0, 3.0, ROSE) }
+        let bits = a.edit.craft.notes[i].sounds(if held { a.edit.node } else { .None })
+        let told = "${if bits & 2 != 0 { "W" } else { "" }}${if bits & 4 != 0 { "F" } else { "" }}${if bits & 8 != 0 { "C" } else { "" }}"
+        if !told.is_empty() { c.write(told, P { x, y: y + r + 8.0 }, 10.0, .Bold, faded(WHITE, 0.85), 0.5) }
+    }
+    c.veil = 1.0
+}
+
+fn Area.x_at(a: Area, long: f64, at: f64) -> f32 { a.x + a.w * (at / long).clamp(0.0, 1.0).to_f32() }
+
+fn App.draw_sill(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    c.plate(Area { x: 0.0, y: r.h - SILL, w: r.w, h: SILL }, 0.0, 0xF0181113)
+    let m = a.play.game.map
+    c.write(stamp(a.edit.at), P { x: 16.0, y: r.h - SILL / 2.0 - 8.0 }, 22.0, .Bold, WHITE, 0.0)
+    let bpm = if a.edit.craft.marks.is_empty() { "no timing yet" } else { "${trimmed(60000.0 / m.beat_of(a.edit.at).length, 2)} BPM" }
+    c.write("${bpm}, ${(a.edit.at / a.longest() * 100.0).round().to_i64()}%", P { x: 16.0, y: r.h - SILL / 2.0 + 14.0 }, 12.0, .Plain, faded(WHITE, 0.7), 0.0)
+    let line = sill_area(r)
+    c.plate(line, 4.0, 0x38FFFFFF)
+    let long = a.longest()
+    for i in 0..m.paces.len() {
+        if !m.paces[i].kiai { continue }
+        let to = if i + 1 < m.paces.len() { m.paces[i + 1].at } else { long }
+        c.plate(Area { x: line.x_at(long, m.paces[i].at), y: line.y, w: line.x_at(long, to) - line.x_at(long, m.paces[i].at), h: line.h }, 0.0, faded(ORANGE, 0.45))
+    }
+    for s in a.edit.craft.rests { c.plate(Area { x: line.x_at(long, s.from), y: line.y, w: line.x_at(long, s.to) - line.x_at(long, s.from), h: line.h }, 0.0, 0x50FFFFFF) }
+    let last: f32 = -9.0
+    for o in m.objects {
+        let x = line.x_at(long, o.start)
+        if x - last < 2.0 { continue }
+        c.plate(Area { x, y: line.y + line.h * 0.5, w: 1.0, h: line.h * 0.3 }, 0.0, faded(WHITE, 0.6))
+        last = x
+    }
+    for p in a.edit.craft.marks { c.plate(Area { x: line.x_at(long, p.at), y: line.y, w: 1.5, h: line.h * 0.4 }, 0.0, if p.red { BAD } else { GOOD }) }
+    for at in a.edit.craft.stakes() { c.plate(Area { x: line.x_at(long, at) - 1.0, y: line.y + line.h * 0.4, w: 2.0, h: line.h * 0.6 }, 0.0, STAKE) }
+    let preview = real(a.edit.craft.told("[General]", "PreviewTime")) ?? -1.0
+    if preview >= 0.0 { c.plate(Area { x: line.x_at(long, preview) - 1.0, y: line.y - 3.0, w: 2.0, h: line.h + 6.0 }, 0.0, GOLD) }
+    c.plate(Area { x: line.x_at(long, a.edit.at) - 1.5, y: line.y - 5.0, w: 3.0, h: line.h + 10.0 }, 1.5, WHITE)
+}

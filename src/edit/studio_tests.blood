@@ -1,0 +1,468 @@
+namespace bloosu
+
+const BENCH_ROOM: Room = Room { w: 1280.0, h: 800.0, scale: 1.0 }
+const OSU_FILE: str = "/osu/Songs/1 a/hard.osu"
+
+fn desk_of(path: str, text: str) -> App needs { Mac, std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("/home/Bloosu/Songs/mine")?
+    std.sys.Fs.make_dir_all("/osu/Songs/1 a")?
+    std.sys.Fs.write_atomic(path, bytes(text))?
+    let dir = std.path.parent(path) ?? ""
+    let a = App { home: "/home", play: Play.new(Beatmap {}), room: BENCH_ROOM, library: Library { songs: read_folder(dir, true) } }
+    a.sift()
+    a.open_bench()
+    a
+}
+
+fn mine() -> App needs { Mac, std.sys.Fs } fails { std.sys.IoError } { desk_of("/home/Bloosu/Songs/mine/a.osu", TINY_MAP)? }
+
+fn App.point(mut a: App, p: P, kind: u32, code: u32) needs { Mac, std.sys.Fs } { a.take_touch(Touch { at: 1.0, x: p.x, y: p.y, kind, code }, BENCH_ROOM) }
+
+fn App.click_at(mut a: App, p: P, code: u32) needs { Mac, std.sys.Fs } {
+    a.point(p, MOVED, 0)
+    a.point(p, PRESSED, code)
+    a.point(p, RELEASED, code)
+}
+
+fn App.drag_it(mut a: App, from: P, to: P) needs { Mac, std.sys.Fs } {
+    a.point(from, MOVED, 0)
+    a.point(from, PRESSED, MOUSE)
+    a.point(to, MOVED, 0)
+    a.point(to, RELEASED, MOUSE)
+}
+
+fn App.key(mut a: App, code: u32, with: u32) needs { Mac, std.sys.Fs } {
+    a.take_touch(Touch { at: 1.0, x: with.to_f32(), kind: PRESSED, code }, BENCH_ROOM)
+    a.take_touch(Touch { at: 1.0, kind: RELEASED, code }, BENCH_ROOM)
+}
+
+fn App.does(mut a: App, act: Act) needs { Mac, std.sys.Fs } { for l in a.levers(BENCH_ROOM) { if l.act == act { a.click_at(l.area.middle(), MOUSE) } } }
+
+fn spot_of(x: f32, y: f32) -> P { easel(BENCH_ROOM).on(P { x, y }) }
+
+test "buttons of every tab stay inside the smallest window and never cover each other" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.edit.craft.retint([0xFFFF0000, 0xFF00FF00, 0xFF0000FF])
+        for mode in 0..4u64 {
+            a.edit.craft.mode = mode
+            for r in [Room { w: 900.0, h: 600.0 }, BENCH_ROOM, Room { w: 2560.0, h: 1080.0 }] {
+                for desk in [Desk.Setup, .Compose, .Timing] {
+                    a.edit.desk = desk
+                    a.edit.peg = 0
+                    let all = a.levers(r)
+                    for i in 0..all.len() {
+                        let one = all[i].area
+                        assert one.x >= 0.0 && one.y >= 0.0 && one.x + one.w <= r.w && one.y + one.h <= r.h
+                        for k in 0..i { assert one.x + one.w <= all[k].area.x || all[k].area.x + all[k].area.w <= one.x || one.y + one.h <= all[k].area.y || all[k].area.y + all[k].area.h <= one.y }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "a click puts a circle on the nearest beat of the cursor and the next one waits for the new combo" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.move_to(3130.0)
+        a.key(19, 0)
+        a.key(KEY_Q, 0)
+        a.click_at(spot_of(300.0, 100.0), MOUSE)
+        let n = a.edit.craft.notes[3].clone()
+        assert n.kind is .Circle && n.at == 3125.0 && n.fresh && n.place.far(P { x: 300.0, y: 100.0 }) < 0.1
+        assert !a.edit.fresh && a.unsaved()
+        assert a.play.game.map.objects.len() == 5
+    }
+}
+
+test "a slider is drawn by clicks: the same place twice is a corner, a right click ends it" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.move_to(8000.0)
+        a.key(20, 0)
+        for (x, y) in [(100.0f32, 100.0f32), (200.0, 100.0), (200.0, 100.0)] { a.click_at(spot_of(x, y), MOUSE) }
+        a.click_at(spot_of(200.0, 300.0), CLICK_RIGHT)
+        let n = a.edit.craft.notes[4].clone()
+        assert n.kind is .Slider && n.at == 8000.0 && n.knots.len() == 3 && n.knots[1].shape is .Some(_) && n.knots[2].shape is .None
+        assert n.length == 280.0 && a.edit.begun is .None
+    }
+}
+
+test "a spinner lasts from the first click to the second, and not backwards" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.move_to(8000.0)
+        a.key(21, 0)
+        a.click_at(spot_of(256.0, 192.0), MOUSE)
+        a.move_to(7500.0)
+        a.click_at(spot_of(256.0, 192.0), MOUSE)
+        assert a.edit.craft.notes.len() == 4
+        a.move_to(9000.0)
+        a.click_at(spot_of(256.0, 192.0), MOUSE)
+        assert a.edit.craft.notes[4].kind is .Spinner && a.edit.craft.notes[4].at == 8000.0 && a.edit.craft.notes[4].end == 9000.0
+    }
+}
+
+test "dragging moves the chosen note, one undo puts it back and one redo moves it again" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.move_to(1000.0)
+        a.drag_it(spot_of(100.0, 100.0), spot_of(140.0, 160.0))
+        assert a.edit.craft.notes[0].place.far(P { x: 140.0, y: 160.0 }) < 0.1 && a.edit.craft.notes[0].at == 1000.0
+        a.key(KEY_Z, CTRL)
+        assert a.edit.craft.notes[0].place == (P { x: 100.0, y: 100.0 }) && !a.unsaved()
+        a.key(KEY_Z, CTRL | SHIFT)
+        assert a.edit.craft.notes[0].place.far(P { x: 140.0, y: 160.0 }) < 0.1
+        a.click_at(spot_of(141.0, 161.0), MOUSE)
+        assert a.edit.past.len() == 1
+    }
+}
+
+test "a note dragged on the timeline lands on a beat, and the end of a slider adds repeats" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        let y = CAPTION + RULER / 2.0
+        a.move_to(1000.0)
+        a.drag_it(P { x: a.x_of(1000.0), y }, P { x: a.x_of(1260.0), y })
+        assert a.edit.craft.notes[0].at == 1250.0
+        a.move_to(2000.0)
+        let o = a.play.game.map.objects[2]
+        let (start, end) = (o.start, o.end)
+        a.click_at(P { x: a.x_of(start), y }, MOUSE)
+        a.drag_it(P { x: a.x_of(end), y }, P { x: a.x_of(end + (end - start) / 2.0), y })
+        assert a.edit.craft.notes[2].spans == 3 && a.edit.craft.notes[2].edges.len() == 4 && a.edit.node is .None
+    }
+}
+
+test "a click on a repeat of the chosen slider gives a sound to this repeat only" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        let y = CAPTION + RULER / 2.0
+        a.move_to(2000.0)
+        let middle = (a.play.game.map.objects[2].start + a.play.game.map.objects[2].end) / 2.0
+        a.click_at(P { x: a.x_of(2000.0), y }, MOUSE)
+        a.click_at(P { x: a.x_of(middle), y }, MOUSE)
+        assert a.edit.node == .Some(1)
+        a.key(KEY_R, 0)
+        assert a.edit.craft.notes[2].edges == [2u8, 8, 8]
+    }
+}
+
+test "the game takes back notes as the cursor goes back" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.play.show(1700.0)
+        assert a.play.game.fates[0].done && a.play.game.fates[1].done && !a.play.game.fates[2].done && a.play.game.next == 2
+        a.play.show(1000.0)
+        assert !a.play.game.fates[0].done && a.play.game.next == 0
+        a.play.show(6500.0)
+        assert a.play.game.fates[3].spin.laps > 1
+    }
+}
+
+test "every sound of a map rings once while the song goes" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        let m = a.play.game.map
+        let all: u64 = 0
+        let at: f64 = 0.0
+        while at < 8000.0 {
+            all += m.strikes(at, at + 7.0).len()
+            at += 7.0
+        }
+        assert all == m.strikes(0.0, 8001.0).len() && all >= 6
+        assert m.pulses(1999.0, 2001.0) == .Some(true) && m.pulses(2499.0, 2501.0) == .Some(false) && m.pulses(2501.0, 2510.0) is .None
+    }
+}
+
+test "a map of osu! is never written to, the changes go into an own copy" {
+    provide { std.sys.MemFs, Mac } {
+        let a = desk_of(OSU_FILE, OSU_MAP)?
+        a.move_to(1000.0)
+        a.click_at(spot_of(100.0, 100.0), MOUSE)
+        a.key(DELETE, 0)
+        a.key(KEY_S, CTRL)
+        assert !a.unsaved() && std.sys.Fs.read_text(OSU_FILE)? == OSU_MAP
+        assert is_ours("/home", a.library.songs[a.song].folder) && a.edit.file.starts_with("/home/Bloosu/Songs/")
+        assert !std.sys.Fs.read_text(a.edit.file)?.contains("100,100,1000")
+        let own = a.edit.file.clone()
+        a.key(KEY_Z, CTRL)
+        a.key(KEY_S, CTRL)
+        assert a.edit.file == own && std.sys.Fs.read_text(own)?.contains("100,100,1000") && a.library.songs.len() == 2
+    }
+}
+
+test "Esc undoes one thing at a time and asks before unsaved work is lost" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        assert !a.holds_work()
+        a.move_to(8000.0)
+        a.key(20, 0)
+        a.click_at(spot_of(100.0, 100.0), MOUSE)
+        a.key(ESCAPE, 0)
+        assert a.edit.begun is .None && a.edit.tool is .Slider
+        a.key(ESCAPE, 0)
+        assert a.edit.tool is .Choose && a.screen is .Edit
+        a.key(KEY_A, CTRL)
+        a.key(KEY_K, 0)
+        a.key(ESCAPE, 0)
+        assert a.edit.craft.chosen().is_empty() && !a.edit.asks
+        a.key(ESCAPE, 0)
+        assert a.edit.asks && a.screen is .Edit
+        a.does(.Stay)
+        assert !a.edit.asks
+        a.quit = true
+        assert a.holds_work() && !a.quit && a.edit.asks
+        a.does(.Lose)
+        assert a.quit && a.screen is .Select && !a.holds_work()
+        assert std.sys.Fs.read_text("/home/Bloosu/Songs/mine/a.osu")? == TINY_MAP
+    }
+}
+
+test "a test starts at the first note after the cursor, leaves no play behind and comes back" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.move_to(1200.0)
+        a.key(F5, 0)
+        assert a.screen is .Play && a.play.game.map.objects.len() == 3 && a.play.game.map.objects[0].start == 1500.0
+        assert a.play.game.health.lives == std.u64.MAX && a.memos.len() == 0
+        a.halt = .Menu
+        assert a.orders() == [Order.Continue, .Again, .Quit]
+        a.leave()
+        assert a.screen is .Edit && a.edit.at == 1200.0 && a.play.game.map.objects.len() == 4 && a.library.pasts.is_empty()
+    }
+}
+
+test "a test of changes that are not saved yet plays the changes" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.move_to(1000.0)
+        a.click_at(spot_of(100.0, 100.0), MOUSE)
+        a.key(DELETE, 0)
+        a.move_to(0.0)
+        a.key(F5, 0)
+        assert a.play.game.map.objects[0].start == 1500.0
+    }
+}
+
+test "numbers typed in the fields stay in their limits, and words are refused" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        assert a.fill_blank(.Size, "12") && a.told_blank(.Size) == "10"
+        assert a.fill_blank(.Approach, "9,35") && a.told_blank(.Approach) == "9.35"
+        assert !a.fill_blank(.Hard, "hard") && a.told_blank(.Hard) == "5"
+        a.edit.peg = 0
+        assert a.fill_blank(.Beat, "175") && a.told_blank(.Beat) == "175"
+        assert !a.fill_blank(.Beat, "inf")
+    }
+}
+
+test "a changed name is kept on Enter and forgotten on Esc" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.key(F1, 0)
+        for (end, name) in [(ESCAPE, "One"), (ENTER, "One!")] {
+            a.does(.Fill(.Title))
+            a.take_touch(Touch { kind: TYPED, code: 33 }, BENCH_ROOM)
+            a.key(end, 0)
+            assert a.edit.craft.told("[Metadata]", "Title") == name && a.screen is .Edit
+        }
+    }
+}
+
+test "time and numbers are told as mappers write them" {
+    assert stamp(0.0) == "00:00:000" && stamp(65432.4) == "01:05:432" && stamp(600007.0) == "10:00:007"
+    assert trimmed(180.0, 2) == "180" && trimmed(179.5, 2) == "179.5" && trimmed(0.75, 3) == "0.75"
+}
+
+test "marks of the timeline are told apart by the part of the beat" {
+    assert tick_of(0, 4) == tick_of(0, 3) && tick_of(2, 4) == tick_of(3, 6) && tick_of(1, 4) == tick_of(3, 4)
+    assert tick_of(1, 4) != tick_of(2, 4) && tick_of(1, 3) != tick_of(1, 4)
+}
+
+fn App.fall_spot(a: App, at: f64, lane: u64) -> P {
+    let h = a.chute(BENCH_ROOM)
+    h.on(at - a.edit.at + (if h.lanes > 0 { 1.0 } else { 0.0 }), lane)
+}
+
+test "taiko: a click puts a hit where its time is, a drag makes a roll or a swell" {
+    provide { std.sys.MemFs, Mac } {
+        let a = desk_of("/home/Bloosu/Songs/mine/a.osu", DRUM_MAP)?
+        a.move_to(5000.0)
+        a.key(19, 0)
+        a.key(KEY_W, 0)
+        a.key(KEY_E, 0)
+        a.click_at(a.fall_spot(5260.0, 0), MOUSE)
+        let n = a.edit.craft.notes[4].clone()
+        assert n.kind is .Circle && n.at == 5250.0 && n.sound == 12 && n.place == CENTRE
+        a.key(20, 0)
+        a.drag_it(a.fall_spot(5500.0, 0), a.fall_spot(6000.0, 0))
+        a.key(21, 0)
+        a.click_at(a.fall_spot(6250.0, 0), MOUSE)
+        a.click_at(a.fall_spot(6750.0, 0), MOUSE)
+        let m = Beatmap.modded(a.edit.craft.text(), Mods {})?
+        assert m.objects.len() == 7 && m.objects[4].rim && m.objects[4].strong
+        assert m.objects[5].kind is .Roll && m.objects[5].start == 5500.0 && m.objects[5].end == 6000.0
+        assert m.objects[6].kind is .Swell && m.objects[6].end == 6750.0
+    }
+}
+
+test "taiko: a hit is dragged along the time, the end of a roll makes it longer" {
+    provide { std.sys.MemFs, Mac } {
+        let a = desk_of("/home/Bloosu/Songs/mine/a.osu", DRUM_MAP)?
+        a.move_to(1000.0)
+        a.drag_it(a.fall_spot(1000.0, 0), a.fall_spot(1240.0, 0))
+        assert a.edit.craft.notes[0].at == 1250.0
+        a.move_to(2000.0)
+        let end = a.play.game.map.objects[2].end
+        a.click_at(a.fall_spot(2000.0, 0), MOUSE)
+        a.drag_it(a.fall_spot(end, 0), a.fall_spot(2760.0, 0))
+        assert a.play.game.map.objects[2].end == 2750.0
+        a.click_at(a.fall_spot(2000.0, 0), CLICK_RIGHT)
+        assert a.edit.craft.notes.len() == 3
+    }
+}
+
+test "mania: notes go into the lane under the cursor and can be dragged to another one" {
+    provide { std.sys.MemFs, Mac } {
+        let a = desk_of("/home/Bloosu/Songs/mine/a.osu", KEYS_MAP)?
+        a.move_to(5000.0)
+        a.key(19, 0)
+        for lane in [0u64, 2] { a.click_at(a.fall_spot(5250.0, lane), MOUSE) }
+        assert a.edit.craft.notes.len() == 6 && a.play.game.map.objects[4].lane == 0 && a.play.game.map.objects[5].lane == 2
+        a.key(20, 0)
+        a.drag_it(a.fall_spot(5500.0, 3), a.fall_spot(5750.0, 3))
+        let o = a.play.game.map.objects[6]
+        assert o.kind is .Hold && o.lane == 3 && o.start == 5500.0 && o.end == 5750.0
+        a.key(18, 0)
+        a.drag_it(a.fall_spot(5500.0, 3), a.fall_spot(5750.0, 1))
+        let moved = a.play.game.map.objects[6]
+        assert moved.lane == 1 && moved.start == 5750.0 && moved.end == 6000.0
+        a.key(KEY_A, CTRL)
+        a.key(KEY_H, CTRL)
+        assert a.play.game.map.objects[6].lane == 2
+    }
+}
+
+test "every note of a mode rings in the editor and is found under its own place" {
+    provide { std.sys.MemFs, Mac } {
+        for (text, count) in [(KEYS_MAP, 5u64), (DRUM_MAP, 9)] {
+            let a = desk_of("/home/Bloosu/Songs/mine/a.osu", text)?
+            assert a.play.game.map.strikes(0.0, 9000.0).len() == count
+            for i in 0..a.edit.craft.notes.len() {
+                let o = a.play.game.map.objects[i]
+                a.move_to(o.start)
+                assert a.note_under(a.chute(BENCH_ROOM), a.fall_spot(o.start, o.lane)) == .Some((i, false))
+                a.play.show(o.start)
+            }
+        }
+    }
+}
+
+test "a catch map is drawn on the field of osu! and falls beside it, and its test is catch" {
+    provide { std.sys.MemFs, Mac } {
+        let a = desk_of("/home/Bloosu/Songs/mine/a.osu", TINY_MAP.replace("Mode: 0", "Mode: 2"))?
+        assert a.play.game.map.mode == 0 && a.edit.craft.notes.len() == a.play.game.map.objects.len() && a.edit.rain.len() > 4
+        let (f, side) = (a.table(BENCH_ROOM), rain_area(BENCH_ROOM))
+        assert f.on(P { x: WIDE, y: 0.0 }).x < side.x && side.x + side.w < BENCH_ROOM.w - FLANK
+        a.key(F5, 0)
+        assert a.screen is .Play && a.play.game.map.mode == CATCH
+        a.leave()
+        assert a.screen is .Edit && a.play.game.map.mode == 0
+    }
+}
+
+test "a test of an osu! map is osu! whatever mode is chosen in the menu" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.enter_mode(TAIKO)
+        a.key(F5, 0)
+        assert a.play.game.map.mode == 0 && a.play.game.map.objects[0].kind is .Circle
+    }
+}
+
+test "a new difficulty of another mode is saved, found again and deleted after a question" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.key(F1, 0)
+        a.does(.Mode(MANIA))
+        assert a.edit.craft.mode == 0
+        a.does(.Level(false))
+        a.does(.Mode(MANIA))
+        assert a.edit.craft.mode == MANIA && a.edit.craft.lanes() == 4
+        a.key(KEY_S, CTRL)
+        let made = a.edit.file.clone()
+        assert std.sys.Fs.exists(made)? && a.library.songs.len() == 2 && a.library.songs[a.song].mode() == MANIA
+        a.does(.Doom)
+        assert a.edit.dooms
+        a.does(.Stay)
+        assert !a.edit.dooms && std.sys.Fs.exists(made)?
+        a.does(.Doom)
+        a.does(.Drown)
+        assert !std.sys.Fs.exists(made)? && a.edit.file == "/home/Bloosu/Songs/mine/a.osu" && a.library.songs.len() == 1 && a.edit.craft.notes.len() == 4
+        a.does(.Doom)
+        assert !a.edit.dooms && std.sys.Fs.exists(a.edit.file)?
+    }
+}
+
+test "a difficulty of osu! is never deleted" {
+    provide { std.sys.MemFs, Mac } {
+        std.sys.Fs.make_dir_all("/osu/Songs/1 a")?
+        std.sys.Fs.write_atomic("/osu/Songs/1 a/other.osu", bytes(TINY_MAP))?
+        let a = desk_of(OSU_FILE, OSU_MAP)?
+        a.key(F1, 0)
+        a.does(.Doom)
+        assert !a.edit.dooms && std.sys.Fs.exists(OSU_FILE)?
+    }
+}
+
+test "bookmarks are put, jumped to and taken away" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        for at in [1000.0f64, 3000.0] {
+            a.move_to(at)
+            a.key(KEY_B, CTRL)
+        }
+        a.key(LEFT_ARROW, CTRL)
+        assert a.edit.at == 1000.0
+        a.key(RIGHT_ARROW, CTRL)
+        assert a.edit.at == 3000.0
+        a.key(KEY_B, CTRL)
+        assert a.edit.craft.stakes() == [1000.0f64]
+    }
+}
+
+test "a colour is typed as six signs, an empty one goes away" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.key(F1, 0)
+        a.does(.MoreTints)
+        assert a.edit.craft.tints().len() == 4
+        a.edit.tint = 1
+        assert a.fill_blank(.Tint, "#ff8000") && a.told_blank(.Tint) == "FF8000" && !a.fill_blank(.Tint, "red")
+        assert a.fill_blank(.Tint, "") && a.edit.craft.tints().len() == 3
+    }
+}
+
+test "a new tempo carries the notes along unless it is told not to" {
+    provide { std.sys.MemFs, Mac } {
+        for (binds, at) in [(true, 500.0f64), (false, 1000.0)] {
+            let a = mine()?
+            a.edit.binds = binds
+            a.edit.peg = 0
+            assert a.fill_blank(.Beat, "240") && a.edit.craft.notes[0].at == at
+        }
+    }
+}
+
+test "a beat moved past a speed point stays chosen and the list stays in order" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.edit.binds = false
+        a.edit.peg = 0
+        assert a.fill_blank(.At, "2500")
+        assert [p.at for p in a.edit.craft.marks] == [2000.0, 2500.0]
+        assert a.edit.peg == 1 && a.edit.craft.marks[1].red
+    }
+}

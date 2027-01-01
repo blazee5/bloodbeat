@@ -103,7 +103,7 @@ test "maps for more than ten keys are in the list" {
     assert songs.len() == 1 && songs[0].mode() == MANIA && songs[0].charts[0].lanes == 14
     provide { std.sys.MemFs } {
         put("/s/1/a.osu", map_text("Wide", "100,100,1000,1,0\n").replace("[General]\n", "[General]\nMode: 3\n").replace("[HitObjects]", "[Difficulty]\nCircleSize:16\n[HitObjects]"))?
-        assert read_folders("/s")[0].charts[0].lanes == 16
+        assert read_folders("/s", false)[0].charts[0].lanes == 16
     }
 }
 
@@ -118,11 +118,11 @@ test "a map folder is a song: easy first, the other modes on their own, files fo
         put("/s/1/Fast/other.ogg", "")?
         put("/s/1/SB/Star.png", "")?
         std.sys.Fs.make_dir_all("/s/2")?
-        assert read_folder("/s/2").is_empty() && read_folders("/s").len() == 3
-        let (drums, keys) = (read_folders("/s")[1].clone(), read_folders("/s")[2].clone())
+        assert read_folder("/s/2", false).is_empty() && read_folders("/s", false).len() == 3
+        let (drums, keys) = (read_folders("/s", false)[1].clone(), read_folders("/s", false)[2].clone())
         assert drums.mode() == TAIKO && drums.charts.len() == 1 && drums.charts[0].name == "Drums"
         assert keys.mode() == MANIA && keys.title == "Name" && keys.charts.len() == 1 && keys.charts[0].lanes == 4
-        let s = read_folders("/s")[0].clone()
+        let s = read_folders("/s", false)[0].clone()
         assert s.title == "Name" && s.artist == "Band" && s.mapper == "Someone"
         assert [c.name.clone() for c in s.charts] == ["Sparse", "Dense"]
         assert s.sound(0) == "/s/1/song.MP3" && s.charts[0].preview == 1500.0 && s.files.lookup("sb/star.png") == .Some("/s/1/SB/Star.png")

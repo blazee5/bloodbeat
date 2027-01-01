@@ -1,0 +1,421 @@
+namespace bloosu
+
+const KEY_A: u32 = 0
+const KEY_G: u32 = 5
+const KEY_K: u32 = 40
+const KEY_Y: u32 = 16
+const DELETE: u32 = 117
+const WHEEL_STEP: f32 = 24.0
+const SOFT_PLATE: u32 = 0x26FFFFFF
+const DARK_PLATE: u32 = 0xB0100A0C
+
+fn App.touch_bench(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    match t.kind {
+        PRESSED => match t.code {
+            MOUSE => a.press_bench(t, r),
+            CLICK_RIGHT => if !a.edit.asks && !a.edit.dooms { a.press_bench_away(r) },
+            _ => if t.is_key() { a.key_bench(t) },
+        },
+        MOVED => a.pull_bench(),
+        RELEASED => if t.code == MOUSE { a.let_drag_go() },
+        LOST => a.let_drag_go(),
+        SCROLLED => if !a.edit.asks && !a.edit.dooms { a.roll_bench(t, r) },
+        TYPED => if a.edit.blank is .Some(_) { std.text.push_scalar(mut a.edit.draft, t.code) },
+        _ => {}
+    }
+}
+
+fn App.press_bench(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    a.edit.grabbed = a.pointer
+    a.edit.moved = false
+    let i = a.lever_at(r)
+    if i != NOWHERE {
+        let act = a.levers(r)[i - LEVERS].act
+        a.act_on(act, t.at)
+        return
+    }
+    if a.edit.asks || a.edit.dooms { return }
+    a.end_typing()
+    let line = sill_area(r)
+    if ruler_area(r).holds(a.pointer) { a.press_ruler() } else if (Area { x: line.x - 8.0, y: r.h - SILL, w: line.w + 16.0, h: SILL }).holds(a.pointer) { a.press_sill() } else if a.edit.desk is .Compose && a.on_easel(r) { a.press_easel() }
+}
+
+fn App.on_easel(a: App, r: Room) -> bool { stage_area(r).holds(a.pointer) && a.pointer.x > RACK && a.pointer.x < r.w - FLANK }
+
+fn App.press_bench_away(mut a: App, r: Room) needs { Mac } {
+    if !(a.edit.desk is .Compose) || !(a.edit.drag is .None) { return }
+    if a.on_easel(r) { a.press_away() } else if ruler_area(r).holds(a.pointer) { if a.node_at() is .Some((i, _)) { a.drop_note(i) } }
+}
+
+fn App.pull_bench(mut a: App) needs { Mac } {
+    if a.edit.drag is .None { return }
+    if !a.edit.moved && a.pointer.far(a.edit.grabbed) < STARTS_DRAG { return }
+    a.edit.moved = true
+    match a.edit.drag {
+        .Pan(x, at) => a.move_to(at - ((a.pointer.x - x) / a.edit.zoom).to_f64()),
+        .Seek => a.seek_sill(),
+        .Box(_) | .Pull | .None => {}
+        _ => { a.edit.stale = true }
+    }
+}
+
+fn App.roll_bench(mut a: App, t: Touch, r: Room) needs { Mac } {
+    if t.y == 0.0 { return }
+    if a.edit.desk is .Timing && pegs_area(r).holds(a.pointer) {
+        a.edit.list = (a.edit.list - t.y).clamp(0.0, (a.edit.craft.marks.len().to_f32() * PEG_TALL - pegs_area(r).h).max(0.0))
+        return
+    }
+    let steps = if t.y > 0.0 { 1.0 } else { -1.0 }
+    if t.code & PRECISE != 0 {
+        a.edit.wheel += t.y
+        steps = (a.edit.wheel / WHEEL_STEP).trunc()
+        a.edit.wheel -= steps * WHEEL_STEP
+    }
+    for _ in 0..steps.abs().to_u64() { if a.with & CTRL != 0 { a.divide(steps < 0.0) } else { a.step_time(steps < 0.0, 1) } }
+}
+
+fn App.step_time(mut a: App, ahead: bool, times: u64) needs { Mac } {
+    let m = a.play.game.map
+    let divisor = if a.edit.rolls { 1 } else { a.edit.divisor }
+    let to = a.edit.at
+    for _ in 0..times { to = m.beside(to, divisor, ahead) }
+    a.move_to(to)
+}
+
+fn App.key_bench(mut a: App, t: Touch) needs { Mac, std.sys.Fs } {
+    if a.edit.asks {
+        if t.code == ENTER || t.code == KEYPAD_ENTER { a.act_on(.Keep, t.at) } else if t.code == ESCAPE { a.act_on(.Stay, t.at) }
+        return
+    }
+    if a.edit.dooms {
+        if t.code == ESCAPE { a.act_on(.Stay, t.at) }
+        return
+    }
+    if a.edit.blank is .Some(b) {
+        a.key_blank(t, b)
+        return
+    }
+    if !(a.edit.drag is .None) { return }
+    let with = t.with()
+    if with == CTRL || with == CTRL | SHIFT {
+        a.key_order(t.code, with != CTRL)
+        return
+    }
+    if with == SHIFT || with == ALT {
+        for (code, bank) in [(KEY_Q, 0u8), (KEY_W, 1), (KEY_E, 2), (KEY_R, 3)] { if code == t.code && a.edit.desk is .Compose { a.restock(with == ALT, bank) } }
+        return
+    }
+    if a.edit.desk is .Compose && a.key_easel(t.code) { return }
+    match t.code {
+        ESCAPE => a.key_out(),
+        SPACE => a.roll_song(!a.edit.rolls),
+        KEY_Z => a.move_to(0.0),
+        KEY_X => {
+            a.move_to(0.0)
+            a.roll_song(true)
+        }
+        KEY_C => a.roll_song(!a.edit.rolls),
+        KEY_V => a.move_to(a.longest()),
+        LEFT_ARROW => a.step_time(false, 1),
+        RIGHT_ARROW => a.step_time(true, 1),
+        UP => a.step_time(false, a.edit.divisor),
+        DOWN => a.step_time(true, a.edit.divisor),
+        MINUS => a.act_on(.Zoom(false), t.at),
+        PLUS => a.act_on(.Zoom(true), t.at),
+        F1 => a.act_on(.Desk(.Setup), t.at),
+        F2 => a.act_on(.Desk(.Compose), t.at),
+        F4 => a.act_on(.Desk(.Timing), t.at),
+        F5 => a.try_map(),
+        KEY_T => if a.edit.desk is .Timing { a.tap_beat(t.at) },
+        DELETE | BACKSPACE => if a.edit.desk is .Timing { a.act_on(.Drop, t.at) },
+        _ => {}
+    }
+}
+
+fn App.key_blank(mut a: App, t: Touch, b: Blank) needs { Mac } {
+    match t.code {
+        ESCAPE => { a.edit.blank = .None }
+        ENTER | KEYPAD_ENTER => a.end_typing(),
+        TAB => {
+            let next = a.next_blank(b, t.with() & SHIFT != 0)
+            a.start_typing(next)
+        }
+        BACKSPACE => { a.edit.draft = if t.with() & CTRL != 0 { "" } else { shorter(a.edit.draft) } }
+        _ => {}
+    }
+}
+
+fn App.key_out(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.edit.begun is .Some(_) { a.end_path(false) } else if a.edit.desk is .Compose && !(a.edit.tool is .Choose) { a.take_tool(.Choose) } else if !a.edit.craft.chosen().is_empty() {
+        a.edit.craft.choose_all(false)
+        a.edit.node = .None
+    } else { a.leave_bench(false) }
+}
+
+fn App.key_easel(mut a: App, code: u32) -> bool needs { Mac, std.sys.Fs } {
+    for i in 0..a.tools() {
+        if MODE_KEYS[i] == code {
+            a.take_tool(TOOLS[i].0)
+            return true
+        }
+    }
+    match code {
+        KEY_Q => if !a.falls() { a.act_on(.Fresh, 0.0) },
+        KEY_W => a.act_on(if a.edit.craft.mode == TAIKO { .Rim } else { .Ring(2) }, 0.0),
+        KEY_E => a.act_on(.Ring(4), 0.0),
+        KEY_R => if a.edit.craft.mode != TAIKO { a.act_on(.Ring(8), 0.0) },
+        KEY_Y => if !a.falls() { a.act_on(.Spaced, 0.0) },
+        KEY_G => if !a.falls() { a.act_on(.Grid, 0.0) },
+        KEY_J => a.nudge_time(false),
+        KEY_K => a.nudge_time(true),
+        ENTER | KEYPAD_ENTER => a.end_path(true),
+        DELETE | BACKSPACE => a.drop_notes(),
+        _ => return false,
+    }
+    true
+}
+
+fn App.key_order(mut a: App, code: u32, shifted: bool) needs { Mac, std.sys.Fs } {
+    match code {
+        KEY_S => if !shifted { let _ = a.save_bench() },
+        KEY_Z => a.step_back(shifted),
+        KEY_Y => a.step_back(true),
+        KEY_B => if !shifted { a.turn_stake() },
+        LEFT_ARROW | RIGHT_ARROW => if !shifted && (a.edit.craft.chosen().is_empty() || !(a.edit.desk is .Compose)) { a.jump_stake(code == RIGHT_ARROW) },
+        _ => {}
+    }
+    if shifted || !(a.edit.desk is .Compose) { return }
+    match code {
+        KEY_A => a.edit.craft.choose_all(true),
+        KEY_C => a.copy_notes(),
+        KEY_X => {
+            a.copy_notes()
+            a.drop_notes()
+        }
+        KEY_V => {
+            if a.edit.clip.is_empty() { return }
+            a.edit.craft.paste(a.edit.clip, a.place_at())
+            a.edit.node = .None
+            a.carved()
+        }
+        KEY_H => if a.edit.craft.mode != TAIKO { a.carve() { c => c.flip(true) } },
+        _ if a.edit.craft.mode == TAIKO => {}
+        LEFT_ARROW if a.edit.craft.mode == MANIA => a.carve() { c => c.sidle(-1) },
+        RIGHT_ARROW if a.edit.craft.mode == MANIA => a.carve() { c => c.sidle(1) },
+        _ if a.edit.craft.mode == MANIA => {}
+        KEY_J => a.carve() { c => c.flip(false) },
+        COMMA => a.carve() { c => c.turn(false) },
+        DOT => a.carve() { c => c.turn(true) },
+        LEFT_ARROW => a.carve() { c => c.slide(P { x: -1.0 }) },
+        RIGHT_ARROW => a.carve() { c => c.slide(P { x: 1.0 }) },
+        UP => a.carve() { c => c.slide(P { y: -1.0 }) },
+        DOWN => a.carve() { c => c.slide(P { y: 1.0 }) },
+        _ => {}
+    }
+}
+
+fn App.turn_stake(mut a: App) needs { Mac } {
+    let all = a.edit.craft.stakes()
+    let left = [at for at in all if (at - a.edit.at).abs() >= SAME_TIME]
+    if left.len() == all.len() { left.push(a.edit.at.round()) }
+    a.edit.craft.restake(left)
+    a.carved()
+}
+
+fn App.jump_stake(mut a: App, ahead: bool) needs { Mac } {
+    let to: Option<f64> = .None
+    for at in a.edit.craft.stakes() { if ahead && to is .None && at > a.edit.at + SAME_TIME { to = .Some(at) } else if !ahead && at < a.edit.at - SAME_TIME { to = .Some(at) } }
+    if to is .Some(at) { a.move_to(at) }
+}
+
+fn App.carve(mut a: App, how: |mut Craft| -> ()) needs { Mac } {
+    if a.edit.craft.chosen().is_empty() { return }
+    how(mut a.edit.craft)
+    a.carved()
+}
+
+fn App.nudge_time(mut a: App, ahead: bool) needs { Mac } {
+    let held = a.edit.craft.chosen()
+    if held.is_empty() { return }
+    let at = a.edit.craft.notes[held[0]].at
+    let to = a.play.game.map.beside(at, a.edit.divisor, ahead)
+    a.carve() { c => c.delay(to - at) }
+}
+
+fn App.copy_notes(mut a: App) needs { Mac } {
+    let held = a.edit.craft.chosen()
+    if held.is_empty() { return }
+    a.edit.clip = a.edit.craft.copied()
+    Mac.copy("${stamp(a.edit.craft.notes[held[0]].at)} (${std.text.join(["${a.play.game.map.objects[i].number}" for i in held], ",")}) - ")
+}
+
+fn App.tick_bench(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac } {
+    a.hear_wave()
+    if a.edit.stale {
+        if a.edit.moved { a.tow() }
+        a.edit.stale = true
+        a.mend()
+    }
+    if a.edit.rolls {
+        let (live, seen) = (a.song_time(now), a.song_time(due))
+        if Mac.song_over() != 0 || live >= a.longest() { a.roll_song(false) } else {
+            a.play.game.now = live
+            a.ring_bench(live)
+            a.edit.at = seen.max(0.0)
+        }
+    }
+    a.play.show(a.edit.at)
+    a.draw_bench(mut c)
+}
+
+fn App.draw_bench(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xFF140B0E)
+    c.cover(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, a.soft, a.light)
+    match a.edit.desk {
+        .Compose => {
+            a.draw_easel(mut c)
+            a.draw_told_tool(mut c)
+        }
+        .Setup => a.draw_setup(mut c),
+        .Timing => a.draw_timing(mut c),
+    }
+    a.draw_strip_of_time(mut c)
+    a.draw_sill(mut c)
+    a.draw_caption(mut c)
+    if a.edit.asks {
+        c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xA0000000)
+        c.frame(Area { x: r.w / 2.0 - 270.0, y: r.h / 2.0 - 84.0, w: 540.0, h: 156.0 }, 16.0, 0xFF1D1417, faded(WHITE, 0.16), 1.0)
+        c.write("Save the changes to this map?", P { x: r.w / 2.0, y: r.h / 2.0 - 42.0 }, 20.0, .Bold, WHITE, 0.5)
+    }
+    if a.edit.dooms {
+        c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xA0000000)
+        c.frame(Area { x: r.w / 2.0 - 270.0, y: r.h / 2.0 - 84.0, w: 540.0, h: 156.0 }, 16.0, 0xFF1D1417, faded(WHITE, 0.16), 1.0)
+        c.write(fitted("Delete ${a.edit.craft.told("[Metadata]", "Version")}? It cannot be undone.", 20.0, .Bold, 500.0), P { x: r.w / 2.0, y: r.h / 2.0 - 42.0 }, 20.0, .Bold, WHITE, 0.5)
+    }
+    let all = a.levers(r)
+    for i in 0..all.len() { a.draw_lever(mut c, all[i], a.heat(LEVERS + i)) }
+}
+
+fn App.draw_caption(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: CAPTION }, 0.0, 0xF8120B0D)
+    let wide = r.w - 680.0
+    if wide < 60.0 { return }
+    let name = "${a.edit.craft.song_name()} [${a.edit.craft.told("[Metadata]", "Version")}]"
+    c.write(fitted("$name${if a.unsaved() { " •" } else { "" }}", 14.0, .Bold, wide), P { x: 340.0 + wide / 2.0, y: CAPTION / 2.0 }, 14.0, .Bold, faded(WHITE, 0.85), 0.5)
+}
+
+fn App.draw_lever(a: App, mut c: Paint, l: Lever, h: Heat) needs { Mac } {
+    let area = l.area
+    let alpha: f32 = if l.idle { 0.35 } else { 1.0 }
+    if l.act is .Fill(b) {
+        a.draw_slot(mut c, l, b, h)
+        return
+    }
+    if l.act is .Pick(i) {
+        a.draw_peg(mut c, l, i, h)
+        return
+    }
+    if l.act is .Tint(i) {
+        c.frame(area, 8.0, a.edit.craft.tints()[i] | 0xFF000000, faded(WHITE, 0.3 + 0.7 * h.warm), 2.0)
+        return
+    }
+    let back = mixed(if l.on { ROSE } else { SOFT_PLATE }, if l.on { WHITE } else { 0x60FFFFFF }, h.warm * (if l.on { 0.15 } else { 0.6 }) + h.flash * 0.3)
+    let (over, field) = (l.act is .Zoom(_), stage_area(c.room).holds(area.middle()) && !l.on)
+    c.plate(area, 8.0, if over { mixed(0xFF3A2C31, WHITE, h.warm * 0.2) } else if field { mixed(DARK_PLATE, back, 0.4 + h.warm * 0.3) } else { back })
+    let ink = faded(WHITE, alpha)
+    let hub = area.middle()
+    if l.icon != 0 {
+        c.icon(l.icon, hub, (area.h * 0.55).min(24.0), ink)
+        if !l.name.is_empty() { c.write(l.name, P { x: area.x + area.w - 5.0, y: area.y + 9.0 }, 10.0, .Bold, faded(WHITE, 0.6), 1.0) }
+        return
+    }
+    if l.act is .Fresh | .Ring(_) | .Rim {
+        c.write(l.word, P { x: hub.x, y: hub.y - 6.0 }, 17.0, .Bold, ink, 0.5)
+        c.write(l.name, P { x: hub.x, y: area.y + area.h - 9.0 }, 10.0, .Plain, faded(WHITE, 0.8), 0.5)
+        return
+    }
+    c.write(fitted(l.word, 14.0, .Bold, area.w - 8.0), hub, 14.0, .Bold, ink, 0.5)
+    if !l.name.is_empty() { if l.act is .Stock(_) && a.edit.desk is .Timing { c.write(l.name, P { x: area.x - 140.0, y: hub.y }, 14.0, .Plain, faded(WHITE, 0.8), 0.0) } else { c.print(l.name, P { x: area.x, y: area.y - 10.0 }, 12.0, .Plain, faded(WHITE, 0.8), 0.0) } }
+    if !l.told.is_empty() { c.print(l.told, P { x: area.x + area.w - (FLANK - 8.0) / 2.0, y: hub.y }, 17.0, .Bold, WHITE, 0.5) }
+}
+
+fn App.draw_slot(a: App, mut c: Paint, l: Lever, b: Blank, h: Heat) needs { Mac } {
+    let area = l.area
+    let typed = a.edit.blank == .Some(b)
+    c.write(l.name, P { x: area.x - 140.0, y: area.y + area.h / 2.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.0)
+    c.frame(area, 8.0, mixed(0xFF1B1316, 0xFF33262B, h.warm), if typed { ROSE } else { faded(WHITE, 0.16) }, if typed { 2.0 } else { 1.0 })
+    let at = P { x: area.x + 10.0, y: area.y + area.h / 2.0 }
+    if !typed {
+        c.write(fitted(a.told_blank(b), 14.0, .Plain, area.w - 20.0), at, 14.0, .Plain, WHITE, 0.0)
+        return
+    }
+    let text = tail_of(a.edit.draft, 14.0, area.w - 24.0)
+    c.write(text, at, 14.0, .Plain, WHITE, 0.0)
+    if a.now.fract() < 0.6 { c.plate(Area { x: at.x + measure(text, 14.0, .Plain) + 1.0, y: at.y - 9.0, w: 1.5, h: 18.0 }, 0.0, WHITE) }
+}
+
+fn App.draw_peg(a: App, mut c: Paint, l: Lever, i: u64, h: Heat) needs { Mac } {
+    let p = a.edit.craft.marks[i]
+    let area = l.area
+    let y = area.y + area.h / 2.0
+    c.plate(area, 8.0, if l.on { faded(ROSE, 0.55) } else { mixed(0x14FFFFFF, 0x38FFFFFF, h.warm) })
+    c.plate(Area { x: area.x + 8.0, y: y - 8.0, w: 4.0, h: 16.0 }, 2.0, if p.red { BAD } else { GOOD })
+    c.write(stamp(p.at), P { x: area.x + 22.0, y }, 14.0, .Bold, WHITE, 0.0)
+    c.write(if p.red { "${trimmed(p.bpm(), 2)} BPM, ${p.meter}/4" } else { "${trimmed(p.speed(), 2)}× speed" }, P { x: area.x + 116.0, y }, 14.0, .Plain, faded(WHITE, 0.9), 0.0)
+    c.write("${STOCK_NAMES[std.num.min(p.bank.to_u64(), 3)]}${if p.custom > 0 { " ${p.custom}" } else { "" }}, ${digits(p.volume)}%", P { x: area.x + area.w - 12.0, y }, 13.0, .Plain, faded(WHITE, 0.7), 1.0)
+    if p.flags & 1 != 0 { c.disc(P { x: area.x + area.w * 0.66, y }, 4.0, ORANGE) }
+}
+
+fn App.draw_setup(a: App, mut c: Paint) needs { Mac } {
+    let (left, right) = (form_area(c.room, true), form_area(c.room, false))
+    for (box, title) in [(left, "Names"), (right, "Difficulty")] { c.write(title, P { x: box.x, y: box.y + 10.0 }, 18.0, .Bold, WHITE, 0.0) }
+    let y = right.y + 44.0 + WORDS.len().to_f32() * row_tall(right) + 54.0
+    let dials = a.dials_shown()
+    for i in 0..dials.len() { if dials[i] is .Tint && !(a.edit.blank is .Some(.Tint)) { c.write("Combo colours", P { x: right.x, y: right.y + 46.0 + i.to_f32() * row_tall(right) }, 14.0, .Plain, faded(WHITE, 0.8), 0.0) } }
+    let song = a.edit.craft.told("[General]", "AudioFilename")
+    let back = a.edit.craft.back()
+    let lines = ["Song: ${if song.is_empty() { "none" } else { song }}", "Background: ${if back.is_empty() { "none" } else { back }}", "Files can also be dropped into the window."]
+    for i in 0..lines.len() { if y + i.to_f32() * 20.0 < right.y + right.h + 10.0 { c.write(fitted(lines[i], 13.0, .Plain, right.w), P { x: right.x, y: y + i.to_f32() * 20.0 }, 13.0, .Plain, faded(WHITE, 0.65), 0.0) } }
+}
+
+fn App.draw_timing(a: App, mut c: Paint) needs { Mac } {
+    let (list, right) = (pegs_area(c.room), form_area(c.room, false))
+    let marks = a.edit.craft.marks.len()
+    if marks == 0 {
+        for (i, line) in [(0u64, "No timing yet."), (1, "Play the song and press T on every beat,"), (2, "or add a timing point and type its BPM.")] { c.write(line, P { x: list.x + list.w / 2.0, y: list.y + 40.0 + i.to_f32() * 24.0 }, 15.0, .Plain, faded(WHITE, 0.75), 0.5) }
+        return
+    }
+    let tall = marks.to_f32() * PEG_TALL
+    if tall > list.h { c.plate(Area { x: list.x + list.w + 5.0, y: list.y + a.edit.list / tall * list.h, w: 4.0, h: list.h * list.h / tall }, 2.0, faded(WHITE, 0.4)) }
+    if a.edit.peg >= marks { c.write("Choose a point on the left to change it.", P { x: right.x, y: right.y + 70.0 }, 15.0, .Plain, faded(WHITE, 0.75), 0.0) }
+}
+
+fn App.told_tool(a: App) -> str {
+    if a.falls() {
+        return match a.edit.tool {
+            .Choose => if a.edit.craft.chosen().is_empty() { "" } else { "Drag the notes, or the end of a long one" },
+            .Circle => if a.edit.craft.mode == TAIKO { "Click to put a hit, W for the rim, E for a big one" } else { "Click a lane to put a note" },
+            _ => if a.edit.begun is .None { "Press where it starts and drag to the end" } else { "Click where it ends, right click to give up" },
+        }
+    }
+    match a.edit.tool {
+        .Choose => if a.only_slider() is .Some(_) { "Ctrl+click the slider for a new point, Ctrl+click a point for a corner, right click to remove it" } else { "" },
+        .Circle => "Click to put a circle",
+        .Slider => if a.edit.begun is .None { "Click where the slider starts" } else { "Click for the next point, again on the same place for a corner, right click to finish" },
+        .Spinner => if a.edit.begun is .None { "Click to start the spinner" } else { "Move to the end of the spinner and click again" },
+    }
+}
+
+fn App.draw_told_tool(a: App, mut c: Paint) needs { Mac } {
+    let text = a.told_tool()
+    let s = stage_area(c.room)
+    if !text.is_empty() { c.print(text, P { x: s.x + RACK + 12.0 + (s.w - RACK - FLANK - 24.0) / 2.0, y: s.y + s.h - 14.0 }, 13.0, .Plain, faded(WHITE, 0.75), 0.5) }
+}
+
+fn App.show_peg(mut a: App) {
+    if a.edit.peg >= a.edit.craft.marks.len() { return }
+    let (h, top) = (pegs_area(a.room).h, a.edit.peg.to_f32() * PEG_TALL)
+    a.edit.list = a.edit.list.min(top).max(top + PEG_TALL - h).max(0.0)
+}

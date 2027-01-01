@@ -1,0 +1,560 @@
+namespace bloosu
+
+const CAPTION: f32 = 44.0
+const RULER: f32 = 84.0
+const SILL: f32 = 58.0
+const RACK: f32 = 64.0
+const FLANK: f32 = 204.0
+const LEVERS: u64 = 9000
+const PEG_TALL: f32 = 34.0
+const STOCK_NAMES: [str; 4] = ["auto", "normal", "soft", "drum"]
+const TOOLS: [(Tool, u32, str); 4] = [(.Choose, ICON_MOUSE, "1"), (.Circle, ICON_CIRCLE, "2"), (.Slider, ICON_SLIDER, "3"), (.Spinner, ICON_SPINNER, "4")]
+const MOST_TINTS: u64 = 8
+const DIALS_OF: [[Blank; 8]; 4] = [[.Size, .Approach, .Hard, .Drain, .Multiplier, .Ticks, .Lean, .Tint], [.Hard, .Drain, .Multiplier, .Ticks, .At, .At, .At, .At], [.Size, .Approach, .Drain, .Multiplier, .Ticks, .Tint, .At, .At], [.Size, .Hard, .Drain, .At, .At, .At, .At, .At]]
+const GRIDS: [f32; 5] = [0.0, 4.0, 8.0, 16.0, 32.0]
+
+@derive(Copy, Eq) pub enum Blank { Title, OwnTitle, Artist, OwnArtist, Mapper, Name, Source, Tags, Size, Approach, Hard, Drain, Multiplier, Ticks, Lean, Tint, At, Beat, Meter, Speed, Volume, Custom }
+
+@derive(Copy, Eq) pub enum Act { Leave, Desk(Desk), Undo, Redo, Save, Pack, Try, Roll, Pace(u64), Tool(Tool), Fresh, Ring(u8), Rim, Mode(u64), Tint(u64), MoreTints, Doom, Drown, Binds, Stock(bool), Spaced, Grid, Divide(bool), Space(bool), Zoom(bool), Rest, Fill(Blank), Nudge(Blank, bool), Pick(u64), Add(bool), Drop, Here, Kiai, Tap, Ticks, Preview, Level(bool), Files, Keep, Lose, Stay }
+
+pub struct Lever { act: Act, area: Area, word: str = "", icon: u32 = 0, on: bool = false, name: str = "", told: str = "", idle: bool = false }
+
+pub struct Scale { blank: Blank, name: str, room: str, key: str, low: f64, high: f64, step: f64, usual: f64 }
+
+const WORDS: [(Blank, str, str); 8] = [(.Artist, "Artist", "Artist"), (.OwnArtist, "Artist, original", "ArtistUnicode"), (.Title, "Title", "Title"), (.OwnTitle, "Title, original", "TitleUnicode"), (.Mapper, "Creator", "Creator"), (.Name, "Difficulty name", "Version"), (.Source, "Source", "Source"), (.Tags, "Tags", "Tags")]
+
+const SCALES: [Scale; 7] = [
+    Scale { blank: .Size, name: "Circle size", room: "[Difficulty]", key: "CircleSize", low: 0.0, high: 10.0, step: 0.1, usual: 5.0 },
+    Scale { blank: .Approach, name: "Approach rate", room: "[Difficulty]", key: "ApproachRate", low: 0.0, high: 10.0, step: 0.1, usual: 5.0 },
+    Scale { blank: .Hard, name: "Accuracy", room: "[Difficulty]", key: "OverallDifficulty", low: 0.0, high: 10.0, step: 0.1, usual: 5.0 },
+    Scale { blank: .Drain, name: "HP drain", room: "[Difficulty]", key: "HPDrainRate", low: 0.0, high: 10.0, step: 0.1, usual: 5.0 },
+    Scale { blank: .Multiplier, name: "Slider velocity", room: "[Difficulty]", key: "SliderMultiplier", low: 0.4, high: 3.6, step: 0.01, usual: 1.4 },
+    Scale { blank: .Ticks, name: "Slider tick rate", room: "[Difficulty]", key: "SliderTickRate", low: 1.0, high: 4.0, step: 1.0, usual: 1.0 },
+    Scale { blank: .Lean, name: "Stack leniency", room: "[General]", key: "StackLeniency", low: 0.0, high: 1.0, step: 0.1, usual: 0.7 },
+]
+
+const PEG_BLANKS: [(Blank, str); 6] = [(.At, "Time, ms"), (.Beat, "BPM"), (.Meter, "Beats in a bar"), (.Speed, "Slider speed"), (.Volume, "Volume, %"), (.Custom, "Sample index")]
+
+fn ruler_area(r: Room) -> Area { Area { x: 0.0, y: CAPTION, w: r.w, h: RULER } }
+
+fn stage_area(r: Room) -> Area { Area { x: 0.0, y: CAPTION + RULER, w: r.w, h: r.h - CAPTION - RULER - SILL } }
+
+fn sill_area(r: Room) -> Area { Area { x: 176.0, y: r.h - SILL + 10.0, w: (r.w - 176.0 - 392.0).max(80.0), h: SILL - 20.0 } }
+
+fn easel(r: Room) -> Field { field_beside(r, 0.0) }
+
+fn App.table(a: App, r: Room) -> Field { if a.edit.craft.mode == CATCH { field_beside(r, rain_area(r).w + 12.0) } else { easel(r) } }
+
+fn rain_area(r: Room) -> Area {
+    let s = stage_area(r)
+    let w = ((s.w - RACK - FLANK - 24.0) * 0.27).min(300.0)
+    Area { x: s.x + s.w - FLANK - 12.0 - w, y: s.y + 8.0, w, h: s.h - 40.0 }
+}
+
+fn field_beside(r: Room, less: f32) -> Field {
+    let s = stage_area(r)
+    let w = s.w - RACK - FLANK - 24.0 - less
+    let k = (w / 560.0).min(s.h / 432.0)
+    Field { x: s.x + RACK + 12.0 + (w - WIDE * k) / 2.0, y: s.y + (s.h - TALL * k) / 2.0, k }
+}
+
+fn form_area(r: Room, left: bool) -> Area {
+    let s = stage_area(r)
+    let w = ((s.w - 96.0) / 2.0).min(480.0)
+    Area { x: if left { s.w / 2.0 - w - 24.0 } else { s.w / 2.0 + 24.0 }, y: s.y + 20.0, w, h: s.h - 40.0 }
+}
+
+fn row_tall(box: Area) -> f32 { ((box.h - 78.0) / WORDS.len().to_f32()).min(40.0) }
+
+fn pegs_area(r: Room) -> Area {
+    let box = form_area(r, true)
+    Area { x: box.x, y: box.y + 46.0, w: box.w, h: box.h - 46.0 }
+}
+
+fn App.scale_of(a: App, b: Blank) -> Option<Scale> {
+    for s in SCALES { if s.blank == b { return .Some(if b is .Size && a.edit.craft.mode == MANIA { Scale { name: "Keys", low: 1.0, high: 18.0, step: 1.0, ..s.clone() } } else { s.clone() }) } }
+    .None
+}
+
+fn App.dials_shown(a: App) -> Vec<Blank> { [b for b in DIALS_OF[a.edit.craft.mode] if !(b is .At)] }
+
+fn App.told_blank(a: App, b: Blank) -> str {
+    for (one, _, key) in WORDS { if one == b { return a.edit.craft.told("[Metadata]", key) } }
+    if b is .Tint {
+        let all = a.edit.craft.tints()
+        return if a.edit.tint < all.len() { hex_of(all[a.edit.tint]) } else { "" }
+    }
+    if a.scale_of(b) is .Some(s) {
+        let own = a.edit.craft.told(s.room, s.key)
+        return if !own.is_empty() { own } else if b is .Approach { a.told_blank(.Hard) } else { digits(s.usual) }
+    }
+    if a.edit.peg >= a.edit.craft.marks.len() { return "" }
+    let p = a.edit.craft.marks[a.edit.peg]
+    match b {
+        .At => digits(p.at),
+        .Beat => trimmed(p.bpm(), 3),
+        .Meter => "${p.meter}",
+        .Speed => trimmed(p.speed(), 3),
+        .Volume => digits(p.volume),
+        _ => "${p.custom}",
+    }
+}
+
+fn hex_of(tone: u32) -> str { std.text.ascii_upper_str(std.enc.hex_str([((tone >> 16) & 255).to_u8(), ((tone >> 8) & 255).to_u8(), (tone & 255).to_u8()])) }
+
+fn tone_in(text: str) -> Option<u32> {
+    if colour_of(text) is .Some(tone) { return .Some(tone) }
+    let bare = text.trim().replace("#", "")
+    if bare.len() != 6 { return .None }
+    let out: u32 = 0xFF
+    for c in std.bytes.of_str(std.text.ascii_lower_str(bare)) {
+        let part = if c >= '0' && c <= '9' { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else { return .None }
+        out = (out << 4) | part.to_u32()
+    }
+    .Some(out)
+}
+
+fn App.fill_tint(mut a: App, text: str) -> bool {
+    let all = a.edit.craft.tints()
+    if a.edit.tint >= all.len() { return false }
+    if text.trim().is_empty() { all.remove(a.edit.tint) ?? return false } else { all[a.edit.tint] = tone_in(text) ?? return false }
+    a.edit.craft.retint(all)
+    true
+}
+
+pub fn trimmed(v: f64, places: u64) -> str {
+    let out = fixed(v, places)
+    if !out.contains(".") { return out }
+    while out.ends_with("0") { out = out[..out.len() - 1].clone() }
+    if out.ends_with(".") { out[..out.len() - 1].clone() } else { out }
+}
+
+fn App.fill_blank(mut a: App, b: Blank, text: str) -> bool needs { Mac } {
+    for (one, _, key) in WORDS {
+        if one == b {
+            a.edit.craft.tell("[Metadata]", key, text.trim())
+            return true
+        }
+    }
+    if b is .Tint { return a.fill_tint(text) }
+    let v = std.num.parse_f64(text.trim().replace(",", ".")) catch { std.Malformed { .. } => return false }
+    if !v.is_finite() { return false }
+    if a.scale_of(b) is .Some(s) {
+        if b is .Size && a.edit.craft.mode == MANIA {
+            a.edit.craft.rekey(a.edit.craft.lanes(), lanes_in(v.clamp(s.low, s.high).to_f32()))
+            v = lanes_in(v.clamp(s.low, s.high).to_f32()).to_f64()
+        }
+        a.edit.craft.tell(s.room, s.key, trimmed(v.clamp(s.low, s.high), 2))
+        return true
+    }
+    let i = a.edit.peg
+    if i >= a.edit.craft.marks.len() { return false }
+    let old = a.edit.craft.marks[i].clone()
+    match b {
+        .At => {
+            a.edit.craft.marks[i].at = v.round().clamp(0.0, a.longest())
+            a.follow_beat(i, old)
+        }
+        .Beat => {
+            if v <= 0.0 { return false }
+            a.edit.craft.marks[i].beat = 60000.0 / v.clamp(1.0, 10000.0)
+            a.follow_beat(i, old)
+        }
+        .Meter => { a.edit.craft.marks[i].meter = v.clamp(1.0, 32.0).round().to_u64() }
+        .Speed => { a.edit.craft.marks[i].beat = -100.0 / v.clamp(0.1, 10.0) }
+        .Volume => { a.edit.craft.marks[i].volume = v.clamp(0.0, 100.0).round() }
+        _ => { a.edit.craft.marks[i].custom = v.clamp(0.0, 9999.0).round().to_u64() }
+    }
+    true
+}
+
+fn App.follow_beat(mut a: App, i: u64, old: Peg) {
+    if a.edit.binds { a.edit.craft.rebeat(i, old) }
+    let (at, red) = (a.edit.craft.marks[i].at, a.edit.craft.marks[i].red)
+    a.edit.craft.sort()
+    a.edit.peg = a.edit.craft.peg_at(at, red) ?? i
+}
+
+fn App.nudge_blank(mut a: App, b: Blank, up: bool) needs { Mac } {
+    let step = if a.scale_of(b) is .Some(s) { s.step } else { match b { .Speed => 0.1, .Volume => 5.0, _ => 1.0 } }
+    let now = std.num.parse_f64(a.told_blank(b)) catch { std.Malformed { .. } => return }
+    let _ = a.fill_blank(b, "${now + (if up { step } else { -step })}")
+    a.carved()
+}
+
+fn App.end_typing(mut a: App) needs { Mac } {
+    let .Some(b) = a.edit.blank.take() else { return }
+    if a.edit.draft == a.told_blank(b) { return }
+    if !a.fill_blank(b, a.edit.draft) { a.say(if b is .Tint { "a colour is six signs, like FFC000" } else { "this is not a number" }) }
+    a.carved()
+}
+
+fn App.start_typing(mut a: App, b: Blank) needs { Mac } {
+    a.end_typing()
+    a.edit.draft = a.told_blank(b)
+    a.edit.blank = .Some(b)
+}
+
+fn App.next_blank(a: App, b: Blank, back: bool) -> Blank {
+    let all: Vec<Blank> = if a.edit.desk is .Timing { [one for one in a.peg_blanks()] } else { [w.0 for w in WORDS] }
+    if !(a.edit.desk is .Timing) { for one in a.dials_shown() { if !(one is .Tint) { all.push(one) } } }
+    for i in 0..all.len() { if all[i] == b { return all[(i + (if back { all.len() - 1 } else { 1 })) % all.len()] } }
+    b
+}
+
+fn App.peg_blanks(a: App) -> Vec<Blank> {
+    if a.edit.peg >= a.edit.craft.marks.len() { return [] }
+    if a.edit.craft.marks[a.edit.peg].red { [.At, .Beat, .Meter, .Volume, .Custom] } else { [.At, .Speed, .Volume, .Custom] }
+}
+
+fn blank_levers(mut out: Vec<Lever>, b: Blank, move name: str, box: Area, y: f32, turns: bool) {
+    let x = box.x + 140.0
+    let w = box.w - 140.0 - (if turns { 76.0 } else { 0.0 })
+    out.push(Lever { act: .Fill(b), area: Area { x, y, w, h: 32.0 }, name })
+    if !turns { return }
+    out.push(Lever { act: .Nudge(b, false), area: Area { x: x + w + 6.0, y, w: 32.0, h: 32.0 }, word: "−" })
+    out.push(Lever { act: .Nudge(b, true), area: Area { x: x + w + 42.0, y, w: 32.0, h: 32.0 }, word: "+" })
+}
+
+fn App.caption_levers(a: App, r: Room) -> Vec<Lever> {
+    let out: Vec<Lever> = [Lever { act: .Leave, area: Area { x: 8.0, y: 6.0, w: 40.0, h: 32.0 }, icon: ICON_LEFT }]
+    let desks: [(Desk, str); 3] = [(.Setup, "Setup"), (.Compose, "Compose"), (.Timing, "Timing")]
+    for i in 0..desks.len() { out.push(Lever { act: .Desk(desks[i].0), area: Area { x: 56.0 + i.to_f32() * 92.0, y: 6.0, w: 88.0, h: 32.0 }, word: desks[i].1.clone(), on: a.edit.desk == desks[i].0 }) }
+    let x = r.w - 8.0
+    for (act, word, w, idle) in [(Act.Pack, "Export", 72.0f32, false), (.Save, "Save", 60.0, !a.unsaved()), (.Redo, "Redo", 60.0, a.edit.later.is_empty()), (.Undo, "Undo", 60.0, a.edit.past.is_empty())] {
+        x -= w
+        out.push(Lever { act, area: Area { x, y: 6.0, w, h: 32.0 }, word: word.clone(), idle })
+        x -= 6.0
+    }
+    out
+}
+
+fn App.sill_levers(a: App, r: Room) -> Vec<Lever> {
+    let y = r.h - SILL + 11.0
+    let out: Vec<Lever> = [Lever { act: .Roll, area: Area { x: r.w - 376.0, y, w: 44.0, h: 36.0 }, icon: if a.edit.rolls { ICON_PAUSE } else { ICON_PLAY } }]
+    for i in 0..PACES.len() { out.push(Lever { act: .Pace(i), area: Area { x: r.w - 324.0 + i.to_f32() * 54.0, y, w: 50.0, h: 36.0 }, word: "${(PACES[i] * 100.0).to_u64()}%", on: a.edit.pace == i }) }
+    out.push(Lever { act: .Try, area: Area { x: r.w - 96.0, y, w: 88.0, h: 36.0 }, word: "Test" })
+    for (up, k) in [(true, 0.0f32), (false, 1.0)] { out.push(Lever { act: .Zoom(up), area: Area { x: 8.0, y: CAPTION + 12.0 + k * 32.0, w: 28.0, h: 28.0 }, word: if up { "+" } else { "−" } }) }
+    out
+}
+
+fn App.sounds_now(a: App) -> u8 {
+    let held = a.edit.craft.chosen()
+    if held.is_empty() { return a.edit.sound }
+    let out: u8 = 255
+    for i in held { out = out & a.edit.craft.notes[i].sounds(a.edit.node) }
+    out
+}
+
+fn App.stock_now(a: App, more: bool) -> u8 {
+    let held = a.edit.craft.chosen()
+    if held.is_empty() { return if more { a.edit.bank.more } else { a.edit.bank.hit } }
+    let n = a.edit.craft.notes[held[0]]
+    let bank = if n.kind is .Slider { n.banks[std.num.min(a.edit.node ?? 0, n.banks.len() - 1)] } else { Bank { hit: n.sample.hit, more: n.sample.more } }
+    if more { bank.more } else { bank.hit }
+}
+
+fn App.fresh_now(a: App) -> bool {
+    let held = a.edit.craft.chosen()
+    if held.is_empty() { return a.edit.fresh }
+    for i in held { if !a.edit.craft.notes[i].fresh { return false } }
+    true
+}
+
+fn couple(mut out: Vec<Lever>, box: Area, y: f32, move name: str, move told: str, down: Act, up: Act) {
+    out.push(Lever { act: down, area: Area { x: box.x, y: box.y + y + 18.0, w: 32.0, h: 30.0 }, word: "−", name })
+    out.push(Lever { act: up, area: Area { x: box.x + box.w - 32.0, y: box.y + y + 18.0, w: 32.0, h: 30.0 }, word: "+", told })
+}
+
+fn App.compose_levers(a: App, r: Room) -> Vec<Lever> {
+    let s = stage_area(r)
+    let out: Vec<Lever> = []
+    let step = ((s.h - 20.0) / 8.3).min(56.0)
+    let side = (step - 6.0).min(48.0)
+    for i in 0..a.tools() { out.push(Lever { act: .Tool(TOOLS[i].0), area: Area { x: 8.0, y: s.y + 8.0 + i.to_f32() * step, w: side, h: side }, icon: TOOLS[i].1, name: TOOLS[i].2.clone(), on: a.edit.tool == TOOLS[i].0 }) }
+    let bits = a.sounds_now()
+    let marks: Vec<(Act, str, str, bool)> = if a.edit.craft.mode == TAIKO { [(.Rim, "W", "kat", bits & KATS != 0), (.Ring(4), "E", "big", bits & 4 != 0)] } else { [(.Fresh, "Q", "new", a.fresh_now()), (.Ring(2), "W", "whistle", bits & 2 != 0), (.Ring(4), "E", "finish", bits & 4 != 0), (.Ring(8), "R", "clap", bits & 8 != 0)] }
+    let top: f32 = if a.edit.craft.mode == MANIA { 2.3 } else { 4.3 }
+    for i in 0..marks.len() { if !(marks[i].0 is .Fresh && a.falls()) { out.push(Lever { act: marks[i].0, area: Area { x: 8.0, y: s.y + 8.0 + (i.to_f32() + top) * step, w: side, h: side }, word: marks[i].1.clone(), name: marks[i].2.clone(), on: marks[i].3 }) } }
+    let box = Area { x: r.w - FLANK, y: s.y + 8.0, w: FLANK - 8.0, h: 32.0 }
+    couple(mut out, box, 0.0, "Beat divisor", "1/${a.edit.divisor}", .Divide(false), .Divide(true))
+    let half = (box.w - 6.0) / 2.0
+    let y: f32 = if a.falls() { 78.0 } else { 204.0 }
+    if !a.falls() {
+        couple(mut out, box, 54.0, "Distance between notes", "${fixed(a.edit.spacing, 1)}×", .Space(false), .Space(true))
+        out.push(Lever { act: .Spaced, area: Area { x: box.x, y: box.y + 112.0, w: box.w, h: 30.0 }, word: "Snap to the distance", on: a.edit.spaced })
+        out.push(Lever { act: .Grid, area: Area { x: box.x, y: box.y + 148.0, w: box.w, h: 30.0 }, word: if a.edit.grid > 0.0 { "Snap to the grid, ${digits(a.edit.grid.to_f64())}" } else { "Snap to the grid" }, on: a.edit.grid > 0.0 })
+    }
+    out.push(Lever { act: .Stock(false), area: Area { x: box.x, y: box.y + y, w: half, h: 30.0 }, word: STOCK_NAMES[a.stock_now(false).to_u64()].clone(), name: "Hit sounds" })
+    out.push(Lever { act: .Stock(true), area: Area { x: box.x + half + 6.0, y: box.y + y, w: half, h: 30.0 }, word: STOCK_NAMES[a.stock_now(true).to_u64()].clone(), name: "Additions" })
+    out.push(Lever { act: .Rest, area: Area { x: box.x, y: box.y + y + 38.0, w: box.w, h: 30.0 }, word: if a.rest_here() is .Some(_) { "Remove this break" } else { "Put a break here" } })
+    out
+}
+
+fn App.tools(a: App) -> u64 { if a.edit.craft.mode == MANIA { 3 } else { TOOLS.len() } }
+
+fn App.rest_here(a: App) -> Option<u64> {
+    for i in 0..a.edit.craft.rests.len() { if a.edit.craft.rests[i].from <= a.edit.at && a.edit.at <= a.edit.craft.rests[i].to { return .Some(i) } }
+    .None
+}
+
+fn App.timing_levers(a: App, r: Room) -> Vec<Lever> {
+    let (left, right, list) = (form_area(r, true), form_area(r, false), pegs_area(r))
+    let out: Vec<Lever> = []
+    let third = (left.w - 12.0) / 3.0
+    for (i, act, word) in [(0u64, Act.Add(true), "+ Timing"), (1, .Add(false), "+ Speed"), (2, .Drop, "Delete")] { out.push(Lever { act, area: Area { x: left.x + i.to_f32() * (third + 6.0), y: left.y, w: third, h: 34.0 }, word: word.clone(), idle: act is .Drop && a.edit.peg >= a.edit.craft.marks.len() }) }
+    for i in 0..a.edit.craft.marks.len() {
+        let y = list.y + i.to_f32() * PEG_TALL - a.edit.list
+        if y < list.y || y + PEG_TALL > list.y + list.h { continue }
+        out.push(Lever { act: .Pick(i), area: Area { x: list.x, y, w: list.w, h: PEG_TALL - 2.0 }, on: a.edit.peg == i })
+    }
+    let y = right.y
+    let half = (right.w - 6.0) / 2.0
+    out.push(Lever { act: .Tap, area: Area { x: right.x, y, w: half, h: 34.0 }, word: if a.edit.taps.is_empty() { "Tap to the beat (T)" } else { "${a.edit.taps.len()} taps" }, on: !a.edit.taps.is_empty() })
+    out.push(Lever { act: .Ticks, area: Area { x: right.x + half + 6.0, y, w: half, h: 34.0 }, word: "Metronome", on: a.edit.ticks })
+    y += 54.0
+    if a.edit.peg >= a.edit.craft.marks.len() { return out }
+    for b in a.peg_blanks() {
+        for (one, name) in PEG_BLANKS { if one == b { blank_levers(mut out, b, move name.clone(), right, y, true) } }
+        y += 40.0
+    }
+    let p = a.edit.craft.marks[a.edit.peg]
+    out.push(Lever { act: .Stock(false), area: Area { x: right.x + 140.0, y, w: right.w - 140.0, h: 32.0 }, word: STOCK_NAMES[p.bank.to_u64()].clone(), name: "Hit sounds" })
+    y += 48.0
+    out.push(Lever { act: .Kiai, area: Area { x: right.x, y, w: half, h: 34.0 }, word: "Kiai", on: p.flags & 1 != 0 })
+    out.push(Lever { act: .Here, area: Area { x: right.x + half + 6.0, y, w: half, h: 34.0 }, word: "Move to the cursor" })
+    if p.red { out.push(Lever { act: .Binds, area: Area { x: right.x, y: y + 40.0, w: right.w, h: 34.0 }, word: "Move the notes with the beat", on: a.edit.binds }) }
+    out
+}
+
+fn App.setup_levers(a: App, r: Room) -> Vec<Lever> {
+    let (left, right) = (form_area(r, true), form_area(r, false))
+    let out: Vec<Lever> = []
+    let y = left.y + 30.0
+    for (b, name, _) in WORDS {
+        blank_levers(mut out, b, move name.clone(), left, y, false)
+        y += row_tall(left)
+    }
+    y += 14.0
+    let (half, third) = ((left.w - 6.0) / 2.0, (left.w - 12.0) / 3.0)
+    for (i, act, word) in [(0u64, Act.Level(false), "New difficulty"), (1, .Level(true), "Copy it"), (2, .Doom, "Delete it")] { out.push(Lever { act, area: Area { x: left.x + i.to_f32() * (third + 6.0), y, w: third, h: 34.0 }, word: word.clone() }) }
+    for mode in 0..4u64 { out.push(Lever { act: .Mode(mode), area: Area { x: right.x + right.w - (4 - mode).to_f32() * 40.0 + 4.0, y: right.y - 6.0, w: 36.0, h: 30.0 }, icon: MODE_ICONS[mode], on: a.edit.craft.mode == mode }) }
+    y = right.y + 30.0
+    for b in a.dials_shown() {
+        if a.scale_of(b) is .Some(s) { blank_levers(mut out, b, move s.name.clone(), right, y, true) } else { a.tint_levers(mut out, right, y) }
+        y += row_tall(right)
+    }
+    y = right.y + 44.0 + WORDS.len().to_f32() * row_tall(right)
+    out.push(Lever { act: .Files, area: Area { x: right.x, y, w: half, h: 34.0 }, word: "Song or background" })
+    out.push(Lever { act: .Preview, area: Area { x: right.x + half + 6.0, y, w: half, h: 34.0 }, word: "Preview from here" })
+    out
+}
+
+fn App.tint_levers(a: App, mut out: Vec<Lever>, box: Area, y: f32) {
+    if a.edit.blank is .Some(.Tint) {
+        blank_levers(mut out, .Tint, "Colour, hex", box, y, false)
+        return
+    }
+    let all = a.edit.craft.tints()
+    let step = (box.w - 140.0) / (MOST_TINTS + 1).to_f32()
+    for i in 0..std.num.min(all.len(), MOST_TINTS) { out.push(Lever { act: .Tint(i), area: Area { x: box.x + 140.0 + i.to_f32() * step, y: y + 2.0, w: step - 4.0, h: 28.0 } }) }
+    if all.len() < MOST_TINTS { out.push(Lever { act: .MoreTints, area: Area { x: box.x + 140.0 + all.len().to_f32() * step, y: y + 2.0, w: step - 4.0, h: 28.0 }, word: "+" }) }
+}
+
+fn App.levers(a: App, r: Room) -> Vec<Lever> {
+    if a.edit.dooms {
+        let (x, y) = (r.w / 2.0 - 163.0, r.h / 2.0 + 6.0)
+        return [Lever { act: .Drown, area: Area { x, y, w: 160.0, h: 42.0 }, word: "Delete" }, Lever { act: .Stay, area: Area { x: x + 166.0, y, w: 160.0, h: 42.0 }, word: "Keep it", on: true }]
+    }
+    if a.edit.asks {
+        let (x, y) = (r.w / 2.0 - 246.0, r.h / 2.0 + 6.0)
+        return [Lever { act: .Keep, area: Area { x, y, w: 160.0, h: 42.0 }, word: "Save", on: true }, Lever { act: .Lose, area: Area { x: x + 166.0, y, w: 160.0, h: 42.0 }, word: "Do not save" }, Lever { act: .Stay, area: Area { x: x + 332.0, y, w: 160.0, h: 42.0 }, word: "Stay here" }]
+    }
+    let out = a.caption_levers(r)
+    for l in a.sill_levers(r) { out.push(l.clone()) }
+    for l in match a.edit.desk { .Setup => a.setup_levers(r), .Compose => a.compose_levers(r), .Timing => a.timing_levers(r) } { out.push(l.clone()) }
+    out
+}
+
+fn App.lever_at(a: App, r: Room) -> u64 {
+    let all = a.levers(r)
+    for i in 0..all.len() { if all[i].area.holds(a.pointer) && !all[i].idle { return LEVERS + i } }
+    NOWHERE
+}
+
+fn App.act_on(mut a: App, act: Act, when: f64) needs { Mac, std.sys.Fs } {
+    if !(act is .Fill(_)) { a.end_typing() }
+    match act {
+        .Leave => a.leave_bench(false),
+        .Desk(d) => {
+            a.end_path(false)
+            a.edit.desk = d
+        }
+        .Undo => a.step_back(false),
+        .Redo => a.step_back(true),
+        .Save => { let _ = a.save_bench() }
+        .Pack => a.pack_bench(),
+        .Try => a.try_map(),
+        .Roll => a.roll_song(!a.edit.rolls),
+        .Pace(i) => a.change_pace(i),
+        .Tool(t) => a.take_tool(t),
+        .Fresh => if a.edit.craft.chosen().is_empty() { a.edit.fresh = !a.edit.fresh } else {
+            a.edit.craft.renew()
+            a.carved()
+        },
+        .Ring(bit) => if a.edit.craft.chosen().is_empty() { a.edit.sound = a.edit.sound ^ bit } else {
+            a.edit.craft.ring(bit, a.edit.node)
+            a.carved()
+        },
+        .Rim => if a.edit.craft.chosen().is_empty() { a.edit.sound = if a.edit.sound & KATS != 0 { a.edit.sound & (255 - KATS) } else { a.edit.sound | 8 } } else {
+            a.edit.craft.rim()
+            a.carved()
+        },
+        .Mode(mode) => a.change_mode(mode),
+        .Tint(i) => {
+            a.edit.tint = i
+            a.start_typing(.Tint)
+        }
+        .MoreTints => {
+            let all = a.edit.craft.tints()
+            if all.is_empty() { all = [0xFF000000 | tone for tone in COLOURS] } else { all.push(0xFF000000 | COLOURS[all.len() % COLOURS.len()]) }
+            a.edit.craft.retint(all)
+            a.carved()
+        }
+        .Doom => a.ask_doom(),
+        .Drown => a.drop_level(),
+        .Binds => { a.edit.binds = !a.edit.binds }
+        .Stock(more) => a.restock(more, if a.edit.desk is .Timing { 0 } else { (a.stock_now(more) + 1) % 4 }),
+        .Spaced => { a.edit.spaced = !a.edit.spaced }
+        .Grid => {
+            let at: u64 = 0
+            for i in 0..GRIDS.len() { if GRIDS[i] == a.edit.grid { at = i } }
+            a.edit.grid = GRIDS[(at + 1) % GRIDS.len()]
+        }
+        .Divide(up) => a.divide(up),
+        .Space(up) => { a.edit.spacing = ((a.edit.spacing * 10.0).round() + (if up { 1.0 } else { -1.0 })).clamp(1.0, 60.0) / 10.0 }
+        .Zoom(up) => { a.edit.zoom = (a.edit.zoom * (if up { 1.25 } else { 0.8 })).clamp(0.03, 2.0) }
+        .Rest => a.turn_rest(),
+        .Fill(b) => a.start_typing(b),
+        .Nudge(b, up) => a.nudge_blank(b, up),
+        .Pick(i) => {
+            a.edit.peg = i
+            a.move_to(a.edit.craft.marks[i].at)
+        }
+        .Add(red) => {
+            a.edit.peg = a.edit.craft.add_peg(a.edit.at.round(), red)
+            a.carved()
+            a.show_peg()
+        }
+        .Drop => {
+            if a.edit.peg >= a.edit.craft.marks.len() { return }
+            a.edit.craft.marks.remove(a.edit.peg) ?? return
+            a.edit.peg = NOWHERE
+            a.carved()
+        }
+        .Here => {
+            let _ = a.fill_blank(.At, "${a.edit.at.round()}")
+            a.carved()
+        }
+        .Kiai => {
+            if a.edit.peg >= a.edit.craft.marks.len() { return }
+            a.edit.craft.marks[a.edit.peg].flags = a.edit.craft.marks[a.edit.peg].flags ^ 1
+            a.carved()
+        }
+        .Tap => a.tap_beat(when),
+        .Ticks => { a.edit.ticks = !a.edit.ticks }
+        .Preview => {
+            a.edit.craft.tell("[General]", "PreviewTime", digits(a.edit.at.round()))
+            a.carved()
+            a.say("the preview starts at ${stamp(a.edit.at)}")
+        }
+        .Level(copy) => a.add_level(copy),
+        .Files => Mac.pick(0),
+        .Keep => {
+            a.edit.asks = false
+            if a.save_bench() {
+                a.quit = a.edit.quits
+                a.leave_bench(true)
+            }
+        }
+        .Lose => {
+            a.quit = a.edit.quits
+            a.leave_bench(true)
+        }
+        .Stay => {
+            a.edit.asks = false
+            a.edit.quits = false
+            a.edit.dooms = false
+        }
+    }
+}
+
+pub fn stamp(ms: f64) -> str {
+    let t = ms.max(0.0).round().to_u64()
+    let (m, s, rest) = (t / 60000, t / 1000 % 60, t % 1000)
+    "${if m < 10 { "0" } else { "" }}$m:${if s < 10 { "0" } else { "" }}$s:${if rest < 100 { "0" } else { "" }}${if rest < 10 { "0" } else { "" }}$rest"
+}
+
+fn App.divide(mut a: App, up: bool) {
+    let order: [u64; 9] = [1, 2, 3, 4, 5, 6, 8, 12, 16]
+    let at: u64 = 0
+    for i in 0..order.len() { if order[i] == a.edit.divisor { at = i } }
+    a.edit.divisor = order[if up { std.num.min(at + 1, order.len() - 1) } else if at > 0 { at - 1 } else { 0 }]
+}
+
+fn App.restock(mut a: App, more: bool, bank: u8) needs { Mac } {
+    if a.edit.desk is .Timing {
+        if a.edit.peg >= a.edit.craft.marks.len() { return }
+        a.edit.craft.marks[a.edit.peg].bank = (a.edit.craft.marks[a.edit.peg].bank + 1) % 4
+        a.carved()
+        return
+    }
+    if a.edit.craft.chosen().is_empty() {
+        if more { a.edit.bank.more = bank } else { a.edit.bank.hit = bank }
+        return
+    }
+    a.edit.craft.stock(bank, more, a.edit.node)
+    a.carved()
+}
+
+fn App.change_mode(mut a: App, mode: u64) needs { Mac, std.sys.Fs } {
+    if mode == a.edit.craft.mode { return }
+    if !a.edit.craft.turn_mode(mode) {
+        a.say("only a difficulty without notes can change its mode")
+        return
+    }
+    a.edit.tool = .Choose
+    a.edit.sound = 0
+    if mode == MANIA && a.edit.craft.told("[Difficulty]", "CircleSize").contains(".") { a.edit.craft.tell("[Difficulty]", "CircleSize", "${a.edit.craft.lanes()}") }
+    a.carved()
+    a.dress_bench()
+}
+
+fn App.turn_rest(mut a: App) needs { Mac } {
+    if a.rest_here() is .Some(i) { a.edit.craft.rests.remove(i) ?? return } else {
+        let .Some(r) = a.play.game.map.room_for_rest(a.edit.at) else {
+            a.say("there is no room for a break here")
+            return
+        }
+        a.edit.craft.rests.push(r)
+        a.edit.craft.sort()
+    }
+    a.carved()
+}
+
+fn App.tap_beat(mut a: App, when: f64) needs { Mac } {
+    let at = if a.edit.rolls { a.song_time(when) } else { when * 1000.0 }
+    if !a.edit.taps.is_empty() && (at - a.edit.taps[a.edit.taps.len() - 1]).abs() > 2000.0 { a.edit.taps = [] }
+    a.edit.taps.push(at)
+    let .Some((beat, first)) = tapped_beat(a.edit.taps) else { return }
+    if a.edit.peg >= a.edit.craft.marks.len() || !a.edit.craft.marks[a.edit.peg].red { a.edit.peg = a.edit.craft.peg_at(a.edit.at, true) ?? a.edit.craft.add_peg(0.0, true) }
+    let i = a.edit.peg
+    let old = a.edit.craft.marks[i].clone()
+    a.edit.craft.marks[i].beat = 60000.0 / (60000.0 / beat).round().max(1.0)
+    if a.edit.rolls && a.edit.craft.peg_at(a.edit.at, true) == .Some(0) {
+        let length = a.edit.craft.marks[i].beat
+        a.edit.craft.marks[i].at = (first - (first / length).floor() * length).round()
+    }
+    a.follow_beat(i, old)
+    a.edit.stale = true
+}

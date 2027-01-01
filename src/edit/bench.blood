@@ -1,0 +1,505 @@
+namespace bloosu
+
+const PEAK_MS: f64 = 4.0
+const LEFT_BEHIND: f64 = 800.0
+const PAST_STEPS: u64 = 200
+const PACES: [f64; 4] = [0.25, 0.5, 0.75, 1.0]
+const SPIN_RATE: f64 = 2.862
+const LONGEST_MAP: f64 = 600000.0
+
+@derive(Copy, Eq) pub enum Desk { Setup, Compose, Timing }
+
+@derive(Copy, Eq) pub enum Tool { Choose, Circle, Slider, Spinner }
+
+@derive(Copy, Eq) pub enum Drag { None, Box(P), Notes(P, P), Bend(u64), Time(f64, f64), Tail, Fall(f64, f64, u64), Reach, Pull, Pan(f32, f64), Seek }
+
+pub struct Bench {
+    craft: Craft = Craft {}
+    base: Craft = Craft {}
+    file: str = ""
+    text: str = ""
+    saved: str = ""
+    past: Vec<str> = []
+    later: Vec<str> = []
+    at: f64 = 0.0
+    rolls: bool = false
+    pace: u64 = 3
+    rung: f64 = 0.0
+    wave: Vec<f32> = []
+    long: f64 = 0.0
+    desk: Desk = .Compose
+    tool: Tool = .Choose
+    divisor: u64 = 4
+    spacing: f64 = 1.0
+    spaced: bool = false
+    grid: f32 = 0.0
+    zoom: f32 = 0.2
+    fresh: bool = false
+    sound: u8 = 0
+    bank: Bank = Bank {}
+    begun: Option<f64> = .None
+    path: Vec<Knot> = []
+    drag: Drag = .None
+    moved: bool = false
+    grabbed: P = P {}
+    stale: bool = false
+    node: Option<u64> = .None
+    tapped: Option<u64> = .None
+    peg: u64 = NOWHERE
+    blank: Option<Blank> = .None
+    draft: str = ""
+    asks: bool = false
+    taps: Vec<f64> = []
+    ticks: bool = false
+    clip: Vec<Chip> = []
+    list: f32 = 0.0
+    wheel: f32 = 0.0
+    resumes: bool = false
+    quits: bool = false
+    tests: Option<f64> = .None
+    lane: u64 = 0
+    rain: Vec<Object> = []
+    binds: bool = true
+    dooms: bool = false
+    tint: u64 = 0
+}
+
+fn App.unsaved(a: App) -> bool { a.edit.text != a.edit.saved }
+
+fn App.edit_sound(a: App) -> str { a.library.songs[a.song].files.lookup(plain(a.edit.craft.told("[General]", "AudioFilename"))) ?? "" }
+
+fn App.open_bench(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.library.songs.is_empty() { return }
+    let chart = a.library.songs[a.song].charts[a.chart].clone()
+    a.panel = .None
+    a.library.open(a.song)
+    let craft = Craft.read(loose_text(chart.file)) catch {
+        Unread.NotMap | Unread.OtherMode => {
+            a.say("this file is not a map")
+            return
+        }
+        Unread.Line { at } => {
+            a.say("line $at of this map is not understood, so it is not opened")
+            return
+        }
+    }
+    if a.wears_at.is_finite() { a.wear() }
+    let b = Bench { text: craft.text(), file: chart.file.clone(), clip: a.edit.clip.clone() }
+    b.saved = b.text.clone()
+    b.divisor = std.num.parse_u64(craft.told("[Editor]", "BeatDivisor")) catch { _ => 4 }
+    if !DIVISORS.to_vec().contains(b.divisor) { b.divisor = 4 }
+    b.spacing = (std.num.parse_f64(craft.told("[Editor]", "DistanceSpacing")) ?? 1.0).clamp(0.1, 6.0)
+    b.craft = move craft
+    a.edit = move b
+    a.watching = .None
+    a.drill = .None
+    a.suit.close()
+    a.stand_bench()
+    a.dress_bench()
+    a.hear_song()
+    a.show_back()
+    a.go(.Edit)
+}
+
+fn App.dress_bench(mut a: App) needs { Mac } {
+    let files = a.library.songs[a.song].files.clone()
+    if !a.play.album.suits(a.song, a.play.game.map) { a.play.album.dress(a.look, a.settings, files, a.skin_files(), a.play.game.map) }
+    a.play.album.open(mut a.play.board, a.song, files, a.skin_files())
+}
+
+fn App.hear_song(mut a: App) needs { Mac } {
+    let files = a.library.songs[a.song].files.clone()
+    if a.settings.map_sounds { a.kit.open(files) } else { a.kit.map = Map.new() }
+    a.tune = a.edit_sound()
+    a.edit.wave = []
+    a.edit.long = 0.0
+    Mac.scan(a.tune)
+}
+
+fn App.show_back(mut a: App) needs { Mac } {
+    let own = a.library.songs[a.song].files.lookup(plain(a.edit.craft.back())) ?? ""
+    if own == a.back { return }
+    Mac.cover(own)
+    a.back = own
+}
+
+fn App.stand_bench(mut a: App) needs { Mac } {
+    a.edit.rolls = false
+    Mac.song_roll(0)
+    hush()
+    a.shift = 0.0
+    a.quick = 1.0
+    a.play.board = Board {}
+    a.build_bench()
+}
+
+fn App.build_bench(mut a: App) needs { Mac } {
+    let map = Beatmap.modded(a.edit.craft.played_as(), Mods {}) catch { _ => {
+        a.say("this map can no longer be read, undo the last change")
+        return
+    } }
+    if a.edit.drag is .None && a.edit.craft.mend_rests(map) { map.rests = a.edit.craft.rests.clone() }
+    a.edit.rain = if a.edit.craft.mode == CATCH { (Beatmap.modded(a.edit.craft.text(), Mods {}) ?? Beatmap {}).objects.clone() } else { [] }
+    a.begin(move map, .None)
+    let tints = a.edit.craft.tints()
+    if !tints.is_empty() {
+        a.play.game.map.colours = tints
+        a.play.tones = a.play.game.map.tones()
+    }
+}
+
+fn App.carved(mut a: App) needs { Mac } {
+    a.edit.stale = true
+    if a.edit.drag is .None { a.mend() }
+}
+
+fn App.mend(mut a: App) needs { Mac } {
+    if !a.edit.stale { return }
+    a.edit.stale = false
+    a.build_bench()
+    if !(a.edit.drag is .None) { return }
+    let text = a.edit.craft.text()
+    if text == a.edit.text { return }
+    a.edit.past.push(std.mem.replace(mut a.edit.text, text))
+    if a.edit.past.len() > PAST_STEPS { a.edit.past = a.edit.past.slice(1, a.edit.past.len()) }
+    a.edit.later = []
+}
+
+fn App.step_back(mut a: App, ahead: bool) needs { Mac } {
+    let next = if ahead { a.edit.later.pop() ?? return } else { a.edit.past.pop() ?? return }
+    let craft = Craft.read(next) catch { _ => {
+        a.say("this step can no longer be read")
+        return
+    } }
+    let now = std.mem.replace(mut a.edit.text, next)
+    if ahead { a.edit.past.push(now) } else { a.edit.later.push(now) }
+    a.edit.craft = move craft
+    a.edit.node = .None
+    a.edit.peg = NOWHERE
+    a.edit.begun = .None
+    a.edit.path = []
+    a.build_bench()
+}
+
+fn App.longest(a: App) -> f64 {
+    let n = a.play.game.map.objects.len()
+    let last = if n > 0 { a.play.game.map.last_end() } else { 0.0 }
+    if a.edit.long > 0.0 { a.edit.long.max(last) } else { last.max(LONGEST_MAP) }
+}
+
+fn App.sing_from(mut a: App, at: f64) needs { Mac } {
+    Mac.song_start(a.tune, at - a.ahead(), 1.0, PACES[a.edit.pace], 0)
+    Mac.song_volume(a.settings.loud())
+    a.edit.rung = at
+}
+
+fn App.move_to(mut a: App, at: f64) needs { Mac } {
+    a.edit.at = at.clamp(0.0, a.longest())
+    if a.edit.rolls { a.sing_from(a.edit.at) }
+}
+
+fn App.roll_song(mut a: App, on: bool) needs { Mac } {
+    if on == a.edit.rolls { return }
+    a.edit.rolls = on
+    if on {
+        if a.edit.at >= a.longest() - 1.0 { a.edit.at = 0.0 }
+        a.sing_from(a.edit.at)
+        return
+    }
+    Mac.song_roll(0)
+    hush()
+    a.edit.at = a.play.game.map.snapped(a.edit.at, a.edit.divisor).clamp(0.0, a.longest())
+}
+
+fn App.change_pace(mut a: App, i: u64) needs { Mac } {
+    a.edit.pace = std.num.min(i, PACES.len() - 1)
+    if a.edit.rolls { a.sing_from(a.edit.at) }
+}
+
+pub fn Play.show(mut p: Play, at: f64) {
+    p.game.now = at
+    p.game.next = p.game.map.objects.len()
+    for i in 0..p.game.map.objects.len() {
+        let (start, end, spins) = (p.game.map.objects[i].start, p.game.map.objects[i].end, p.game.map.objects[i].kind is .Spinner)
+        let (on, done) = (at > start + SAME_TIME, at > end + SAME_TIME)
+        if !done { p.game.next = std.num.min(p.game.next, i) }
+        p.game.fates[i].head = if on && !spins { .Great } else { .None }
+        p.game.fates[i].head_at = start
+        p.game.fates[i].done = done
+        p.game.fates[i].done_at = end
+        p.game.fates[i].tracking = on && !done
+        p.game.fates[i].gripped_at = if !on || end <= start { -1000000.0 } else if done { end } else { start }
+        for k in 0..p.game.fates[i].parts.len() { p.game.fates[i].parts[k] = if at < p.game.map.objects[i].parts[k].at { .None } else if p.game.map.objects[i].parts[k].stop is .Tail { .TailHit } else { .TickHit } }
+        if spins {
+            let sum = (at.clamp(start, end) - start) * SPIN_RATE
+            p.game.fates[i].spin = Spin { angle: .Some((sum % 360.0).to_f32()), sum: sum.to_f32(), top: (sum % 360.0).to_f32(), laps: (sum / 360.0).to_u64() }
+        }
+    }
+}
+
+pub fn Beatmap.strikes(m: Beatmap, from: f64, to: f64) -> Vec<Event> {
+    let out: Vec<Event> = []
+    for i in 0..m.objects.len() {
+        let o = m.objects[i]
+        if o.kind is .Drum | .Roll | .Swell {
+            let beats: Vec<f64> = if o.kind is .Roll { [p.at for p in o.parts] } else { [o.start] }
+            for at in beats { if at > from && at <= to { out.push(Event { at, object: i, verdict: .None, place: CENTRE, node: if o.rim { 2 } else { 1 }, whole: o.strong && o.kind is .Drum }) } }
+            if o.kind is .Swell && o.end > from && o.end <= to { out.push(Event { at: o.end, object: i, verdict: .LargeBonus, place: CENTRE }) }
+            continue
+        }
+        if o.end <= from || o.start > to { if !(o.end == o.start && o.start > from && o.start <= to) { continue } }
+        if o.kind is .Spinner {
+            if o.end > from && o.end <= to { out.push(Event { at: o.end, object: i, verdict: .Great, place: o.at }) }
+            continue
+        }
+        if o.start > from && o.start <= to { out.push(Event { at: o.start, object: i, verdict: .Great, place: o.at }) }
+        let node: u64 = 0
+        for part in o.parts {
+            if !(part.stop is .Tick) { node += 1 }
+            if part.at > from && part.at <= to { out.push(Event { at: part.at, object: i, verdict: if part.stop is .Tail { .TailHit } else { .TickHit }, place: part.place, node: if part.stop is .Tick { 0 } else { node } }) }
+        }
+    }
+    out
+}
+
+pub fn Beatmap.pulses(m: Beatmap, from: f64, to: f64) -> Option<bool> {
+    let b = m.beat_of(to)
+    let k = ((to - b.at) / b.length).floor()
+    if b.at + k * b.length <= from { return .None }
+    .Some((k % b.meter.to_f64()) == 0.0)
+}
+
+fn App.ring_bench(mut a: App, to: f64) needs { Mac } {
+    let level = a.settings.level()
+    let from = a.edit.rung
+    a.edit.rung = to
+    for e in a.play.game.map.strikes(from, to) { a.play.game.ring(a.kit, e, level, 0.0) }
+    a.play.game.hum(a.kit, level)
+    if a.edit.ticks && !a.edit.craft.marks.is_empty() { if a.play.game.map.pulses(from, to) is .Some(first) { Mac.cry(CLICK, level, if first { 1.5 } else { 1.0 }) } }
+}
+
+fn App.hear_wave(mut a: App) needs { Mac } {
+    if a.edit.long > 0.0 { return }
+    let n = Mac.scanned(mut a.edit.wave)
+    if n == 0 { return }
+    a.edit.wave = Vec.filled(n.to_u64(), 0.0)
+    let _ = Mac.scanned(mut a.edit.wave)
+    a.edit.long = n.to_f64() * PEAK_MS
+}
+
+fn App.try_map(mut a: App) needs { Mac, std.sys.Fs } {
+    a.mend()
+    let ahead = false
+    for o in a.play.game.map.objects { ahead = ahead || o.start >= a.edit.at }
+    if !ahead {
+        a.say("there are no notes after this moment")
+        return
+    }
+    a.roll_song(false)
+    a.edit.tests = .Some(a.edit.at)
+    a.start()
+    if !(a.screen is .Play) { a.edit.tests = .None }
+}
+
+fn App.tries(a: App) -> bool { a.edit.tests is .Some(_) }
+
+fn Beatmap.first_after(m: Beatmap, at: f64) -> u64 {
+    for i in 0..m.objects.len() { if m.objects[i].start >= at { return i } }
+    0
+}
+
+fn App.holds_work(mut a: App) -> bool needs { Mac, std.sys.Fs } {
+    if a.tries() { a.end_try() }
+    if !(a.screen is .Edit) { return false }
+    a.mend()
+    if !a.unsaved() { return false }
+    a.quit = false
+    a.roll_song(false)
+    a.edit.asks = true
+    a.edit.quits = true
+    true
+}
+
+fn App.end_try(mut a: App) needs { Mac, std.sys.Fs } {
+    a.edit.tests = .None
+    a.stand_bench()
+    a.dress_bench()
+    a.go(.Edit)
+}
+
+fn App.leave_bench(mut a: App, sure: bool) needs { Mac, std.sys.Fs } {
+    a.mend()
+    if !sure && a.unsaved() {
+        a.roll_song(false)
+        a.edit.asks = true
+        return
+    }
+    a.stand_bench()
+    a.edit = Bench { clip: a.edit.clip.clone() }
+    a.heard = .None
+    a.held = false
+    a.trail = []
+    let mode = a.library.songs[a.song].mode()
+    if !a.hosts(a.library.songs[a.song]) { a.enter_mode(mode) } else { a.sift() }
+    if a.find(a.song, a.chart) is .None {
+        a.clear_filter()
+        a.sift()
+    }
+    let (song, chart) = (a.song, a.chart)
+    a.choose(song, chart)
+    a.go(.Select)
+}
+
+fn App.relist(mut a: App, dir: str, file: str) -> bool needs { Mac, std.sys.Fs } {
+    let fresh = read_folder(dir, true)
+    if fresh.is_empty() { return false }
+    a.library.songs = [s.clone() for s in a.library.songs if s.folder != dir]
+    let _ = a.library.add(fresh)
+    for i in 0..a.library.songs.len() {
+        if a.library.songs[i].folder != dir { continue }
+        for k in 0..a.library.songs[i].charts.len() {
+            if a.library.songs[i].charts[k].file != file { continue }
+            a.song = i
+            a.chart = k
+        }
+    }
+    a.list_bare()
+    true
+}
+
+fn App.save_bench(mut a: App) -> bool needs { Mac, std.sys.Fs } {
+    a.mend()
+    let song = a.library.songs[a.song].clone()
+    a.edit.craft.tell("[Editor]", "BeatDivisor", "${a.edit.divisor}")
+    a.edit.craft.tell("[Editor]", "DistanceSpacing", digits(a.edit.spacing))
+    let (dir, file) = try {
+        if is_ours(a.home, song.folder) {
+            write_level(a.edit.file, a.edit.craft)?
+            (song.folder.clone(), a.edit.file.clone())
+        } else {
+            a.edit.craft.detach()
+            if own_twin(a.home, song.charts[a.chart].md5) is .Some(twin) {
+                write_level(twin.1, a.edit.craft)?
+                twin
+            } else { copy_song(a.home, song, a.edit.craft)? }
+        }
+    } catch { std.sys.IoError { path, .. } => {
+        a.say("cannot save the map: $path")
+        return false
+    } }
+    a.edit.file = file.clone()
+    a.edit.text = a.edit.craft.text()
+    a.edit.saved = a.edit.text.clone()
+    if !a.relist(dir, file) { return false }
+    a.play.album.song = .Some(a.song)
+    a.say(if dir == song.folder { "saved" } else { "saved as your own copy, the map of osu! is not changed" })
+    true
+}
+
+fn App.need_own(mut a: App) -> bool needs { Mac, std.sys.Fs } { is_ours(a.home, a.library.songs[a.song].folder) || a.save_bench() }
+
+fn App.add_level(mut a: App, copy: bool) needs { Mac, std.sys.Fs } {
+    if !a.need_own() || (a.unsaved() && !a.save_bench()) { return }
+    let song = a.library.songs[a.song].clone()
+    let next = a.edit.craft.sibling([c.name.clone() for c in song.charts], copy)
+    let file = "${song.folder}/${next.level_name()}"
+    try {
+        if std.sys.Fs.exists(file)? { file = free_path(song.folder, next.level_name()[..next.level_name().len() - 4], "osu")? }
+        write_level(file, next)?
+    } catch { std.sys.IoError { path, .. } => {
+        a.say("cannot save the map: $path")
+        return
+    } }
+    if !a.relist(song.folder, file) { return }
+    a.open_bench()
+    a.edit.desk = .Setup
+    a.say("new difficulty: ${next.told("[Metadata]", "Version")}")
+}
+
+fn App.levels_beside(a: App) -> Vec<str> {
+    let dir = a.library.songs[a.song].folder
+    let out: Vec<str> = []
+    for s in a.library.songs { if s.folder == dir { for c in s.charts { if c.file != a.edit.file { out.push(c.file.clone()) } } } }
+    out
+}
+
+fn App.ask_doom(mut a: App) needs { Mac } {
+    if !is_ours(a.home, a.library.songs[a.song].folder) {
+        a.say("this map belongs to osu!, it is not changed here")
+        return
+    }
+    if a.levels_beside().is_empty() {
+        a.say("this is the only difficulty, delete the whole map in song select")
+        return
+    }
+    a.roll_song(false)
+    a.edit.dooms = true
+}
+
+fn App.drop_level(mut a: App) needs { Mac, std.sys.Fs } {
+    a.edit.dooms = false
+    let (dir, next) = (a.library.songs[a.song].folder.clone(), a.levels_beside())
+    let name = a.edit.craft.told("[Metadata]", "Version")
+    std.sys.Fs.remove(a.edit.file) catch { std.sys.IoError { path, .. } => {
+        a.say("cannot remove $path")
+        return
+    } }
+    if !a.relist(dir, next[0]) { return }
+    a.open_bench()
+    a.edit.desk = .Setup
+    a.say("deleted $name")
+}
+
+fn App.pack_bench(mut a: App) needs { Mac, std.sys.Fs } {
+    if !a.need_own() || (a.unsaved() && !a.save_bench()) { return }
+    let out = pack_song(a.home, a.library.songs[a.song].folder) catch {
+        std.sys.IoError { path, .. } => {
+            a.say("cannot pack the map: $path")
+            return
+        }
+        _ => {
+            a.say("cannot pack the map")
+            return
+        }
+    }
+    a.say("packed into $out")
+}
+
+fn App.bring_to_bench(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    let song = is_one_of(path, SONG_ENDS)
+    if !song && !is_one_of(path, BACK_ENDS) {
+        a.say("drop an .mp3, .ogg or .wav for the song, a .jpg or .png for the background")
+        return
+    }
+    if !a.need_own() { return }
+    let dir = a.library.songs[a.song].folder.clone()
+    let name = leaf_of(path)
+    try { std.sys.Fs.write_atomic("$dir/$name", std.sys.Fs.read(path)?)? } catch { std.sys.IoError { path: at, .. } => {
+        a.say("cannot copy $at")
+        return
+    } }
+    a.library.songs[a.song].files = listed(dir)
+    if song {
+        a.roll_song(false)
+        a.edit.craft.tell("[General]", "AudioFilename", name)
+        a.hear_song()
+    } else {
+        a.edit.craft.set_back(name)
+        a.back = ""
+        a.show_back()
+    }
+    a.carved()
+    a.say(if song { "the song is now $name" } else { "the background is now $name" })
+}
+
+fn App.plant_song(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    let (dir, file) = plant(a.home, path, if a.gate.member is .Some(_) { a.my_name() } else { "" }) catch { std.sys.IoError { path: at, .. } => {
+        a.say("cannot make a new map: $at")
+        return
+    } }
+    if !a.relist(dir, file) { return }
+    a.clear_filter()
+    a.sift()
+    a.open_bench()
+    a.edit.desk = .Setup
+}

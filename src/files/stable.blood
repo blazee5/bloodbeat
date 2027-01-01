@@ -136,7 +136,7 @@ fn read_scores(root: str) -> Vec<Past> needs { std.sys.Fs } fails { std.sys.IoEr
 pub fn read_stable(root: str) -> Library needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, BadReplay } {
     let dir = songs_dir(root)
     let songs: Vec<Song> = []
-    if std.sys.Fs.exists("$root/osu!.db")? { songs = read_list(std.sys.Fs.read("$root/osu!.db")?, dir)? } else { songs = read_folders(dir) }
+    if std.sys.Fs.exists("$root/osu!.db")? { songs = read_list(std.sys.Fs.read("$root/osu!.db")?, dir)? } else { songs = read_folders(dir, false) }
     let skins: Vec<Skin> = []
     for path in folders_in("$root/Skins") {
         let files = listed(path)
@@ -153,8 +153,8 @@ pub fn read_stable(root: str) -> Library needs { std.sys.Env, std.sys.Fs } fails
     l
 }
 
-pub fn read_folders(dir: str) -> Vec<Song> needs { std.sys.Fs } {
+pub fn read_folders(dir: str, blank: bool) -> Vec<Song> needs { std.sys.Fs } {
     let out: Vec<Song> = []
-    for path in folders_in(dir) { for s in read_folder(path) { out.push(s.clone()) } }
+    for path in folders_in(dir) { for s in read_folder(path, blank) { out.push(s.clone()) } }
     out
 }

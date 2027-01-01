@@ -1,0 +1,198 @@
+namespace bloosu
+
+fn metre(body: str) -> Beatmap fails { BadMap } { Beatmap.modded("osu file format v14\n[Difficulty]\nSliderMultiplier:1\nApproachRate:5\n[TimingPoints]\n100,400,4,1,0,70,1,0\n1300,-50,4,1,0,70,0,0\n2000,300,4,1,0,70,1,0\n[HitObjects]\n$body", Mods {})? }
+
+fn three_notes() -> Craft fails { Unread } { Craft.read("osu file format v14\n[TimingPoints]\n0,500,4,1,0,70,1,0\n[HitObjects]\n100,100,1000,5,2,0:0:0:0:\n200,100,1500,1,0,0:0:0:0:\n300,200,2000,2,0,L|400:200,1,100,0|0,0:0|0:0,0:0:0:0:\n")? }
+
+test "times snap to the beat under them and stop at the next red point" {
+    let m = metre("1,1,100,1,0\n")?
+    assert m.snapped(310.0, 4) == 300.0 && m.snapped(355.0, 4) == 400.0
+    assert m.snapped(233.0, 3) == 233.0
+    assert m.beside(300.0, 4, true) == 400.0 && m.beside(300.0, 4, false) == 200.0
+    assert m.beside(310.0, 4, false) == 300.0 && m.beside(310.0, 4, true) == 400.0
+    assert m.beside(1900.0, 1, true) == 2000.0
+    assert m.beside(2000.0, 4, false) == 1900.0
+    assert m.beside(233.0, 3, true) == 367.0 && m.beside(367.0, 3, false) == 233.0
+}
+
+test "a slider is cut to whole steps of its own speed" {
+    let m = metre("1,1,100,1,0\n")?
+    assert m.fitting(100.0, 4, 90.0) == 75.0
+    assert m.fitting(100.0, 4, 10.0) == 25.0
+    assert m.fitting(1400.0, 4, 90.0) == 50.0
+    assert m.fitting(100.0, 4, 100.0) == 100.0
+}
+
+test "a break is offered only where it fits" {
+    let m = metre("1,1,1000,1,0\n1,1,5000,1,0\n1,1,6000,1,0\n")?
+    let .Some(r) = m.room_for_rest(3000.0) else { fail BadMap.NotMap }
+    assert r.from == 1200.0 && r.to == 3800.0
+    assert m.room_for_rest(5500.0).is_none() && m.room_for_rest(500.0).is_none() && m.room_for_rest(9000.0).is_none()
+}
+
+test "a new note takes the place of one at the same time" {
+    let c = three_notes()?
+    c.put(Chip { kind: .Circle, at: 1501.0, place: P { x: 5.0, y: 5.0 } })
+    assert c.notes.len() == 3 && c.notes[1].place.x == 5.0
+    c.put(Chip { kind: .Circle, at: 500.0, place: P {} })
+    assert c.notes.len() == 4 && c.notes[0].at == 500.0
+}
+
+test "chosen notes move together and stay on the field" {
+    let c = three_notes()?
+    c.choose(1, false)
+    c.choose(2, true)
+    c.slide(P { x: 200.0, y: -500.0 })
+    assert c.notes[0].place == P { x: 100.0, y: 100.0 }
+    assert c.notes[1].place == P { x: 312.0, y: 0.0 }
+    assert c.notes[2].place == P { x: 412.0, y: 100.0 } && c.notes[2].knots[1].at == P { x: 512.0, y: 100.0 }
+}
+
+test "flips and turns bring sliders along" {
+    let c = three_notes()?
+    c.choose(2, false)
+    c.flip(true)
+    assert c.notes[2].place == P { x: 212.0, y: 200.0 } && c.notes[2].knots[1].at == P { x: 112.0, y: 200.0 }
+    c.turn(true)
+    assert c.notes[2].place == P { x: 162.0, y: 250.0 } && c.notes[2].knots[1].at == P { x: 162.0, y: 150.0 }
+    c.turn(false)
+    assert c.notes[2].place == P { x: 212.0, y: 200.0 }
+}
+
+test "notes moved in time change places and never go before the start" {
+    let c = three_notes()?
+    c.choose(1, false)
+    c.delay(-700.0)
+    assert c.notes[0].at == 800.0 && c.notes[0].held && !c.notes[1].held
+    c.delay(-9000.0)
+    assert c.notes[0].at == 0.0
+}
+
+test "a key puts the sound on all chosen notes and then takes it off all" {
+    let c = three_notes()?
+    c.choose_all(true)
+    c.ring(2, .None)
+    assert c.notes[1].sound == 2 && c.notes[2].edges == [2, 2]
+    c.ring(2, .None)
+    assert c.notes[0].sound == 0 && c.notes[1].sound == 0 && c.notes[2].edges == [0, 0]
+    c.choose(2, false)
+    c.ring(8, .Some(1))
+    c.stock(3, false, .Some(1))
+    assert c.notes[2].edges == [0, 8] && c.notes[2].sound == 0
+    assert c.notes[2].banks[0].hit == 0 && c.notes[2].banks[1].hit == 3 && c.notes[2].sample.hit == 0
+}
+
+test "a slider keeps the sounds of its ends when its repeats change" {
+    let c = three_notes()?
+    c.notes[2].edges = [1, 4]
+    c.notes[2].repeat(3)
+    assert c.notes[2].edges == [1, 4, 4, 4] && c.notes[2].banks.len() == 4
+    c.notes[2].repeat(0)
+    assert c.notes[2].spans == 1 && c.notes[2].edges == [1, 4] && c.notes[2].banks.len() == 2
+}
+
+test "the kind of a curve follows its points and osu!stable can read it" {
+    let line: Vec<Knot> = [Knot { at: P {}, shape: .Some(.Linear) }, Knot { at: P { x: 50.0 } }]
+    assert reshaped(line, 14)[0].shape == .Some(.Linear)
+    line.push(Knot { at: P { x: 50.0, y: 50.0 } })
+    assert reshaped(line, 14)[0].shape == .Some(.Arc)
+    line.push(Knot { at: P { x: 90.0, y: 50.0 } })
+    assert reshaped(line, 14)[0].shape == .Some(.Bezier)
+    line[2].shape = .Some(.Arc)
+    let red = reshaped(line, 14)
+    assert red[0].shape == .Some(.Bezier) && red[1].shape.is_none() && red[2].shape == .Some(.Bezier) && red[3].shape.is_none()
+}
+
+test "points are added on the nearest part of a slider and taken away" {
+    let c = three_notes()?
+    c.notes[2].add_knot(P { x: 350.0, y: 220.0 })
+    assert c.notes[2].knots.len() == 3 && c.notes[2].knots[1].at.y == 220.0
+    c.notes[2].break_at(1)
+    assert c.notes[2].knots[1].shape.is_some()
+    c.notes[2].drop_knot(0)
+    assert c.notes[2].knots.len() == 2 && c.notes[2].knots[0].shape.is_some()
+    c.notes[2].drop_knot(0)
+    assert c.notes[2].knots.len() == 2
+}
+
+test "a copy keeps its rhythm" {
+    let c = three_notes()?
+    c.choose(1, false)
+    c.choose(2, true)
+    let clip = c.copied()
+    c.paste(clip, 4000.0)
+    assert c.notes.len() == 5 && c.notes[3].at == 4000.0 && c.notes[4].at == 4500.0
+    assert c.chosen() == [3, 4]
+}
+
+test "a new timing point goes on with what sounds before it" {
+    let c = three_notes()?
+    let i = c.add_peg(1000.0, false)
+    assert i == 1 && c.marks[1].beat == -100.0 && c.marks[1].volume == 70.0 && !c.marks[1].red
+    let k = c.add_peg(2000.0, true)
+    assert k == 2 && c.marks[2].beat == 500.0
+    assert c.add_peg(1000.0, false) == 1 && c.marks.len() == 3
+    assert c.peg_at(1500.0, true) == .Some(0) && c.peg_at(1500.0, false) == .Some(1)
+}
+
+test "tapping along gives the tempo and the first beat" {
+    assert tapped_beat([0.0, 500.0, 1000.0]).is_none()
+    let .Some((beat, from)) = tapped_beat([105.0, 595.0, 1105.0, 1595.0, 2100.0]) else { fail BadMap.NotMap }
+    assert (beat - 500.0).abs() < 5.0 && (from - 100.0).abs() < 10.0
+}
+
+test "a chord keeps its notes, only the same lane is replaced" {
+    let c = Craft.read(KEYS_MAP)?
+    c.put(Chip { kind: .Circle, at: 1000.0, place: P { x: lane_x(1, 4), y: 192.0 } })
+    assert c.notes.len() == 5
+    c.put(Chip { kind: .Circle, at: 1000.0, place: P { x: lane_x(1, 4), y: 192.0 } })
+    assert c.notes.len() == 5
+}
+
+test "a chord moves over the lanes without losing its shape" {
+    let c = Craft.read(KEYS_MAP)?
+    c.notes[2].held = true
+    c.notes[3].held = true
+    c.sidle(-3)
+    assert lane_of(c.notes[2].place.x, 4) == 0 && lane_of(c.notes[3].place.x, 4) == 1
+    c.sidle(9)
+    assert lane_of(c.notes[2].place.x, 4) == 2 && lane_of(c.notes[3].place.x, 4) == 3
+}
+
+test "a drum roll lasts exactly as long as it is drawn, at any speed" {
+    let c = Craft.read(DRUM_MAP)?
+    let m = Beatmap.modded(DRUM_MAP, Mods {})?
+    for (at, end) in [(2000.0f64, 2333.0f64), (4000.0, 4125.0), (4500.0, 7777.0)] {
+        c.notes[2].at = at
+        c.notes[2].stretch(m, end)
+        let o = Beatmap.modded(c.text(), Mods {})?
+        let found = false
+        for one in o.objects { if one.kind is .Roll { found = one.start == at && one.end == end } }
+        assert found
+    }
+}
+
+test "the rim is turned on for all chosen hits, then off" {
+    let c = Craft.read(DRUM_MAP)?
+    c.choose_all(true)
+    c.rim()
+    assert c.notes[0].sound == 8 && c.notes[1].sound == 12 && c.notes[2].sound == 0
+    c.rim()
+    assert c.notes[0].sound == 0 && c.notes[1].sound == 4
+}
+
+test "notes follow the beat of their own timing point and nothing else moves" {
+    let c = Craft.read("osu file format v14\n[General]\nPreviewTime: 1500\n[Editor]\nBookmarks: 1000,6000\n[Events]\n2,2200,2800\n[TimingPoints]\n0,500,4,2,1,70,1,0\n1000,-50,4,2,1,70,0,0\n5000,400,4,2,1,70,1,0\n[HitObjects]\n1,1,1000,1,0\n1,1,1667,1,0\n256,192,2000,12,0,2125\n1,1,5000,1,0\n")?
+    let old = c.marks[0].clone()
+    c.marks[0].at = 10.0
+    c.marks[0].beat = 250.0
+    c.rebeat(0, old)
+    assert [n.at for n in c.notes] == [510.0f64, 843.0, 1010.0, 5000.0] && c.notes[2].end == 1073.0
+    assert c.marks[1].at == 510.0 && c.marks[2].at == 5000.0 && c.rests[0].from == 1110.0
+    assert c.stakes() == [510.0f64, 6000.0] && c.told("[General]", "PreviewTime") == "760"
+    let back = c.marks[0].clone()
+    c.marks[0].at = 0.0
+    c.marks[0].beat = 500.0
+    c.rebeat(0, back)
+    assert [n.at for n in c.notes] == [1000.0f64, 1667.0, 2000.0, 5000.0]
+}

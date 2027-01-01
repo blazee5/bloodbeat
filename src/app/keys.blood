@@ -39,6 +39,7 @@ fn App.touch_keys(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs
     if t.is_key() { a.with = t.with() }
     if t.kind != PRESSED || a.waiting is .Some(_) || a.screen is .Intro { return false }
     let with = t.with()
+    if a.screen is .Edit && !(with == CTRL && t.code == F4) { return false }
     let idle = a.screen is .Menu | .Select | .Results
     if with == CTRL | SHIFT && (t.code == KEY_R || t.code == KEY_E || t.code == KEY_T) {
         if idle { a.change_skin(t.code) }

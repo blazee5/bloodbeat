@@ -382,6 +382,7 @@ fn App.start_chosen(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.start_auto(mut a: App) needs { Mac, std.sys.Fs } {
     a.sift_now()
+    a.crafting = false
     if !a.mods.has(.Auto) {
         a.spare_mods = .Some(a.mods)
         a.mods = a.mods.toggled(.Auto)

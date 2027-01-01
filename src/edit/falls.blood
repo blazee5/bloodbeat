@@ -1,0 +1,264 @@
+namespace bloosu
+
+const FALL_ZOOM: f32 = 2.0
+const CHUTE_LANE: f32 = 58.0
+const BAND_HIGH: f32 = 190.0
+const GOAL_LOW: f32 = 90.0
+
+@derive(Copy) pub struct Chute { area: Area, lanes: u64, lane: f32 = 0.0, goal: f32, k: f32, up: bool = false }
+
+fn App.falls(a: App) -> bool { a.edit.craft.mode % 2 == 1 }
+
+fn App.chute(a: App, r: Room) -> Chute {
+    let s = stage_area(r)
+    let (x, w) = (s.x + RACK + 12.0, s.w - RACK - FLANK - 24.0)
+    let k = a.edit.zoom * FALL_ZOOM
+    if a.edit.craft.mode == TAIKO {
+        let h = (s.h * 0.4).min(BAND_HIGH)
+        return Chute { area: Area { x, y: s.y + (s.h - h) / 2.0, w, h }, lanes: 0, goal: x + w * 0.25, k }
+    }
+    let lanes = std.num.max(a.play.game.map.lanes, 1)
+    let lane = (w / lanes.to_f32()).min(CHUTE_LANE)
+    let wide = lane * lanes.to_f32()
+    let area = Area { x: x + (w - wide) / 2.0, y: s.y + 4.0, w: wide, h: s.h - 32.0 }
+    let up = a.settings.upward > 0
+    Chute { area, lanes, lane, goal: if up { area.y + GOAL_LOW } else { area.y + area.h - GOAL_LOW }, k, up }
+}
+
+fn Chute.along(h: Chute, left: f64) -> f32 {
+    let far = (left * h.k.to_f64()).clamp(-20000.0, 20000.0).to_f32()
+    if h.lanes > 0 && !h.up { h.goal - far } else { h.goal + far }
+}
+
+fn Chute.on(h: Chute, left: f64, lane: u64) -> P { if h.lanes == 0 { P { x: h.along(left), y: h.area.middle().y } } else { P { x: h.area.x + (lane.to_f32() + 0.5) * h.lane, y: h.along(left) } } }
+
+fn Chute.left(h: Chute, p: P) -> f64 { ((if h.lanes == 0 { p.x - h.goal } else if h.up { p.y - h.goal } else { h.goal - p.y }) / h.k).to_f64() }
+
+fn Chute.under(h: Chute, p: P) -> u64 { if h.lanes == 0 { 0 } else { ((p.x - h.area.x) / h.lane).floor().clamp(0.0, (h.lanes - 1).to_f32()).to_u64() } }
+
+fn Chute.half(h: Chute) -> f32 { if h.lanes == 0 { h.area.h * BEAT_SIZE / BAND_TALL } else { (h.lane * 0.16).min(9.0) } }
+
+fn Chute.reach(h: Chute) -> (f64, f64) {
+    let (near, far) = if h.lanes == 0 { (h.area.x, h.area.x + h.area.w) } else if h.up { (h.area.y, h.area.y + h.area.h) } else { (h.area.y + h.area.h, h.area.y) }
+    (h.left(P { x: near, y: near }), h.left(P { x: far, y: far }))
+}
+
+fn App.fall_at(a: App, h: Chute, p: P) -> f64 {
+    let at = (a.edit.at + h.left(p)).clamp(0.0, a.longest())
+    if a.edit.craft.marks.is_empty() { at.round() } else { a.play.game.map.snapped(at, a.edit.divisor).max(0.0) }
+}
+
+fn App.note_under(a: App, h: Chute, p: P) -> Option<(u64, bool)> {
+    if !h.area.holds(p) { return .None }
+    let m = a.play.game.map
+    let when = a.edit.at + h.left(p)
+    let half = (h.half() / h.k).to_f64()
+    let middle = if h.lanes == 0 { 0.0 } else { half }
+    let (found, near): (Option<(u64, bool)>, f64) = (.None, std.f64.INFINITY)
+    for i in 0..m.objects.len() {
+        let o = m.objects[i]
+        let size = half / (if o.strong { STRONG.to_f64() } else { 1.0 }) + 2.0
+        if o.start + middle - size > when { break }
+        if o.end + middle + size < when || (h.lanes > 0 && o.lane != h.under(p)) { continue }
+        let (head, tail) = ((when - o.start - middle).abs(), (when - o.end + middle).abs())
+        let (far, on_tail) = if o.end > o.start && tail <= size && tail < head { (tail, true) } else if head <= size { (head, false) } else if o.end > o.start { (size * 2.0, false) } else { continue }
+        if far < near {
+            found = .Some((i, on_tail))
+            near = far
+        }
+    }
+    found
+}
+
+fn App.place_in(a: App, lane: u64) -> P { if a.edit.craft.mode == MANIA { P { x: lane_x(lane, std.num.max(a.play.game.map.lanes, 1)), y: CENTRE.y } } else { CENTRE } }
+
+fn App.press_falls(mut a: App) needs { Mac } {
+    let h = a.chute(a.room)
+    let p = a.pointer
+    if a.edit.tool is .Choose {
+        a.grab_fall(h, p)
+        return
+    }
+    if !h.area.holds(p) { return }
+    if a.edit.begun is .Some(_) {
+        if !a.end_fall() { a.say("the end has to be later than the start") }
+        return
+    }
+    let at = a.fall_at(h, p)
+    if a.edit.tool is .Circle {
+        a.put_note(a.blank_note(.Circle, at, a.place_in(h.under(p))))
+        a.ring_note(at)
+        return
+    }
+    a.edit.begun = .Some(at)
+    a.edit.lane = h.under(p)
+    a.edit.drag = .Pull
+}
+
+fn App.end_fall(mut a: App) -> bool needs { Mac } {
+    let .Some(from) = a.edit.begun else { return false }
+    let end = a.fall_at(a.chute(a.room), a.pointer)
+    if end <= from { return false }
+    let n = a.blank_note(if a.edit.craft.mode == MANIA { .Hold } else if a.edit.tool is .Slider { .Slider } else { .Spinner }, from, a.place_in(a.edit.lane))
+    n.stretch(a.play.game.map, end)
+    a.put_note(move n)
+    true
+}
+
+fn App.grab_fall(mut a: App, h: Chute, p: P) needs { Mac } {
+    let more = a.with & CTRL != 0
+    a.edit.base = a.edit.craft.clone()
+    let .Some((i, tail)) = a.note_under(h, p) else {
+        if !more { a.edit.craft.choose_all(false) }
+        a.edit.drag = .Box(a.pointer)
+        return
+    }
+    if !a.edit.craft.notes[i].held || more { a.edit.craft.choose(i, more) }
+    a.edit.base = a.edit.craft.clone()
+    if !a.edit.craft.notes[i].held { return }
+    a.edit.drag = if tail && a.edit.craft.chosen().len() == 1 { .Reach } else { .Fall(a.edit.at + h.left(p), a.play.game.map.objects[i].start, h.under(p)) }
+}
+
+fn App.press_falls_away(mut a: App) needs { Mac } {
+    if a.edit.begun is .Some(_) {
+        a.end_path(false)
+        return
+    }
+    let h = a.chute(a.room)
+    if a.note_under(h, a.pointer) is .Some((i, _)) { a.drop_note(i) }
+}
+
+fn App.tow_fall(mut a: App, from: f64, lead: f64, lane: u64) {
+    let h = a.chute(a.room)
+    let to = a.play.game.map.snapped(a.edit.at + h.left(a.pointer) - from + lead, a.edit.divisor)
+    a.edit.craft = a.edit.base.clone()
+    if h.lanes > 0 { a.edit.craft.sidle(h.under(a.pointer).to_i64() - lane.to_i64()) }
+    a.edit.craft.delay(to - lead)
+}
+
+fn App.choose_falls(mut a: App, from: P) {
+    let h = a.chute(a.room)
+    let (low, high) = bounds([from, a.pointer])
+    let (one, two) = (a.edit.at + h.left(low), a.edit.at + h.left(high))
+    for i in 0..a.edit.craft.notes.len() {
+        let o = a.play.game.map.objects[i]
+        if o.end < one.min(two) || o.start > one.max(two) { continue }
+        if h.lanes == 0 {
+            if low.y > h.area.middle().y + h.half() || high.y < h.area.middle().y - h.half() { continue }
+        } else if high.x < h.area.x + o.lane.to_f32() * h.lane || low.x > h.area.x + (o.lane + 1).to_f32() * h.lane { continue }
+        a.edit.craft.notes[i].held = true
+    }
+}
+
+fn App.fall_tone(a: App, o: Object) -> u32 {
+    match o.kind {
+        .Drum => a.play.album.hide.tone(o.rim),
+        .Roll => ROLL_IDLE,
+        .Swell => SWELL_TONE,
+        _ => {
+            let own = a.play.game.map.lanes / a.play.game.map.stages()
+            lane_tone(o.lane % own, own)
+        }
+    }
+}
+
+fn App.draw_falls(a: App, mut c: Paint) needs { Mac } {
+    let h = a.chute(c.room)
+    let m = a.play.game.map
+    let b = h.area
+    let (from, to) = h.reach()
+    c.plate(b, 4.0, 0xD90D0D10)
+    for k in 1..h.lanes { c.plate(Area { x: b.x + k.to_f32() * h.lane - 0.5, y: b.y, w: if h.lanes > MOST_KEYS && k == h.lanes / 2 { 3.0 } else { 1.0 }, h: b.h }, 0.0, 0x30FFFFFF) }
+    for t in a.ticks_ahead(a.edit.at + from, a.edit.at + to) {
+        let x = h.along(t.at - a.edit.at)
+        let wide: f32 = if t.first { 2.0 } else { 1.0 }
+        let tone = faded(t.tone, if t.first { 0.7 } else { 0.42 * t.tall })
+        c.plate(if h.lanes == 0 { Area { x: x - wide / 2.0, y: b.y, w: wide, h: b.h } } else { Area { x: b.x, y: x - wide / 2.0, w: b.w, h: wide } }, 0.0, tone)
+    }
+    if h.lanes == 0 {
+        let goal = h.on(0.0, 0)
+        c.ring(goal, h.half() / STRONG, 1.5, faded(WHITE, 0.3))
+        c.ring(goal, h.half(), 2.5, faded(WHITE, 0.6))
+    } else { c.plate(Area { x: b.x, y: h.goal - 1.5, w: b.w, h: 3.0 }, 0.0, WHITE) }
+    let i = m.objects.len()
+    while i > 0 {
+        i -= 1
+        let o = m.objects[i]
+        if o.end - a.edit.at < from || o.start - a.edit.at > to { continue }
+        let held = i < a.edit.craft.notes.len() && a.edit.craft.notes[i].held
+        a.draw_beat(mut c, h, o, a.fall_tone(o), if o.end < a.edit.at - SAME_TIME && !held { 0.4 } else { 1.0 }, held)
+    }
+    if a.edit.drag is .Box(at) && a.edit.moved {
+        let (low, high) = bounds([at, a.pointer])
+        c.frame(Area { x: low.x, y: low.y, w: high.x - low.x, h: high.y - low.y }, 2.0, 0x30FFFFFF, WHITE, 1.0)
+    }
+    a.draw_fall_ghost(mut c, h)
+}
+
+fn Chute.edge(h: Chute, p: P) -> f32 {
+    let (at, low, high) = if h.lanes == 0 { (p.x, h.area.x, h.area.x + h.area.w) } else { (p.y, h.area.y, h.area.y + h.area.h) }
+    ((at - low).min(high - at) / (h.half() * 1.2)).clamp(0.0, 1.0)
+}
+
+fn App.draw_beat(a: App, mut c: Paint, h: Chute, o: Object, tone: u32, alpha: f32, held: bool) needs { Mac } {
+    let (from, to) = h.reach()
+    let now = a.edit.at
+    let (head, tail) = (h.on(o.start - now, o.lane), h.on((o.end - now).min(to), o.lane))
+    let long = o.end > o.start
+    if h.lanes > 0 {
+        let tall = h.half() * 2.0
+        let (w, x) = (h.lane - 6.0, head.x - h.lane / 2.0 + 3.0)
+        let seen = alpha * h.edge(head)
+        if long {
+            let low = h.along((o.start - now).max(from))
+            let box = Area { x, y: low.min(tail.y), w, h: (low - tail.y).abs() }
+            c.plate(box, 4.0, faded(mixed(GROUND, tone, 0.45), alpha))
+            if held { c.frame(box, 4.0, 0, GOLD, 2.5) }
+        }
+        let box = Area { x, y: if h.up { head.y } else { head.y - tall }, w, h: tall }
+        c.plate(box, 4.0, faded(tone, seen))
+        if held { c.frame(Area { x: box.x - 1.5, y: box.y - 1.5, w: box.w + 3.0, h: box.h + 3.0 }, 5.0, 0, faded(GOLD, seen), 2.5) }
+        return
+    }
+    let r = h.half() * o.beat_size() / BEAT_SIZE
+    let seen = alpha * h.edge(head)
+    if long {
+        let path: Vec<P> = [h.on((o.start - now).max(from), 0), tail]
+        c.tube(path, r * (if o.kind is .Swell { 0.45 } else { 1.0 }), faded(mixed(tone, 0xFF000000, 0.35), 0.8), if held { GOLD } else { WHITE }, if held { 3.0 } else { 2.0 }, alpha)
+        for p in o.parts { if p.at > now + from && p.at < now + to { c.disc(h.on(p.at - now, 0), r * 0.12, faded(WHITE, alpha * 0.9)) } }
+    }
+    if o.kind is .Drum { c.tap(a.play.album.hide, o.rim, o.strong, head, r, tone, seen, 0) } else { c.bead(head, r, tone, seen) }
+    if o.kind is .Swell { c.write("${o.turns}", head, r * 0.8, .Round, faded(WHITE, seen), 0.5) }
+    if held { c.ring(head, r + 2.0, 3.0, faded(GOLD, seen)) }
+}
+
+fn App.draw_fall_ghost(a: App, mut c: Paint, h: Chute) needs { Mac } {
+    if a.edit.tool is .Choose || !h.area.holds(a.pointer) { return }
+    let (at, lane) = (a.fall_at(h, a.pointer), h.under(a.pointer))
+    let long = !(a.edit.tool is .Circle)
+    let start = a.edit.begun ?? at
+    let o = Object { kind: if h.lanes > 0 { .Note } else if a.edit.tool is .Circle { .Drum } else if a.edit.tool is .Slider { .Roll } else { .Swell }, start, end: if long { at.max(start) } else { start }, at: CENTRE, tip: CENTRE, lane: if a.edit.begun is .Some(_) { a.edit.lane } else { lane }, rim: a.edit.sound & KATS != 0, strong: h.lanes == 0 && a.edit.sound & 4 != 0 && !(a.edit.tool is .Spinner), turns: 0 }
+    a.draw_beat(mut c, h, o, a.fall_tone(o), 0.55, false)
+}
+
+fn App.draw_rain(a: App, mut c: Paint) {
+    let b = rain_area(c.room)
+    let m = a.play.game.map
+    let k = b.w / FIELD_WIDE
+    let tall = (b.h - 24.0).max(1.0)
+    c.plate(b, 4.0, 0xC00D0D10)
+    c.plate(Area { x: b.x, y: b.y + tall, w: b.w, h: 2.0 }, 0.0, faded(WHITE, 0.7))
+    let i = a.edit.rain.len()
+    while i > 0 {
+        i -= 1
+        let o = a.edit.rain[i]
+        let left = ((o.start - a.edit.at) / m.preempt).to_f32()
+        if left < 0.0 || left > 1.0 { continue }
+        let hub = P { x: b.x + o.at.x * k, y: b.y + tall * (1.0 - left) }
+        let r = RADIUS * m.scale * k * (match o.kind { .Drop => 0.5, .Dot => 0.28, .Banana => 0.6, _ => 1.0 })
+        if hub.y - r < b.y { continue }
+        if o.hyper is .Some(_) { c.ring(hub, r * 1.25, 2.5, RUSH_RED) }
+        c.disc(hub, r, if o.kind is .Banana { BANANAS[0] } else { a.play.tones[std.num.min(o.number, a.play.tones.len() - 1)].0 | 0xFF000000 })
+        if o.kind is .Fruit { c.ring(hub, r, 1.5, faded(WHITE, 0.8)) }
+    }
+}
