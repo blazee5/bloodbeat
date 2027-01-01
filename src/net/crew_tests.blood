@@ -26,6 +26,12 @@ fn faked(ask: str, map: Vec<u8>) -> (str, Vec<u8>) {
     let path = ask.split(" ")[1].clone()
     let bearer = ask.contains("Authorization: Bearer fresh")
     let secret = ask.contains("client_id=77&client_secret=s%26%22e") || ask.contains("client_id=77&client_secret=s%26%22E")
+    let named = ask.contains("User-Agent: Bloosu/") || ask.contains("user-agent: Bloosu/")
+    if path.starts_with("/spare/") && !named { return ("403 Forbidden", []) }
+    if path.starts_with("/spare/api/v2/search?limit=30&offset=0&mode=0&query=xi&status=1&sort=ranked") { return ("200 OK", std.bytes.of_str(ANSWER)) }
+    if path == "/spare/d/8" { return ("200 OK", map.clone()) }
+    if path == "/down" { return ("503 Service Unavailable", []) }
+    if path == "/api/d/8" { return ("404 Not Found", []) }
     if path.starts_with("/api/v2/search?") { return ("200 OK", std.bytes.of_str(ANSWER)) }
     if path == "/api/d/5" { return ("200 OK", map.clone()) }
     if path == "/api/d/6" { return ("200 OK", std.bytes.of_str("not a map")) }
@@ -75,8 +81,14 @@ fn browse(path: str) -> str needs { std.sys.Net } fails { std.sys.IoError, std.M
 }
 
 fn stroll(w: Wire, swift: std.sync.Channel<Chore>, heavy: std.sync.Channel<Chore>, news: std.sync.Channel<News>) -> str needs { std.sys.Fs, std.sys.Net } fails { std.sys.IoError, std.Malformed, std.json.Bad, std.sync.ChannelClosed } {
-    let _ = swift.try_send(.Hunt(3, Wish {}.url(w.mirror, "xi", 0)))
+    let _ = swift.try_send(.Hunt(3, Wish {}.url(w.mirror, "xi", 0), ""))
     if !(news.recv()? is .Found(3, _, 2)) { return "search" }
+    let _ = swift.try_send(.Hunt(4, "${w.mirror}/down", Wish {}.spare_url(w.spare, "xi", 0)))
+    if !(news.recv()? is .Found(4, _, 2)) || !w.tired.load(.Acquire) { return "search in the spare mirror" }
+    let _ = swift.try_send(.Hunt(5, Wish {}.url(w.mirror, "xi", 0), "${w.spare}/down"))
+    if !(news.recv()? is .Found(5, _, 2)) || w.tired.load(.Acquire) { return "back to the first mirror" }
+    let _ = swift.try_send(.Hunt(6, "${w.mirror}/down", "${w.spare}/gone"))
+    if !(news.recv()? is .Lost(6, .Failing)) || w.tired.load(.Acquire) { return "both mirrors are down" }
 
     let _ = heavy.try_send(.Fetch(Trip { id: 5, title: "Net", file: "5 Band - Net" }))
     let .Brought(5, songs, at) = news.recv()? else { return "download" }
@@ -86,6 +98,8 @@ fn stroll(w: Wire, swift: std.sync.Channel<Chore>, heavy: std.sync.Channel<Chore
     if !(news.recv()? is .Spoiled(6, .Damaged)) { return "damaged map" }
     let _ = heavy.try_send(.Fetch(Trip { id: 7, title: "", file: "7" }))
     if !(news.recv()? is .Spoiled(7, .Busy)) { return "busy mirror" }
+    let _ = heavy.try_send(.Fetch(Trip { id: 8, title: "Net", file: "8 Band - Net" }))
+    if !(news.recv()? is .Brought(8, _, _)) || w.tired.load(.Acquire) { return "a map only in the spare mirror" }
 
     w.turn.store(9, .Release)
     let _ = swift.try_send(.Enter(9, Pass { id: "77", secret: "s&\"e" }, "proof"))
@@ -154,6 +168,7 @@ test "search, download, sign in, renew and sign out work against a server" {
         let dir = std.r#test.TempDir.with_prefix("bloosu")?
         let w = Wire.new("${dir.path()}/home", "${dir.path()}/larder")
         w.mirror = FAKE
+        w.spare = "$FAKE/spare"
         w.site = FAKE
         w.usher = FAKE
         w.pace = 1

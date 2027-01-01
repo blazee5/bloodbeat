@@ -213,7 +213,7 @@ fn App.draw_numbers(a: App, mut c: Paint, from: P, wide: f32, gone: f64, grown: 
     let third = (wide - 20.0) / 3.0
     let best = std.num.max(p.game.full.best, 1)
     let most = p.strength.most(p.game.map).max(1.0)
-    let top: [(str, str, f64, u32); 3] = [("ACCURACY", "${fixed(s.accuracy() * 100.0 * grown, 2)}%", s.accuracy(), 0xFF66CCFF), ("MAX COMBO", "${rolled_to(s.best, grown)}x / ${p.game.full.best}x", s.best.to_f64() / best.to_f64(), ROSE), ("PP", fixed(p.pp * grown, 0), p.pp / most, 0xFFFFCC22)]
+    let top: [(str, str, f64, u32); 3] = [("ACCURACY", "${fixed(s.accuracy() * 100.0 * grown, 2)}%", s.accuracy(), 0xFF66CCFF), ("MAX COMBO", "${rolled_to(s.best, grown)}x / ${p.game.full.best}x", s.best.to_f64() / best.to_f64(), ROSE), (if p.unbroken_pp() is .Some(pp) { "PP, FULL COMBO ${fixed(pp, 0)}" } else { "PP" }, fixed(p.pp * grown, 0), p.pp / most, 0xFFFFCC22)]
     for i in 0..3u64 {
         c.come(arrives(gone, 0.15 + i.to_f64() * 0.04, 0.6))
         c.count(Area { x: x - 16.0 + i.to_f32() * (third + 10.0), y: y + 200.0, w: third, h: 68.0 }, top[i].0, top[i].1, (top[i].2 * grown).to_f32(), top[i].3)

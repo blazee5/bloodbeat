@@ -51,7 +51,9 @@ fn Play.spared(p: Play, i: u64) -> bool { p.game.gentle && i == p.lead }
 
 fn Play.first(p: Play, i: u64) -> bool { p.game.gentle && i == 0 }
 
-fn Play.hides(p: Play) -> bool { p.game.map.mods.has(.Hidden) && !p.game.map.mods.on(HD_RINGS) }
+fn Play.veils(p: Play, one: Mod) -> bool { !p.bared && p.game.map.mods.has(one) }
+
+fn Play.hides(p: Play) -> bool { p.veils(.Hidden) && !p.game.map.mods.on(HD_RINGS) }
 
 fn Play.shade(p: Play, i: u64, at: f64) -> f32 {
     if !p.hides() { return 1.0 }
@@ -82,7 +84,7 @@ fn Play.gloom(p: Play, i: u64, at: f64) -> f32 {
 
 fn Play.ringed(p: Play, i: u64) -> bool {
     let m = p.game.map.mods
-    if m.has(.Hidden) && !p.spared(i) { return false }
+    if p.veils(.Hidden) && !p.spared(i) { return false }
     if (m.has(.SpinIn) || m.has(.Grow) || m.has(.Deflate) || m.has(.TargetPractice)) && !p.first(i) { return false }
     !m.has(.Depth) || m.on(DP_RINGS)
 }
@@ -150,7 +152,7 @@ fn Play.closing(p: Play, at: f64) -> f64 {
 }
 
 fn Play.draw_blinds(p: Play, mut c: Paint, f: Field, at: f64) {
-    if !p.game.map.mods.has(.Blinds) { return }
+    if !p.veils(.Blinds) { return }
     let middle = f.on(CENTRE).x
     let half = (if f.turn == 0.0 { CENTRE.x } else { CENTRE.length() }) * f.k
     let reach = half + half * 2.0 * SLACK

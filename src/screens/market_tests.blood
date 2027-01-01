@@ -14,7 +14,7 @@ fn browsing() -> (App, Room) {
 
 fn App.last_hunt(a: App) -> str {
     let out = ""
-    for ask in a.asks { if ask is .Hunt(_, url) { out = url.clone() } }
+    for ask in a.asks { if ask is .Hunt(_, url, _) { out = url.clone() } }
     out
 }
 

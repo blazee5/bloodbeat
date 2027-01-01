@@ -1,0 +1,51 @@
+namespace bloosu
+
+const FEASTS: f64 = 1200.0
+const SPLATS: u64 = 16
+const SPLAT_GAP: f64 = 35.0
+const GILT: u32 = 0xFFFFD35A
+const GILTS: [u32; 3] = [0xFFC000, 0xE3142E, 0xFFDD66]
+
+fn Play.unhurt(p: Play) -> bool {
+    if p.game.map.mods.watched() || p.game.map.objects.is_empty() || p.game.health.failed { return false }
+    for b in p.blots { if b.verdict.slips_up() { return false } }
+    true
+}
+
+fn App.feasts(a: App) -> bool { a.settings.feast && a.drill is .None && !a.tries() }
+
+fn App.toast(mut a: App) needs { Mac } {
+    if a.play.feast == a.feasted { return }
+    a.feasted = a.play.feast
+    if a.feasted is .Some(_) && a.feasts() { Mac.hit(a.kit.named("fountain-shoot", BELL), a.settings.level(), 0.0, 0.0) }
+}
+
+fn splat_at(r: Room, i: u64) -> P {
+    let angle = i.to_f32() * 2.4 + luck_in(i + 41, -0.3, 0.3)
+    let far = (i + 1).to_f32() / SPLATS.to_f32()
+    P { x: r.w / 2.0 + angle.cos() * far * r.w * 0.34, y: r.h * 0.45 + angle.sin() * far * r.h * 0.28 }
+}
+
+fn Play.draw_feast(p: Play, mut c: Paint, l: Look, at: f64) needs { Mac } {
+    let .Some(from) = p.feast else { return }
+    let since = (at - from) / p.game.rate
+    if since < 0.0 || since >= FEASTS { return }
+    let perfect = p.game.score.accuracy() >= 1.0
+    let (r, k) = (c.room, c.room.h / 768.0)
+    if l.circle.is_empty() {
+        for i in 0..SPLATS {
+            let gone = since - i.to_f64() * SPLAT_GAP
+            if gone < 0.0 || gone >= SPLASH { continue }
+            c.gore(splat_at(r, i), luck_in(i + 7, 34.0, 78.0) * k, part_of(gone, 0.0, SPLASH).max(0.001), i.to_f32() * 3.7 + 1.0, 0xFF000000 | (if perfect { GILTS[i % 3] } else { REDS[i % 3] }))
+        }
+    } else { draw_fountains(mut c, l.star, JET, since) }
+    let veil = c.veil
+    c.veil = veil * part_of(since, 0.0, 120.0) * (1.0 - part_of(since, FEASTS - 250.0, 250.0))
+    let spot = P { x: r.w / 2.0, y: r.h * 0.45 }
+    let grown = popped_to(since, 1.0)
+    c.glow(spot, 90.0 * k, 190.0 * k, 0x90000000)
+    c.warp = .Some(Stance { at: spot, x: grown, y: grown })
+    c.print(if perfect { "perfect" } else { "full combo" }, spot, 84.0 * k, .Round, if perfect { GILT } else { WHITE }, 0.5)
+    c.warp = .None
+    c.veil = veil
+}

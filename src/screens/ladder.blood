@@ -159,5 +159,5 @@ fn App.draw_scope(a: App, mut c: Paint) needs { Mac } {
     c.icon(ICON_DOWN, P { x: end - 5.0, y: 271.0 }, 10.0, faded(WHITE, light))
     c.write(name, P { x: end - 16.0, y: 270.0 }, 12.5, .Bold, faded(WHITE, light), 1.0)
     let x = end - 22.0 - measure(name, 12.5, .Bold)
-    if x - measure("Scope", 12.5, .Plain) > 155.0 { c.write("Scope", P { x, y: 270.0 }, 12.5, .Plain, faded(WHITE, light * 0.8), 1.0) }
+    if x - measure("Scope", 12.5, .Plain) > 240.0 { c.write("Scope", P { x, y: 270.0 }, 12.5, .Plain, faded(WHITE, light * 0.8), 1.0) }
 }

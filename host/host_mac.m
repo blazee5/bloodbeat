@@ -214,7 +214,8 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  o.mask = saturate(1.0 - leg(v.local, v.p.xy, v.p.zw) / (v.q + 2.0 / view.scale));\n"
 "  return o;\n"
 "}\n"
-"fragment Out settle(V v [[stage_in]], float mask [[color(1)]], constant View &view [[buffer(1)]]) {\n"
+"fragment Out settle(V v [[stage_in]], float mask [[color(1)]], constant View &view [[buffer(1)]], texture2d<float> picture [[texture(5)]]) {\n"
+"  constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);\n"
 "  float px = 1.0 / view.scale, r = v.p.x;\n"
 "  float d = (1.0 - mask) * (r + 2.0 * px);\n"
 "  float cover = saturate(0.5 - (d - r) / px);\n"
@@ -223,6 +224,10 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  fill.rgb *= 1.0 + 0.55 * (1.0 - saturate(d / r));\n"
 "  Out o;\n"
 "  o.colour = (over(fill, inner) + over(v.edge, cover - inner)) * v.q;\n"
+"  if (v.p.z > 0.0) {\n"
+"    float4 c = picture.sample(s, float2(0.5, d / r), level(log2(max(float(picture.get_height()) * px / r, 1.0)))), rim = over(v.edge, cover - inner);\n"
+"    o.colour = (rim + float4(c.rgb * v.fill.rgb, c.a) * v.fill.a * cover * (1.0 - rim.a)) * v.q;\n"
+"  }\n"
 "  o.mask = 0.0;\n"
 "  return o;\n"
 "}\n";
@@ -830,7 +835,7 @@ uint32_t bc_event(Touch *out) {
 
 double bc_due(void) { return g.due; }
 
-static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE || i->kind == RIBBON ? (uint32_t)i->q : i->kind == THUMB ? PICTURES + (uint32_t)i->q : UINT32_MAX; }
+static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE || i->kind == RIBBON ? (uint32_t)i->q : i->kind == BODY && i->p[2] > 0.0f ? (uint32_t)i->p[3] : i->kind == THUMB ? PICTURES + (uint32_t)i->q : UINT32_MAX; }
 
 static id<MTLTexture> picture_of(uint32_t shown) { return shown < g.pictures_len ? g.pictures[shown] : shown >= PICTURES && shown < PICTURES + THUMBS ? (__bridge id<MTLTexture>)t.all[shown - PICTURES].skin : nil; }
 

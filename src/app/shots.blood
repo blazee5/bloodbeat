@@ -17,6 +17,7 @@ fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { M
         c.start()
         a.play.draw(mut c, a.play.album.look, a.settings, at)
         a.draw_hud(mut c, at)
+        if a.feasts() { a.play.draw_feast(mut c, a.play.album.look, at) }
         a.draw_skip(mut c, at, a.awake)
         a.play.draw_cursor(mut c, a.play.album.look, a.settings, at)
         shoot(c, "$prefix-$time.png")?
@@ -74,8 +75,15 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.detailed = true
     a.turn_fold(.Group)
     a.shoot_lobby(mut c, "$out/details.png")?
-    a.detailed = false
     a.fold = .None
+    a.do_select(SPOT_CLIMB)
+    let group = a.settings.group
+    a.settings.group = GROUP_COUNSEL
+    a.resift()
+    a.shoot_lobby(mut c, "$out/progress.png")?
+    a.settings.group = group
+    a.resift()
+    a.do_select(SPOT_SCORES)
     for (panel, title) in [(Panel.Mods, "mods"), (Panel.Options, "options")] {
         a.panel = panel
         a.shoot_lobby(mut c, "$out/$title.png")?
@@ -85,11 +93,31 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.shoot_lobby(mut c, "$out/load.png")?
     a.screen = .Play
     a.shoot_play(mut c, "$out/play", times)?
+    a.flow.aside = 1.0
+    a.pointer = P { x: c.room.w * 0.4, y: 4.0 }
+    c.start()
+    a.play.draw(mut c, a.play.album.look, a.settings, a.play.game.now)
+    a.draw_seek(mut c, a.play.game.now)
+    a.draw_aside(mut c)
+    shoot(c, "$out/replay.png")?
+    a.pointer = P {}
     a.halt = .Menu
     a.passed = 10.0
     a.move_on()
     a.draw_halt(mut c)
     shoot(c, "$out/pause.png")?
+    a.practise()
+    a.halt = .Menu
+    c.start()
+    a.play.draw(mut c, a.play.album.look, a.settings, a.play.game.map.objects[0].start)
+    a.draw_halt(mut c)
+    shoot(c, "$out/practice.png")?
+    a.drill = .None
+    a.halt = .None
+    a.watch(name)?
+    a.screen = .Play
+    let (first, last) = a.play.game.map.span()
+    a.shoot_play(mut c, "$out/end", [fixed((last - first) / 1000.0 + 0.1, 2), fixed((last - first) / 1000.0 + 0.45, 2)])?
     a.play.reach(std.f64.INFINITY)
     a.play.drain(a.kit, 0.0, 0.0)
     a.play.earn(a.play.game.map.objects.len())

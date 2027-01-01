@@ -278,6 +278,14 @@ pub fn Paint.tube(mut p: Paint, points: Vec<P>, r: f32, fill: u32, edge: u32, wi
     p.items.push(Inst { x: lo.x - pad, y: lo.y - pad + p.low, w: hi.x - lo.x + pad * 2.0, h: hi.y - lo.y + pad * 2.0, a: r, b: width, fill, edge, kind: BODY, q: alpha * p.veil })
 }
 
+pub fn Paint.lined(mut p: Paint, pic: Pic) {
+    if p.items.is_empty() { return }
+    let last = p.items.len() - 1
+    if !(p.items[last].kind is BODY) { return }
+    p.items[last].c = 1.0
+    p.items[last].d = pic.id.to_f32()
+}
+
 pub fn measure(text: str, size: f32, weight: Weight) -> f32 needs { Mac } {
     let slot = Slot {}
     let w: f32 = 0.0

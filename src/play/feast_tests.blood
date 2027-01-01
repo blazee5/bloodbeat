@@ -1,0 +1,44 @@
+namespace bloosu
+
+fn played(mods: Mods, lost: bool) -> Play needs { Mac } fails { BadMap } {
+    let p = Play.new(long_map(mods)?)
+    let frames = long_map(Mods {})?.perform().frames
+    p.reel = .Some(Reel { frames: [f for f in frames if !lost || f.at < 9900.0 || f.at > 10300.0], exact: true })
+    p.reach(60000.0)
+    p.drain(Kit {}, 0.0, 0.0)
+    p
+}
+
+test "a full combo is celebrated, a play with a miss or one of the game itself is not" {
+    provide { Mac } {
+        assert played(Mods {}, false)?.feast.is_some()
+        assert played(Mods {}, true)?.feast.is_none()
+        assert played(Mods {}.toggled(.Auto), false)?.feast.is_none()
+    }
+}
+
+test "practice and a setting that is off do not celebrate" {
+    let a = App { home: "", play: Play.new(Beatmap {}) }
+    assert a.feasts()
+    a.settings.feast = false
+    assert !a.feasts()
+    a.settings.feast = true
+    a.drill = .Some(long_map(Mods {})?.drill(0.0))
+    assert !a.feasts()
+}
+
+test "drops of a full combo land on the screen" {
+    let r = Room { w: 1280.0, h: 800.0 }
+    for i in 0..SPLATS {
+        let at = splat_at(r, i)
+        assert at.x > 0.0 && at.x < r.w && at.y > 0.0 && at.y < r.h
+    }
+    assert SPLATS.to_f64() * SPLAT_GAP < FEASTS
+}
+
+test "every map has the same volume of hits when asked, but ends of sliders muted by the mapper stay quiet" {
+    let k = Kit {}
+    assert k.loud(0.4) == 0.4
+    k.flat = true
+    assert k.loud(0.4) == 1.0 && k.loud(1.0) == 1.0 && k.loud(0.05) == 0.05
+}

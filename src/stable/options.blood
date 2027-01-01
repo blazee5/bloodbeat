@@ -1,7 +1,7 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 113] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 117] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Updates", .News, "Download new versions of Bloosu"),
     (0, "Integration", .Discord, "Discord Rich Presence"),
@@ -20,6 +20,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 113] = [
     (1, "Detail settings", .Bursts, "Bursts when hit"),
     (1, "Detail settings", .Lights, "Hit lighting"),
     (1, "Detail settings", .Fountains, "Star fountains"),
+    (1, "Detail settings", .Feast, "Celebrate a full combo"),
     (1, "Detail settings", .Crew, "Combo bursts"),
     (1, "Detail settings", .Path, "Follow points"),
     (1, "Detail settings", .Danger, "Red edges when health is low"),
@@ -69,6 +70,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 113] = [
     (3, "Volume", .Effects, "Effect"),
     (3, "Volume", .Interface, "Interface"),
     (3, "Volume", .MapSounds, "Ignore beatmap hitsounds"),
+    (3, "Volume", .Flat, "Ignore beatmap hitsound volume"),
     (3, "Offset adjustment", .Offset, "Universal offset"),
     (3, "Offset adjustment", .SelfShift, "Automatically adjust beatmap offset"),
     (3, "Sounds", .Stereo, "Hitsounds in stereo"),
@@ -77,6 +79,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 113] = [
     (3, "Sounds", .MenuMusic, "Music in the main menu"),
     (3, "Sounds", .ModMusic, "Speed mods work in song select"),
     (4, "Skin", .Skin, "Current skin"),
+    (4, "Skin", .Apart, "Own skin for each mode"),
     (4, "Skin", .MapSkin, "Ignore all beatmap skins"),
     (4, "Skin", .MapColours, "Use beatmap combo colours"),
     (4, "Skin", .Cursor, "Cursor size"),
@@ -99,6 +102,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 113] = [
     (5, "Keyboard", .HoldMs, "Hold-to-confirm activation time"),
     (5, "Keyboard", .Hide, "Toggle scoreboard, with Shift interface"),
     (5, "Keyboard", .Smoke, "Smoke"),
+    (5, "Keyboard", .Post, "Checkpoint in practice"),
     (5, "osu!taiko layout", .DrumKeys, "Rim, centre, centre, rim"),
     (5, "osu!catch layout", .PlateKeys, "Left, right, dash"),
     (5, "osu!mania layout", .Four, "4K"),

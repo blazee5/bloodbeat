@@ -23,8 +23,8 @@ fn Stage.covered(s: Stage) -> bool { s.cloud > 0.01 }
 
 fn Play.covering(p: Play) -> f32 {
     let m = p.game.map.mods
-    if m.has(.Cover) { return m.dials[CO_DEEP].to_f32() }
-    if !(m.has(.Hidden) || m.has(.FadeIn)) || p.game.map.resting(p.game.now) { return 0.0 }
+    if p.veils(.Cover) { return m.dials[CO_DEEP].to_f32() }
+    if !(p.veils(.Hidden) || p.veils(.FadeIn)) || p.game.map.resting(p.game.now) { return 0.0 }
     (LEAST_COVER + p.game.score.combo.to_f32() * COVER_STEP).min(MOST_COVER) / TALLEST
 }
 

@@ -27,3 +27,27 @@ test "a perfect play gets all of every part, and parts that are not in the map a
     for (name, part) in parts { assert part == 1.0 && name != "Flashlight Bonus" }
     assert pay_parts(Pay { whole: 30.0 }, Pay { whole: 40.0 }, true)[0].1 == 0.75
 }
+
+test "a play with a break is told what a full combo is worth, with its other hits as they were" {
+    let p = Play.new(long_map(Mods {})?)
+    let frames = p.game.map.perform().frames
+    p.game.follow(mut Reel { frames: [f for f in frames if f.at < 9900.0 || f.at > 10300.0], exact: true }, std.f64.INFINITY)
+    p.earn(p.game.map.objects.len())
+    let most = p.strength.most(p.game.map)
+    assert p.game.score.tally.miss == 1 && p.pp < most
+    assert ((p.unbroken_pp() ?? 0.0) - most).abs() < 0.000001
+    let whole = Play.new(long_map(Mods {})?)
+    whole.game.follow(mut Reel { frames, exact: true }, std.f64.INFINITY)
+    whole.earn(whole.game.map.objects.len())
+    assert whole.unbroken_pp().is_none() && whole.pp == most
+}
+
+test "a full combo keeps the 100s and the ends of sliders that were let go" {
+    let full = Score {}
+    for v in [Verdict.Great, .TickHit, .TailHit, .Great, .TailHit, .Great, .Great] { full.add(v) }
+    let s = Score {}
+    for v in [Verdict.Miss, .TickMiss, .TailMiss, .Great, .TailMiss, .Ok, .Great] { s.add(v) }
+    let m = s.mended(full, 1)
+    assert m.tally == Tally { great: 3, ok: 1, ticks: 1, tails: 1, tails_lost: 1 }
+    assert m.best == full.best - 1 && m.peak == full.peak && m.base == full.base - 200 - 150
+}

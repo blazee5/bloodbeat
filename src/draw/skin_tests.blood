@@ -1,0 +1,37 @@
+namespace bloosu
+
+fn bodies(look: Look) -> Vec<Inst> needs { Mac } fails { BadMap } {
+    let map = Beatmap.modded("${HEAD}100,100,1000,2,0,L|300:100,1,200\n", Mods {})?
+    let p = Play.new(map)
+    p.reach(900.0)
+    let c = Paint { room: Room { w: 1280.0, h: 800.0 } }
+    p.draw(mut c, look, Settings {}, 900.0)
+    [i for i in c.items if i.kind == BODY]
+}
+
+test "a skin with its own slider body shows it with its own transparency, others stay as in osu!" {
+    provide { Mac } {
+        let k = Look { circle: pic(1), digits: [] }
+        k.read("[Colours]\nSliderBorder: 9,9,9,51\nSliderTrackOverride: 1,2,3,102\n")
+        let old = bodies(k)?
+        assert old.len() == 1 && old[0].c == 0.0
+        assert old[0].fill == faded(0xFF010203, 0.7) && old[0].edge == 0xFF090909
+        k.flesh = pic(7)
+        let new = bodies(k)?
+        assert new.len() == 1 && new[0].c == 1.0 && new[0].d == 7.0
+        assert new[0].fill == 0x66010203 && new[0].edge == 0x33090909
+    }
+}
+
+test "the slider body of a map's skin comes over the one of the player's" {
+    assert (Look { flesh: pic(1) }).under(Look { flesh: pic(2) }).flesh[0].id == 2
+    assert (Look { flesh: pic(1) }).under(Look {}).flesh[0].id == 1
+}
+
+test "only the body of a slider gets a picture" {
+    let c = Paint {}
+    c.lined(Pic { id: 3 })
+    c.disc(P {}, 5.0, WHITE)
+    c.lined(Pic { id: 3 })
+    assert c.items.len() == 1 && c.items[0].d == 0.0
+}

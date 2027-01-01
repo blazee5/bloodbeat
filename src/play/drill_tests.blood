@@ -89,15 +89,67 @@ test "the ends of the part are dragged to notes and never cross" {
     assert !a.touch_drill(Touch { kind: MOVED, x: area.x, y: 100.0 }, r)
 }
 
-test "practice is offered after a pause and a fail, and not in a replay" {
+test "practice is offered after a pause, after a fail and in a replay" {
     let a = App { home: "", play: Play.new(long_map(Mods {})?), screen: .Play, halt: .Menu }
     assert a.orders() == [Order.Continue, .Again, .Practice, .Quit]
     a.halt = .Failed
     assert a.orders() == [Order.Again, .Practice, .Watch, .Quit]
     a.play.reel = .Some(Reel { frames: [] })
-    assert a.orders() == [Order.Again, .Play, .Quit]
+    assert a.orders() == [Order.Again, .Practice, .Play, .Quit]
     a.halt = .Menu
-    assert a.orders() == [Order.Continue, .Again, .Quit]
+    assert a.orders() == [Order.Continue, .Again, .Practice, .Quit]
     let b = practising(Mods {}, 3, 9)?
     assert b.orders() == [Order.Continue, .Again, .Whole, .Quit]
+}
+
+test "a checkpoint is the last new combo that was reached, and the one before it comes back" {
+    let d = long_map(Mods {})?.drill(-std.f64.INFINITY)
+    assert d.from == 0 && !d.post(3000.0) && d.posts.is_empty()
+    assert d.post(9000.0) && d.from == 16 && !d.post(9000.0)
+    assert d.post(20500.0) && d.from == 44
+    assert d.unpost() && d.from == 16 && d.unpost() && d.from == 0 && !d.unpost()
+}
+
+test "a checkpoint stays inside the part, and dragging the start forgets the checkpoints" {
+    let d = long_map(Mods {})?.drill(-std.f64.INFINITY)
+    d.to = 20
+    assert d.post(25000.0) && d.from == 20
+    d.pull(false, 0.0)
+    assert d.from == 0 && d.posts.is_empty() && !d.unpost()
+}
+
+test "the speed of a part changes its mods and not the chosen ones" {
+    provide { Mac } {
+        let a = practising(Mods {}.toggled(.Hidden), 8, 40)?
+        a.halt = .Menu
+        for _ in 0..5u32 { a.turn_crank(.Slower) }
+        assert a.drill is .Some(d) && d.moved && d.mods.rate() == 0.75 && d.mods.has(.Hidden) && a.mods.none()
+        for _ in 0..5u32 { a.turn_crank(.Faster) }
+        assert a.drill is .Some(d) && d.mods.rate() == 1.0 && d.mods.label() == Mods {}.toggled(.Hidden).label()
+    }
+}
+
+test "again after a miss is one switch, also when Perfect was chosen before" {
+    let m = Mods {}.toggled(.NoFail)
+    assert !m.stern() && m.turned_stern().stern() && m.turned_stern().strict() && !m.turned_stern().turned_stern().stern()
+    assert !Mods {}.toggled(.Perfect).turned_stern().strict()
+}
+
+test "the switches of practice are in the window and on nothing else, in both looks" {
+    for (w, h) in WINDOWS {
+        if h < 600.0 { continue }
+        for style in 0..2u64 {
+            let r = Room { w, h, scale: 1.0 }
+            let a = practising(Mods {}, 8, 40)?
+            a.settings.style = style
+            a.halt = .Menu
+            let all = a.spots(r)
+            assert all.len() == 7
+            for i in 0..all.len() {
+                let p = all[i].area.middle()
+                assert p.x > 0.0 && p.x < w && p.y > 0.0 && p.y < h
+                for n in 0..all.len() { assert n == i || !all[n].area.holds(p) }
+            }
+        }
+    }
 }

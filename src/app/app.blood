@@ -25,6 +25,7 @@ pub struct App {
     mods: Mods = Mods {}
     watching: Option<Reel> = .None
     drill: Option<Drill> = .None
+    blots: Vec<Blot> = []
     watched: Mods = Mods {}
     halt: Halt = .None
     row: u64 = 0
@@ -70,6 +71,7 @@ pub struct App {
     listed: bool = false
     shuffled: bool = true
     spouted: Option<f64> = .None
+    feasted: Option<f64> = .None
     paused_at: f64 = BOTTOMLESS
     warned: bool = false
     afar: bool = false
@@ -126,6 +128,10 @@ pub struct App {
     folded: Fold = .Sort
     fold_from: u64 = 0
     detailed: bool = false
+    climbing: bool = false
+    climb: Climb = Climb {}
+    fewest: Map<str, u64> = Map.new()
+    level: Option<f64> = .None
     trail: Vec<u64> = []
     back: str = ""
     shown: Vec<u64> = []
@@ -388,7 +394,8 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
         play.game.cursor = a.play.game.cursor
         if mods.has(.Autopilot) { play.path = play.game.map.perform().frames }
     }
-    play.game.walks = play.game.map.mode == CATCH && !mods.has(.Relax) && (if play.reel is .Some(r) { r.exact } else { true })
+    play.game.walks = play.game.map.walks_by(if play.reel is .Some(r) { r.exact } else { true })
+    play.bared = a.settings.bared && play.reel is .Some(_)
     play.game.gentle = a.settings.first_ring
     if (a.drill is .Some(_) && !mods.strict()) || a.tries() { play.game.health.lives = std.u64.MAX }
     if a.drill is .Some(d) && d.moved {
@@ -453,6 +460,7 @@ fn App.outfit(mut a: App) needs { Mac, std.sys.Fs } {
     let film = a.library.songs[a.song].files.lookup(plain(a.play.game.map.film)) ?? ""
     Mac.film_open(if a.play.game.map.film.is_empty() { "" } else { film })
     if a.settings.map_sounds { a.kit.open(a.library.songs[a.song].files) } else { a.kit.map = Map.new() }
+    a.tune_kit()
     a.learn()
 }
 
@@ -467,6 +475,7 @@ fn App.launch(mut a: App) needs { Mac, std.sys.Fs } {
         from = from.min(a.play.board.start)
         if !a.watches() { a.count_play() }
     }
+    a.blots = a.own_blots()
     a.gather_rivals()
     a.play_song(from, a.play.game.map.mods, a.rate())
     a.parting = .None
@@ -508,7 +517,7 @@ fn App.leave(mut a: App) needs { Mac, std.sys.Fs } {
     if a.halt is .Failed { a.heard = .None }
     if a.play.game.map.mods.live() { a.sung = Speed { rate: 0.0 } }
     if a.halt is .Menu | .Aim | .Still { Mac.song_roll(1) }
-    if a.settings.group == GROUP_LAST || a.settings.group == GROUP_RANK || a.settings.sort == SORT_LAST || a.settings.sort == SORT_RANK { a.resift() }
+    if a.settings.group is GROUP_LAST | GROUP_RANK | GROUP_SHARE | GROUP_COUNSEL || a.settings.sort is SORT_LAST | SORT_RANK | SORT_SHARE { a.resift() }
     a.go(.Select)
 }
 
@@ -637,6 +646,10 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     }
     if a.halt is .Menu | .Failed {
         if a.touch_aside(t, r) { return }
+        if t.kind == PRESSED && t.code == MOUSE && a.crank_at(r) is .Some(i) {
+            a.turn_crank(CRANKS[i])
+            return
+        }
         if a.touch_drill(t, r) { return }
         let n = a.orders().len()
         if (t.kind == MOVED && at.far(a.rest) > 2.0) || (t.kind == PRESSED && t.code == MOUSE) { for i in 0..n { if a.over_halt(r, i, at) { a.row = i } } }
@@ -667,6 +680,16 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if order && (t.code == a.settings.retry || (t.with() == CTRL && t.code == KEY_R)) {
         a.start()
         return
+    }
+    if a.drill is .Some(_) && order {
+        if t.with() == CTRL && (t.code == UP || t.code == DOWN) {
+            a.hasten_part(t.code == UP)
+            return
+        }
+        if t.code == a.settings.post {
+            a.put_post(t.with() == SHIFT)
+            return
+        }
     }
     if a.touch_hold(t, r) { return }
     if (order && (t.code == ESCAPE || t.code == a.settings.pause)) || (t.kind == LOST && !a.watches()) {
@@ -782,6 +805,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         a.cheer(was)
         if a.retro() { a.call_out(was) }
         if a.settings.fountains { a.spout(a.play.game.map.kiai_began(a.play.game.now), a.play.game.now) }
+        a.toast()
         a.play.game.hum(a.kit, level)
         a.play.settle(gone * 1000.0)
         a.play.tock(a.kit, a.settings.level())
@@ -800,6 +824,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     a.play.crew = a.crew(c.room, at)
     a.play.draw(mut c, a.play.album.look, a.settings, at)
     a.draw_hud(mut c, at)
+    if a.feasts() { a.play.draw_feast(mut c, a.play.album.look, at) }
     if a.play.fall > 0.0 && a.settings.danger { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(FAIL_RED, 0.4 * (1.0 - part_of(now, a.fell, 0.9)))) }
     if a.halt is .None | .Still { a.draw_skip(mut c, live, now) }
     if !(a.halt is .Aim) { a.play.draw_cursor(mut c, a.play.album.look, a.settings, at) }
@@ -852,6 +877,7 @@ fn App.store(mut a: App) needs { Mac, std.sys.Fs } {
         replay: "${a.today}-${chart.hash[..8]}-${g.total()}",
         own: true,
         mode: g.map.mode,
+        slips: .Some(g.score.tally.miss + g.score.tally.ticks_lost),
     }
     a.record = if a.top_of(chart) is .Some(i) { a.library.pasts[i].total < past.total } else { true }
     keep_own(a.home, a.library.pasts, past, a.play.tape) catch { std.sys.IoError { .. } => a.say("cannot save the score in ${folder(a.home)}") }

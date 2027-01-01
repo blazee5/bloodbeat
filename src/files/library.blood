@@ -26,7 +26,7 @@ pub fn Song.singer(s: Song, native: bool) -> str { if native && !s.own_artist.is
 
 pub struct Skin { name: str, maker: str, files: Map<str, str> }
 
-@derive(std.Json) pub struct Past { by: str = "", chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", rules: str = "", grade: str = "", replay: str = "", old: u64 = 0, own: bool = false, mode: u64 = 0, @std.Json(omit_empty) lost: Option<Tally> = .None }
+@derive(std.Json) pub struct Past { by: str = "", chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", rules: str = "", grade: str = "", replay: str = "", old: u64 = 0, own: bool = false, mode: u64 = 0, @std.Json(omit_empty) lost: Option<Tally> = .None, @std.Json(omit_empty) slips: Option<u64> = .None }
 
 pub struct Library { root: str = "", songs: Vec<Song> = [], skins: Vec<Skin> = [], pasts: Vec<Past> = [], piles: Vec<Pile> = [], presets: Vec<Preset> = [], trouble: str = "" }
 
@@ -228,6 +228,7 @@ fn gather_pasts(db: realm.Db, files: Files) -> Vec<Past> fails { realm.Error } {
         realm.Error.NoColumn => Map.new()
         e => fail e
     }
+    let tallies = spare(try db.texts(SCORES, "Statistics"))?
     let players = names_of(db) catch {
         realm.Error.NoColumn | realm.Error.NoTable => Map.new()
         e => fail e
@@ -258,6 +259,7 @@ fn gather_pasts(db: realm.Db, files: Files) -> Vec<Past> fails { realm.Error } {
             replay,
             mode: mode.to_u64(),
             old: std.num.max(olds.lookup(key) ?? 0, 0).to_u64(),
+            slips: slips_in(text_of(tallies, key)),
         })
     }
     out

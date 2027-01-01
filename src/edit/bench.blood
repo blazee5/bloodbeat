@@ -115,6 +115,7 @@ fn App.open_bench(mut a: App) needs { Mac, std.sys.Fs } {
     a.hear_song()
     a.show_back()
     a.go(.Edit)
+    a.tune_kit()
 }
 
 fn App.dress_bench(mut a: App) needs { Mac } {

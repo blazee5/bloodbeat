@@ -40,7 +40,8 @@ Bloosu finds the maps and skins of osu!lazer and osu!stable by itself. If you ha
 osu! folder is not in the usual place, drop it on the window or choose it in Settings → Maps.
 
 Press browse in the menu to search for maps, listen to them and download them. The maps come from
-[osu.direct](https://osu.direct), a mirror that needs no account. You can also drop an `.osz` file on the window, press
+[osu.direct](https://osu.direct), a mirror that needs no account, and from [Mino](https://catboy.best) when the first one
+does not answer. You can also drop an `.osz` file on the window, press
 open a file in the same place, or open the file with Bloosu. Maps are unpacked into the `Songs` folder next to your settings.
 
 On Linux this needs `curl`, which Windows and macOS already have.
@@ -150,8 +151,10 @@ Mac and takes the blood from `host/host_mac.m`.
   the Jump to list
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down; the screens of a play melt into each other
-- practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 120 settings with a search and a way back to the default for each one
+- practice: play one part of a map in a loop, from song select, from the pause menu, from the place where you failed or from any place
+  of a replay; at its own speed, with checkpoints, from the start again after a miss if you want, and with red marks where you
+  missed last time
+- 124 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, and up to 18 on two stages, with its own hit windows, long notes, health, stars, pp and scroll
   speed; notes can fall down or go up
@@ -194,11 +197,19 @@ Mac and takes the blood from `host/host_mac.m`.
   there is a pool of it under the lanes: hits make waves in it, and its level is your health. In taiko the drops are red and
   blue, and the drum holds as much blood as you have health. In catch you hold a dish: drops splash into it, it fills up during a
   combo and pours out at the end
-- skins from `.osk` files, and a list of skins with a search in the settings
+- skins from `.osk` files, and a list of skins with a search in the settings.
+  With "Own skin for each mode" each mode remembers the skin chosen in it
+- slider bodies of a skin's own, which osu! does not have: `sliderbody.png`, a strip 1 pixel wide with the middle of the slider at
+  the top and its edge at the bottom. It takes the combo colour or `SliderTrackOverride`, and keeps its transparency. In a skin
+  with this file the fourth number of `SliderBorder` and `SliderTrackOverride` is their opacity, from 0 to 255
 - the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map
-- search with the filters of osu!lazer, all its ways to sort, a star range, and a random song that does not repeat
+- search with the filters of osu!lazer, all its ways to sort, sorts and groups by your accuracy, a star range, and a random song that does not repeat
 - songs in groups: by artist, mapper, stars, BPM, length, rank, last play, source, ranked status, collection and more
+- advice on what to play, in the group "Advice": maps where your best play was 1, 2 or 3 misses from a full combo, maps less than 1%
+  from the next rank, and new maps at your level. A broken slider counts as a miss. Plays made in Bloosu before this version do not
+  have their misses saved, so they count only by accuracy
+- your progress in song select, in the look of osu!lazer: graphs of your accuracy on the map and in the last 100 plays of the mode
 - the source, the dates and the tags of a map, a mark on the difficulties you have played, and titles in the original language
   if you want them
 - your collections from osu!, and your own: make, rename and delete them, add and remove maps
@@ -210,7 +221,12 @@ Mac and takes the blood from `host/host_mac.m`.
 - your own scores with their replays, kept apart from osu!
 - replays from `.osr` files, and any replay saved as one that osu!lazer opens
 - pause, speed and going back in a replay, and its analysis: clicks, frames, the way of the cursor, or no cursor at all
+- misses of a replay marked on its bar, with a button to go from one to the next, and notes hidden by Hidden, Flashlight
+  and other mods shown when you want to see them
+- blood and a word for a full combo or a perfect play, in gold for the perfect one
+- the same volume of hit sounds on every map, if you turn it on; sounds that the mapper muted stay quiet
 - statistics of a play: the parts of its pp, where the hits landed, the average error and the unstable rate
+- the pp the same play would be worth with a full combo, next to its own pp in the results
 - a button to skip an intro or the rest of a storyboard, and the time that is left in a break
 - an audio offset for each map, with advice after a play, or set by itself
 - the visual settings beside a map that is loading or paused
@@ -243,6 +259,7 @@ Mac and takes the blood from `host/host_mac.m`.
 | typing | search; `stars>4`, `ar<9`, `length>2m`, `artist=name` and the other filters of osu!lazer work too |
 | arrows, Enter | choose a map and play |
 | Ctrl+Enter | watch the map played by Autoplay |
+| Ctrl+P | practice the map |
 | Ctrl+↑ and Ctrl+↓ | faster or slower by 0.05x, with the mods that do it |
 | Shift+← and Shift+→, Shift+Enter | previous and next group, open or close the group |
 | Tab or F1 | mods |
@@ -313,6 +330,9 @@ select ← and → without Ctrl or Alt still choose maps.
 | Esc or the middle mouse button | pause |
 | ` or Ctrl+R | restart |
 | Ctrl+` | leave the map |
+| in practice: B | a checkpoint: the part starts again from the last new combo |
+| in practice: Shift+B | take the last checkpoint back |
+| in practice: Ctrl+↑ and Ctrl+↓ | the part again, faster or slower by 0.05x |
 | Tab | show or hide the leaderboard |
 | Shift+Tab | show the interface always, in breaks or never |
 | Ctrl, held | look at a hidden interface |
@@ -324,6 +344,8 @@ select ← and → without Ctrl or Alt still choose maps.
 | in a replay: Space, then , and . | pause, then one frame back or forward; the speed is in the panel on the right |
 | in a replay, in the look of osu!stable: F, 5, 6 to 9 | next speed, pause, speed from 1x to 4x |
 | in a replay: Shift, held | twice as fast |
+| in a replay: M, Shift+M | to the next miss, to the one before |
+| in a replay: H | show or hide again the notes that Hidden, Flashlight and other mods hide |
 | in a replay: Ctrl+H | show or hide the panel on the right |
 | on the results: Enter, or a click on the card | the statistics of the play, in the lazer look |
 | on the results: ` or Space | play again |
@@ -366,7 +388,7 @@ select ← and → without Ctrl or Alt still choose maps.
 | design: J and K, Ctrl+arrows | move it one step in time, or by one pixel |
 | Esc | let go of the tool and of the notes, then leave |
 
-The keys for hitting, smoke, the intro, pause, restart and the leaderboard can be changed in the settings, and hitting can have
+The keys for hitting, smoke, the intro, pause, restart, checkpoints and the leaderboard can be changed in the settings, and hitting can have
 two keys on each side. Mania has its own keys for 4 to 10 lanes and for two stages of 4 to 10 lanes, in Settings → Mania, and the keys of taiko and catch are in Settings → Input. The mod screen can use the keys of osu!stable instead.
 
 Settings, scores, replays, skins and maps you added, and the `exports` and `screenshots` folders are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and

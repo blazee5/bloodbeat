@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy, Eq) enum Handle { Set(Tweak), Scenery, Clicks, Shift, Past, Fit, Moves, Pace, ClickMarks, FrameMarks, AimPath, NoCursor, MarkLength }
+@derive(Copy, Eq) enum Handle { Set(Tweak), Scenery, Clicks, Shift, Past, Fit, Moves, Pace, ClickMarks, FrameMarks, AimPath, NoCursor, MarkLength, Falls, Bared }
 
 struct Side { handle: Handle, area: Area }
 
@@ -43,6 +43,8 @@ fn Handle.name(h: Handle) -> str {
         .AimPath => "Show cursor path",
         .NoCursor => "Hide gameplay cursor",
         .MarkLength => "Display length",
+        .Falls => "Misses, breaks",
+        .Bared => "Show hidden notes",
     }
 }
 
@@ -77,6 +79,7 @@ fn App.level_of(a: App, h: Handle) -> f64 {
         .AimPath => on(a.settings.aim_path).to_f64(),
         .NoCursor => on(a.settings.no_cursor).to_f64(),
         .MarkLength => a.settings.mark_ms,
+        .Bared => on(a.settings.bared).to_f64(),
         _ => 0.0,
     }
 }
@@ -96,6 +99,7 @@ fn App.tall(a: App, h: Handle) -> f32 {
         .Past => if a.goal_shift() is .Some(_) { 98.0 } else { 52.0 },
         .Fit => 40.0,
         .Moves => 42.0,
+        .Falls => 30.0,
         .Clicks => 34.0,
         _ => 18.0,
     }
@@ -110,9 +114,12 @@ fn App.asides(a: App) -> Vec<(str, Vec<Handle>)> {
     let sights: Vec<Handle> = [.Set(.Dim), .Set(.Blur), .Scenery, .Set(.MapSkin), .Set(.MapColours)]
     let clicks: Vec<Handle> = [.Clicks]
     let moves: Vec<Handle> = [.Moves, .Pace]
+    if !falls(a.blots).is_empty() { moves.push(.Falls) }
     if a.screen is .Load { return [("VISUAL SETTINGS", sights), ("AUDIO SETTINGS", sounds), ("INPUT SETTINGS", clicks)] }
     let out: Vec<(str, Vec<Handle>)> = [("PLAYBACK", moves), ("VISUAL SETTINGS", sights), ("AUDIO SETTINGS", sounds)]
-    if a.play.game.map.lanes == 0 { out.push(("ANALYSIS SETTINGS", [.ClickMarks, .FrameMarks, .AimPath, .NoCursor, .MarkLength])) }
+    let studies: Vec<Handle> = if a.play.game.map.lanes == 0 { [.ClickMarks, .FrameMarks, .AimPath, .NoCursor, .MarkLength] } else { [] }
+    if a.play.game.map.mods.veiled() { studies.push(.Bared) }
+    if !studies.is_empty() { out.push(("ANALYSIS SETTINGS", studies)) }
     out
 }
 
@@ -231,6 +238,8 @@ fn App.press_side(mut a: App, s: Side, r: Room) needs { Mac, std.sys.Fs } {
             }
             a.keep()
         }
+        .Bared => a.bare(),
+        .Falls => { for i in 0..2u64 { if fall_area(s.area, i).holds(a.pointer) { a.to_fall(i == 1) } } }
         .Moves => { for i in 0..LEAPS.len() { if leap_area(s.area, i).holds(a.pointer) { a.leap(i) } } }
         _ => {}
     }
@@ -251,6 +260,26 @@ fn App.touch_aside(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
 fn leap_area(row: Area, i: u64) -> Area {
     let x = row.x + i.to_f32() * 35.0 + (if i > 3 { 12.0 } else { 0.0 })
     if i == 3 { Area { x, y: row.y, w: 42.0, h: 42.0 } } else { Area { x, y: row.y + 6.0, w: 30.0, h: 30.0 } }
+}
+
+fn fall_area(row: Area, i: u64) -> Area { Area { x: row.x + row.w - 65.0 + i.to_f32() * 35.0, y: row.y, w: 30.0, h: 30.0 } }
+
+fn App.bare(mut a: App) needs { Mac, std.sys.Fs } {
+    a.settings.bared = !a.settings.bared
+    a.play.bared = a.settings.bared
+    a.keep()
+}
+
+fn App.draw_slips_row(a: App, mut c: Paint, row: Area) needs { Mac } {
+    let n: u64 = 0
+    for b in a.blots { if b.verdict.slips_up() { n += 1 } }
+    c.write("${Handle.Falls.name()}: $n", P { x: row.x, y: row.y + 15.0 }, 14.0, .Plain, WHITE, 0.0)
+    for i in 0..2u64 {
+        let box = fall_area(row, i)
+        let over = box.holds(a.pointer)
+        if over { c.plate(box, 5.0, 0x26FFFFFF) }
+        c.icon(if i == 0 { ICON_LEFT } else { ICON_RIGHT }, P { x: box.x + 15.0, y: box.y + 15.0 }, 18.0, if over { YELLOW } else { WHITE })
+    }
 }
 
 fn App.draw_moves(a: App, mut c: Paint, row: Area) needs { Mac } {
@@ -285,6 +314,10 @@ fn App.draw_side(a: App, mut c: Paint, s: Side) needs { Mac } {
     let name = s.handle.name()
     if s.handle is .Moves {
         a.draw_moves(mut c, row)
+        return
+    }
+    if s.handle is .Falls {
+        a.draw_slips_row(mut c, row)
         return
     }
     if s.handle is .Past {

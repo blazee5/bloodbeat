@@ -25,6 +25,33 @@ pub fn Strength.most(s: Strength, m: Beatmap) -> f64 { s.pp(m, s.flawless(m)) }
 
 pub fn Play.haul(p: Play) -> Haul { p.game.score.haul(if p.rated == p.game.map.objects.len() { p.old } else { 0 }) }
 
+pub fn Score.mended(s: Score, full: Score, tails: u64) -> Score {
+    let out = Score { tally: s.tally.clone(), base: s.base, peak: s.peak, judged: s.judged, mode: s.mode }
+    let t = s.tally
+    out.base += t.miss * Verdict.Great.value(s.mode) + t.ticks_lost * Verdict.TickHit.value(s.mode) + tails * Verdict.TailHit.value(s.mode)
+    out.tally.great += t.miss
+    out.tally.miss = 0
+    out.tally.ticks += t.ticks_lost
+    out.tally.ticks_lost = 0
+    out.tally.tails += tails
+    out.tally.tails_lost -= tails
+    out.best = full.best - (if s.mode == 0 { out.tally.tails_lost } else { 0 })
+    out
+}
+
+fn Game.tails_missed(g: Game) -> u64 {
+    let n: u64 = 0
+    if g.map.mode != 0 { return 0 }
+    for f in g.fates { if f.head is .Miss && f.parts.len() > 0 && f.parts[f.parts.len() - 1] is .TailMiss { n += 1 } }
+    n
+}
+
+pub fn Play.unbroken_pp(p: Play) -> Option<f64> {
+    if p.game.map.mode == MANIA || p.rated < p.game.map.objects.len() { return .None }
+    let pp = p.strength.pp(p.game.map, p.game.score.mended(p.game.full, p.game.tails_missed()).haul(0))
+    if pp >= p.pp + 0.5 { .Some(pp) } else { .None }
+}
+
 pub fn Play.earn(mut p: Play, to: u64) {
     if !p.rater.built && to > 1 { p.rater = Rater.of(p.game.map) }
     if to > p.rated {

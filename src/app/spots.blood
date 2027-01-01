@@ -15,6 +15,7 @@ const SPOT_SCORES: u64 = 16
 const SPOT_DETAILS: u64 = 17
 const SPOT_ORDER: u64 = 18
 const SPOT_SORT: u64 = 19
+const SPOT_CLIMB: u64 = 28
 const SPOT_RETRY: u64 = 29
 const SPOT_WATCH: u64 = 30
 const SPOT_MOD: u64 = 31
@@ -45,7 +46,8 @@ const SPOT_CLOCK: u64 = 181
 const SPOT_RULE: u64 = 182
 const SPOT_CROSS: u64 = 186
 const SPOT_STRIP: u64 = 187
-const WARMS: u64 = 193
+const SPOT_CRANK: u64 = 193
+const WARMS: u64 = 196
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
@@ -100,9 +102,15 @@ fn App.spots(a: App, r: Room) -> Vec<Button> {
         .Menu => a.menu_spots(r),
         .Select => if a.panel is .Mods { a.mod_spots(r) } else { a.select_spots(r) },
         .Load => a.group_spots(r),
-        .Play => if a.halt is .Menu | .Failed { [Button { id: SPOT_HALT + i, area: a.halt_place(r, i), lean: !a.retro() } for i in 0..a.orders().len()] } else if a.group_at(r) is .Some(_) { a.group_spots(r) } else { a.play_spots(r) },
+        .Play => if a.halt is .Menu | .Failed { a.halt_spots(r) } else if a.group_at(r) is .Some(_) { a.group_spots(r) } else { a.play_spots(r) },
         .Results => if a.retro() { a.podium_spots(r) } else { [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_RETRY, area: foot_area(r, 0) }, Button { id: SPOT_WATCH, area: foot_area(r, 1) }, Button { id: SPOT_SAVE, area: foot_area(r, a.save_place()) }] },
     }
+}
+
+fn App.halt_spots(a: App, r: Room) -> Vec<Button> {
+    let out = [Button { id: SPOT_HALT + i, area: a.halt_place(r, i), lean: !a.retro() } for i in 0..a.orders().len()]
+    for b in a.crank_spots(r) { out.push(b) }
+    out
 }
 
 fn App.play_spots(a: App, r: Room) -> Vec<Button> {
@@ -127,7 +135,7 @@ fn App.spot_at(a: App, r: Room) -> Option<u64> {
 }
 
 fn App.warm_up(mut a: App, r: Room) {
-    let over = if a.halt is .Menu | .Failed { if a.marked(r) is .Some(i) { SPOT_HALT + i } else { WARMS } } else { a.spot_at(r) ?? WARMS }
+    let over = if a.crank_at(r) is .Some(i) { SPOT_CRANK + i } else if a.halt is .Menu | .Failed { if a.marked(r) is .Some(i) { SPOT_HALT + i } else { WARMS } } else { a.spot_at(r) ?? WARMS }
     for i in 0..WARMS {
         let goal: f32 = if i == over { 1.0 } else { 0.0 }
         a.warm[i] = glide(a.warm[i], goal, a.passed, if i == over { QUICK } else { LAZY })
@@ -165,7 +173,7 @@ fn App.move_on(mut a: App) {
     a.flow.deeds = glide(a.flow.deeds, on(a.panel is .Deeds && !a.retro()), t, 0.05)
     a.flow.market = glide(a.flow.market, on(a.panel is .Market), t, 0.09)
     a.flow.gate = glide(a.flow.gate, on(a.panel is .Gate), t, 0.06)
-    a.flow.tab = glide(a.flow.tab, on(a.detailed), t, 0.07)
+    a.flow.tab = glide(a.flow.tab, on(a.detailed) + on(a.climbing), t, 0.07)
     if a.screen is .Play && !a.rivals.is_empty() { a.flow.rival = glide(a.flow.rival, std.num.min(a.rival_place(), std.num.min(a.rivals.len(), RIVALS - 1)).to_f32(), t, 0.12) }
     a.flow.empty = glide(a.flow.empty, on(a.shelves.is_empty()), t, if a.shelves.is_empty() { 0.12 } else { 0.04 })
     if a.unfurled { a.flow.rows = glide(a.flow.rows, shown_choices(a.choices(a.unrolled).len()).to_f32(), t, 0.06) }

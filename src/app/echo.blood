@@ -2,7 +2,7 @@ namespace bloosu
 
 const HUSH: f64 = 0.03
 
-struct Sense { screen: Screen, panel: Panel, fold: Fold, song: u64, chart: u64, shelf: u64, mods: Mods, letters: u64, flags: Vec<f64>, dial: f64, opened: bool, tuning: bool, detailed: bool, row: u64, halt: Halt, listed: bool }
+struct Sense { screen: Screen, panel: Panel, fold: Fold, song: u64, chart: u64, shelf: u64, mods: Mods, letters: u64, flags: Vec<f64>, dial: f64, opened: bool, tuning: bool, detailed: bool, climbing: bool, row: u64, halt: Halt, listed: bool }
 
 fn App.dial(a: App) -> f64 {
     let i = a.dragged ?? return 0.0
@@ -19,7 +19,7 @@ fn App.sense(a: App, t: Touch) -> Sense {
     if a.panel is .Options && (t.kind == PRESSED || t.kind == RELEASED) { for k in KNOBS { if k.dial is .Flag | .Words(_) { flags.push(a.settings.value(k.id)) } } }
     if a.screen is .Load && t.kind == PRESSED { for h in [Handle.Set(.MapSkin), .Set(.MapColours), .Set(.MapSounds), .Set(.Story), .Set(.Video), .Scenery, .Clicks] { flags.push(a.level_of(h)) } }
     if a.panel is .Mods && t.kind == PRESSED { for v in a.mods.dials { flags.push(v) } }
-    Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, mods: a.mods, letters: a.letters(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, row: a.row, halt: a.halt, listed: a.unfurled }
+    Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, mods: a.mods, letters: a.letters(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, climbing: a.climbing, row: a.row, halt: a.halt, listed: a.unfurled }
 }
 
 fn App.click_of(a: App, was: Sense, t: Touch, r: Room) -> u32 {
@@ -37,7 +37,7 @@ fn App.click_of(a: App, was: Sense, t: Touch, r: Room) -> u32 {
     if a.dial() != was.dial && was.dial != 0.0 { return NOTCH }
     let now = a.sense(t).flags
     if now.len() == was.flags.len() { for i in 0..now.len() { if now[i] != was.flags[i] { return if now[i] > was.flags[i] { SWITCH_ON } else { SWITCH_OFF } } } }
-    if a.detailed != was.detailed { return PRESS }
+    if a.detailed != was.detailed || a.climbing != was.climbing { return PRESS }
     if a.row != was.row { return HOVER }
     if t.kind == PRESSED && t.code == MOUSE && a.touching(r) != NOWHERE { PRESS } else { SILENT }
 }

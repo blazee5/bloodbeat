@@ -1,0 +1,148 @@
+namespace bloosu
+
+const CLIMB_HERE: u64 = 40
+const CLIMB_ALL: u64 = 100
+const CLIMB_STEP: u64 = 5
+const FEW_MISSES: u64 = 3
+const ALMOST: f64 = 0.01
+const SURE_SHARE: f64 = 0.93
+const LEVEL_REACH: f64 = 0.3
+const CLIMB_BOTH: f32 = 308.0
+
+pub struct Climb { here: Vec<(f64, u32)> = [], all: Vec<(f64, u32)> = [] }
+
+pub fn slips_in(json: str) -> Option<u64> {
+    if json.is_empty() { return .None }
+    let cells = std.json.Cursor.new(std.bytes.of_str(json))
+    let out: u64 = 0
+    for name in ["miss", "large_tick_miss"] { out += try { cells.field(name)?.as_u64()? } catch { std.json.Bad { .. } => 0 } }
+    .Some(out)
+}
+
+pub fn next_rank(share: f64, mode: u64) -> Option<(str, f64)> {
+    let lines: [(f64, str); 4] = if mode == CATCH { [(0.85, "C"), (0.9, "B"), (0.94, "A"), (0.98, "S")] } else { [(0.7, "C"), (0.8, "B"), (0.9, "A"), (0.95, "S")] }
+    for (line, name) in lines { if share < line { return .Some((name.clone(), line - share)) } }
+    .None
+}
+
+pub fn averages(values: Vec<f64>, step: u64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    let at = values.len() % step
+    if at > 0 { out.push(mean_of(values.slice(0, at))) }
+    while at < values.len() {
+        out.push(mean_of(values.slice(at, at + step)))
+        at += step
+    }
+    out
+}
+
+fn mean_of(values: Vec<f64>) -> f64 {
+    let sum: f64 = 0.0
+    for v in values { sum += v }
+    sum / std.num.max(values.len(), 1).to_f64()
+}
+
+fn latest(pasts: Vec<Past>, which: Vec<u64>, most: u64) -> Vec<u64> {
+    let out = which.clone()
+    out.sort_by { x, y => pasts[x].date.cmp(pasts[y].date) }
+    out.slice(out.len() - std.num.min(out.len(), most), out.len())
+}
+
+fn App.survey(mut a: App) {
+    let here = latest(a.library.pasts, [i for i in a.board if !a.library.pasts[i].is_brought()], CLIMB_HERE)
+    let all = latest(a.library.pasts, [i for i in 0..a.library.pasts.len() if a.library.pasts[i].mode == a.mode() && !a.library.pasts[i].is_brought()], CLIMB_ALL)
+    a.climb = Climb {
+        here: [(a.library.pasts[i].accuracy, rank_tone(a.library.pasts[i].grade)) for i in here],
+        all: [(v, ROSE) for v in averages([a.library.pasts[i].accuracy for i in all], CLIMB_STEP)],
+    }
+}
+
+fn App.fewest_of(a: App, c: Chart) -> Option<u64> {
+    let mode = a.mode_of(c)
+    let (one, other) = (a.fewest.lookup("$mode ${c.hash}"), a.fewest.lookup("$mode ${c.md5}"))
+    if one is .Some(x) && other is .Some(y) { .Some(std.num.min(x, y)) } else if one is .Some(_) { one } else { other }
+}
+
+fn App.next_of(a: App, c: Chart) -> Option<(str, f64)> {
+    let .Some(i) = a.top_of(c) else { return .None }
+    let .Some(next) = next_rank(a.library.pasts[i].accuracy, a.mode_of(c)) else { return .None }
+    if next.0 == "S" && a.mode_of(c) is 0 | TAIKO && (a.fewest_of(c) ?? 0) > 0 { .None } else { .Some(next) }
+}
+
+fn from_full(misses: u64) -> str { if misses == 1 { "1 miss from a full combo" } else { "$misses misses from a full combo" } }
+
+fn App.level_now(a: App) -> Option<f64> {
+    let passed: Vec<f64> = []
+    for s in a.library.songs {
+        if !a.hosts(s) { continue }
+        for c in s.charts { if (a.top_share(c) ?? 0.0) >= SURE_SHARE { passed.push(c.stars) } }
+    }
+    if passed.is_empty() { return .None }
+    passed.sort_by { x, y => order(y, x) }
+    .Some(passed[passed.len() / 5])
+}
+
+fn App.counsel_on(a: App, c: Chart) -> Label {
+    if a.top_of(c) is .None {
+        if a.level is .Some(l) && (c.stars - l).abs() <= LEVEL_REACH { return Label { order: 10, name: "New, at your level", tone: star_tone(l) } }
+        return Label { order: LATER, name: "Other maps" }
+    }
+    if a.fewest_of(c) is .Some(n) && n > 0 && n <= FEW_MISSES { return Label { order: n.to_i64(), name: from_full(n), tone: rank_tone("S") } }
+    if a.next_of(c) is .Some(next) && next.1 <= ALMOST { return Label { order: 5, name: "Almost the next rank", tone: rank_tone("A") } }
+    Label { order: LATER, name: "Other maps" }
+}
+
+fn App.advice_here(a: App, c: Chart) -> str {
+    let misses = a.fewest_of(c)
+    if misses is .Some(n) && n > 0 && n <= FEW_MISSES { return from_full(n) }
+    if a.next_of(c) is .Some(next) { return "${fixed(next.1 * 100.0, 2)}% more for ${next.0}" }
+    if misses is .Some(n) && n > FEW_MISSES { from_full(n) } else { "" }
+}
+
+fn Paint.climb_line(mut c: Paint, area: Area, points: Vec<(f64, u32)>, r: f32) needs { Mac } {
+    let (low, high) = (1.0f64, 0.0f64)
+    for (v, _) in points {
+        low = low.min(v)
+        high = high.max(v)
+    }
+    let gap = (0.02 - (high - low)).max(0.0) / 2.0
+    high = (high + gap).min(1.0)
+    low = (low - gap).min(high - 0.02)
+    for (share, y) in [(high, area.y), (low, area.y + area.h)] {
+        c.plate(Area { x: area.x + 48.0, y: y - 0.5, w: area.w - 48.0, h: 1.0 }, 0.0, 0x26FFFFFF)
+        c.write("${fixed(share * 100.0, 1)}%", P { x: area.x, y }, 11.5, .Plain, faded(WHITE, 0.65), 0.0)
+    }
+    let step = (area.w - 60.0) / std.num.max(points.len() - 1, 1).to_f32()
+    let dots = [P { x: area.x + 54.0 + i.to_f32() * step, y: area.y + area.h * ((high - points[i].0) / (high - low)).to_f32() } for i in 0..points.len()]
+    if dots.len() > 1 { c.tube([d.plus(c.slide) for d in dots], 1.0, 0xFFFFFFFF, 0xFFFFFFFF, 2.0, 0.45) }
+    for i in 0..dots.len() { c.disc(dots[i], r, points[i].1) }
+}
+
+fn App.draw_climb(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let high = (r.h - 106.0 - BOARD).min(330.0)
+    let wide = wing(r) - SLANT * (BOARD + high) + 60.0
+    let area = Area { x: -60.0, y: BOARD, w: wide, h: high }
+    c.shadow(Area { x: area.x, y: area.y + 3.0, w: area.w, h: area.h }, 10.0, 12.0, 0x59000000, SLANT)
+    c.slab(area, 10.0, faded(BASE, 0.94))
+    let room = wide - 60.0 - 26.0 - 40.0
+    let chart = a.library.songs[a.song].charts[a.chart]
+    let n = a.climb.here.len()
+    c.write("Accuracy on this map", P { x: 26.0, y: BOARD + 22.0 }, 12.5, .Bold, WHITE, 0.0)
+    if n == 0 { c.write("not played yet", P { x: 26.0, y: BOARD + 46.0 }, 12.5, .Plain, faded(WHITE, 0.65), 0.0) } else {
+        c.write(a.advice_here(chart), P { x: 26.0 + room, y: BOARD + 22.0 }, 12.5, .Bold, GOLD, 1.0)
+        c.climb_line(Area { x: 26.0, y: BOARD + 46.0, w: room, h: 66.0 }, a.climb.here, 3.5)
+        let change = (a.climb.here[n - 1].0 - a.climb.here[0].0) * 100.0
+        let facts = [("Plays", "$n"), ("Fewest misses", if a.fewest_of(chart) is .Some(m) { "$m" } else { "–" }), ("Since the first", if n == 1 { "–" } else { "${if change >= 0.0 { "+" } else { "–" }}${fixed(change.abs(), 2)}%" })]
+        for i in 0..facts.len() {
+            let at = P { x: 26.0 + i.to_f32() * room / 3.0, y: BOARD + 138.0 }
+            c.write(facts[i].0, at, 11.5, .Plain, faded(WHITE, 0.6), 0.0)
+            c.write(facts[i].1, P { x: at.x, y: at.y + 18.0 }, 14.0, .Bold, WHITE, 0.0)
+        }
+    }
+    if high < CLIMB_BOTH { return }
+    c.write("All maps of ${MODE_NAMES[a.mode()]}", P { x: 26.0, y: BOARD + 192.0 }, 12.5, .Bold, WHITE, 0.0)
+    if a.climb.all.is_empty() { return }
+    c.write("last $CLIMB_ALL plays, $CLIMB_STEP in a dot", P { x: 26.0 + room, y: BOARD + 192.0 }, 12.5, .Plain, faded(WHITE, 0.65), 1.0)
+    c.climb_line(Area { x: 26.0, y: BOARD + 216.0, w: room, h: 80.0 }, a.climb.all, 3.0)
+}

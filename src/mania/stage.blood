@@ -394,7 +394,7 @@ fn Play.draw_pool(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs { 
 
 fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
     let all = [p.deck(c.room, s, side) for side in 0..p.stage.calls.len()]
-    let (over, slot) = (p.stage.covered(), p.game.map.mods.has(.Flashlight))
+    let (over, slot) = (p.stage.covered(), p.veils(.Flashlight))
     let last = slot || all.len() > 1
     for d in all {
         c.plate(Area { x: d.x - BANK * d.unit, y: 0.0, w: d.w + BANK * d.unit * 2.0, h: d.h }, 0.0, GROUND)

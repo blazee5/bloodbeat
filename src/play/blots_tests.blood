@@ -1,0 +1,33 @@
+namespace bloosu
+
+test "the hits that were lost are known with their times before the replay is watched" {
+    let map = long_map(Mods {})?
+    let frames = map.perform().frames
+    let spared = [f for f in frames if f.at < 9900.0 || f.at > 10300.0]
+    let blots = long_map(Mods {})?.blots(Reel { frames: spared, exact: true })
+    assert blots.len() == 1 && blots[0].verdict is .Miss && (blots[0].at - 10000.0).abs() < 200.0
+    assert map.blots(Reel { frames }).is_empty()
+}
+
+test "a play remembers what it lost, and a clean one nothing" {
+    provide { Mac } {
+        let p = Play.new(long_map(Mods {})?)
+        p.reach(3000.0)
+        p.drain(Kit {}, 0.0, 0.0)
+        assert p.blots.len() == p.game.score.tally.miss && p.blots.len() == 3
+        for b in p.blots { assert b.verdict.slips_up() }
+    }
+}
+
+test "misses close to each other are one stop, and only misses are stops" {
+    let blots: Vec<Blot> = [Blot { at: 1000.0, verdict: .Ok }, Blot { at: 2000.0, verdict: .Miss }, Blot { at: 2600.0, verdict: .Miss }, Blot { at: 4000.0, verdict: .Break }, Blot { at: 9000.0, verdict: .Meh }]
+    assert falls(blots) == [2000.0, 4000.0]
+}
+
+test "going to a miss never stays at the same one, in both ways" {
+    let stops: Vec<f64> = [500.0, 2500.0, 9000.0]
+    assert beside_fall(stops, 0.0, true, 1.0) == .Some(500.0) && beside_fall(stops, 500.0, true, 1.0) == .Some(2500.0)
+    assert beside_fall(stops, 2500.0, false, 1.0) == .Some(500.0) && beside_fall(stops, 3000.0, false, 700.0) == .Some(500.0)
+    assert beside_fall(stops, 3300.0, false, 700.0) == .Some(2500.0)
+    assert beside_fall(stops, 9000.0, true, 1.0).is_none() && beside_fall(stops, 500.0, false, 1.0).is_none()
+}

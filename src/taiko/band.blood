@@ -79,7 +79,7 @@ fn Play.pad_warmth(p: Play, k: u64, at: f64) -> f32 {
 }
 
 fn Play.veiled(p: Play, b: Band, i: u64, start: f64, at: f64) -> f32 {
-    if !p.game.map.mods.has(.Hidden) || p.first(i) { return 1.0 }
+    if !p.veils(.Hidden) || p.first(i) { return 1.0 }
     let ahead = b.range / p.tom.rates[i]
     1.0 - part_of(at, start - ahead, ahead * 0.375)
 }
@@ -360,5 +360,5 @@ fn Play.draw_band(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { 
     for i in seen { if g.map.objects[i].kind is .Swell { p.draw_beat(mut c, b, h, l, i, at) } }
     if s.bursts { for i in seen { p.draw_flight(mut c, b, h, i, at) } }
     p.draw_calls(mut c, b, h, at)
-    if g.map.mods.has(.Flashlight) { c.torch(P { x: TORCH_AT * b.u, y: TORCH_AT * b.u }, p.beam / BEAM * TORCH_WIDE * c.room.h / TALLEST, 0.0) }
+    if p.veils(.Flashlight) { c.torch(P { x: TORCH_AT * b.u, y: TORCH_AT * b.u }, p.beam / BEAM * TORCH_WIDE * c.room.h / TALLEST, 0.0) }
 }

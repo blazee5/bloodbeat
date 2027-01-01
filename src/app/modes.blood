@@ -29,7 +29,9 @@ fn App.key_of(a: App, c: Chart) -> str { if a.mode_of(c) == c.mode { c.hash.clon
 fn App.hosts(a: App, s: Song) -> bool { s.mode() == a.mode() || (a.settings.converts && a.casts() && s.mode() == 0) }
 
 fn App.enter_mode(mut a: App, mode: u64) needs { Mac } {
+    let from = std.num.min(a.settings.mode, 3)
     for i in 0..MODES.len() { if MODES[i] == mode { a.settings.mode = i } }
+    if a.settings.redress(from) { a.wears_at = a.now + CHANGING }
     a.mods = a.mods.fitted(mode)
     a.list_bare()
     a.sift()
