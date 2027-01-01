@@ -2,7 +2,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Gem { Health, Total, Share, Progress, Combo, Pp, Unstable, Marks, Keys, Errors, Rivals, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones }
 
-@derive(std.Json) pub struct Perch { gem: u64, x: f64 = 0.0, y: f64 = 0.0, size: f64 = 1.0 }
+@derive(Copy, std.Json) pub struct Perch { gem: u64, x: f64 = 0.0, y: f64 = 0.0, size: f64 = 1.0 }
 
 @derive(Copy) pub struct Shot { at: f64, off: P, turned: P, first: bool = false }
 

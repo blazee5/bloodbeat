@@ -234,7 +234,6 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     c.cover(a.leaned(r), 0.0, a.soft, a.light)
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0x40000000, arrives(gone, 0.0, 0.5)))
     let p = a.play
-    let s = p.game.score
     let mods = p.game.map.mods
     let grown = counted(gone)
     let y = r.h / 2.0 - 292.0

@@ -327,8 +327,8 @@ fn Play.draw_spin_words(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f6
     let sunk = 50.0 * (1.0 - eased_out(part_of(at, o.start - o.fade, o.fade)))
     if !l.spin_rpm.is_empty() { c.pin(l.spin_rpm[0], f.on(P { x: 169.0, y: 389.0 + sunk }), P {}, k, faded(WHITE, alpha)) }
     if !l.score.is_empty() {
-        let at = f.on(P { x: 336.0, y: 392.0 + sunk })
-        c.figures(l.score, "${p.rpm().to_u64()}", l.score_lap, P { x: at.x, y: at.y + l.score[0].h * k * 0.45 }, k * 0.9, 1.0, faded(WHITE, alpha))
+        let spot = f.on(P { x: 336.0, y: 392.0 + sunk })
+        c.figures(l.score, "${p.rpm().to_u64()}", l.score_lap, P { x: spot.x, y: spot.y + l.score[0].h * k * 0.45 }, k * 0.9, 1.0, faded(WHITE, alpha))
     }
     if !l.spin_spin.is_empty() {
         let lasts = (o.end - o.start).min(400.0)
