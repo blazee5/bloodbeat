@@ -579,11 +579,15 @@ fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
         c.slab(Area { x: end - 44.0, y: area.y, w: 20.0, h: area.h }, 0.0, tone)
         let left: f32 = if r.w < 1000.0 { 20.0 } else { 54.0 }
         if left > 20.0 { c.write("#${place + 1}", P { x: 20.0, y }, 13.0, .Bold, faded(WHITE, 0.8), 0.0) }
-        let tags = if past.mods.is_empty() { 0.0 } else { measure(past.mods, 12.0, .Bold) + 8.0 }
+        let worn = past.played()
+        let tags = if past.mods.is_empty() { 0.0 } else if worn is .Some(m) { m.hexes_wide(16.0) + 8.0 } else { measure(past.mods, 12.0, .Bold) + 8.0 }
         let tight = end - 370.0 - left - tags < 40.0
         let name = fitted(past.player(), 14.0, .Bold, (end - (if tight { 290.0 } else { 370.0 }) - left - tags).max(40.0))
         c.write(name, P { x: left, y: y - 9.0 }, 14.0, .Bold, WHITE, 0.0)
-        if tags > 0.0 { c.write(past.mods, P { x: left + 8.0 + measure(name, 14.0, .Bold), y: y - 9.0 }, 12.0, .Bold, GOOD, 0.0) }
+        if tags > 0.0 {
+            let at = P { x: left + 8.0 + measure(name, 14.0, .Bold), y: y - 9.0 }
+            if worn is .Some(m) { c.hexes(m, at, 16.0, 0.0) } else { c.write(past.mods, at, 12.0, .Bold, GOOD, 0.0) }
+        }
         c.write(day_of(past.date, a.today, Mac.zone()), P { x: left, y: y + 10.0 }, 11.5, .Plain, faded(WHITE, 0.6), 0.0)
         if !tight {
             c.write("COMBO", P { x: end - 304.0, y: y - 9.0 }, 10.0, .Plain, faded(WHITE, 0.6), 1.0)
@@ -824,11 +828,13 @@ fn App.draw_feet(a: App, mut c: Paint) needs { Mac } {
     c.back_button(a.warm[SPOT_BACK], a.springs[SPOT_BACK].at, a.heat(SPOT_BACK).flash)
     if a.mods.bits != 0 {
         let place = foot_area(r, 0)
-        let label = "${a.mods.names()}  ×${fixed(a.worth(), 2)}"
-        let area = Area { x: place.x + 16.0, y: place.y - 34.0, w: measure(label, 13.0, .Bold) + 32.0, h: 28.0 }
+        let label = "×${fixed(a.worth(), 2)}"
+        let wide = a.mods.hexes_wide(20.0)
+        let area = Area { x: place.x + 16.0, y: place.y - 34.0, w: wide + measure(label, 13.0, .Bold) + 40.0, h: 28.0 }
         c.shadow(area, 7.0, 8.0, 0x66000000, SLANT)
-        c.slab(area, 7.0, FEET[0].2)
-        c.write(label, P { x: area.x + 16.0, y: area.y + 14.0 }, 13.0, .Bold, INK, 0.0)
+        c.slab(area, 7.0, BRIGHT)
+        c.hexes(a.mods, P { x: area.x + 14.0, y: area.y + 14.0 }, 20.0, 0.0)
+        c.write(label, P { x: area.x + 24.0 + wide, y: area.y + 14.0 }, 13.0, .Bold, if a.worth() > 1.0 { ROSE } else if a.worth() < 1.0 { 0xFFB2FF66 } else { WHITE }, 0.0)
     }
     for i in 0..FEET.len() {
         c.slide = P { y: (1.0 - late(k, i * 4 + 2)) * 110.0 }

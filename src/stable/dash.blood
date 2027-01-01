@@ -86,7 +86,7 @@ fn App.draw_old_gem(a: App, mut c: Paint, s: Sheet, g: Gem, at: f64) needs { Mac
         }
         .Pp => c.words(s, "${fixed(p.pp_seen, 0)} pp", right, line, 16.0, .Plain, faded(WHITE, 0.75), 1.0),
         .Unstable => c.words(s, "${p.told_rate()} UR", right, line, 16.0, .Plain, faded(WHITE, 0.75), 1.0),
-        .Marks => if a.retro() { a.draw_badges(mut c, p.game.map.mods, s.at(s.w - 48.0, a.crawl_at() + 44.0), s.k, -1.0, 300.0 * s.k) } else { c.words(s, p.game.map.mods.names(), right, line, 16.0, .Bold, faded(WHITE, 0.75), 1.0) },
+        .Marks => if a.retro() { a.draw_badges(mut c, p.game.map.mods, s.at(s.w - 48.0, a.crawl_at() + 44.0), s.k, -1.0, 300.0 * s.k) } else { c.hexes(p.game.map.mods, s.at(right, line + 4.0), MARK_TALL * s.k, 1.0) },
         .Combo => a.draw_chain(mut c, s, at),
         _ => {}
     }

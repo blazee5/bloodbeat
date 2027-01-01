@@ -253,9 +253,7 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     c.print(grouped((total.to_f64() * grown).round().to_u64()), P { x: x - 2.0, y: y + 148.0 }, 64.0, .Bold, WHITE, 0.0)
     let after = x + 22.0 + measure(grouped(total), 64.0, .Bold)
     if mods.bits != 0 {
-        let label = mods.names()
-        c.slab(Area { x: after, y: y + 128.0, w: measure(label, 15.0, .Bold) + 28.0, h: 30.0 }, 7.0, 0xFFB2FF66)
-        c.write(label, P { x: after + 14.0, y: y + 143.0 }, 15.0, .Bold, INK, 0.0)
+        c.hexes(mods, P { x: after, y: y + 143.0 }, 30.0, 0.0)
     }
     let note = if a.watches() { a.replay_name() } else if a.record { "new best" } else { "" }
     c.print(note, P { x: after, y: y + 172.0 }, 15.0, .Bold, if a.record { 0xFFFFD35A } else { faded(WHITE, 0.7) }, 0.0)

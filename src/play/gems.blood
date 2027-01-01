@@ -6,6 +6,7 @@ namespace bloosu
 
 @derive(Copy) pub struct Shot { at: f64, off: P, turned: P, first: bool = false }
 
+const MARK_TALL: f32 = 26.0
 const GEMS: [(Gem, Tweak); 18] = [(.Health, .HealthBar), (.Total, .Total), (.Share, .Share), (.Progress, .Progress), (.Combo, .Combo), (.Pp, .Pp), (.Unstable, .Unstable), (.Marks, .Marks), (.Keys, .Keys), (.Errors, .Errors), (.Rivals, .Rivals), (.Judged, .Judged), (.Bpm, .Bpm), (.Pushes, .Pushes), (.Longest, .Longest), (.Rank, .Rank), (.Aim, .Aim), (.Tones, .Tones)]
 const OLD_PERCH: u64 = 100
 const SMALLEST: f64 = 0.5
@@ -89,6 +90,10 @@ fn App.gem_area(a: App, r: Room, g: Gem) -> Area needs { Mac } {
             .Progress => s.area(a.share_left(s) - PIE * 2.0, low - PIE, PIE * 2.0, PIE * 2.0),
             .Combo => s.area(DASH_EDGE, s.h - 66.0, 150.0, 60.0),
             .Marks if a.retro() => s.area(s.w - 48.0 - CHARM.0 * 1.5 - 5.0, a.crawl_at() + 44.0 - CHARM.1 / 2.0, CHARM.0 * 2.0 + 5.0, CHARM.1),
+            .Marks => {
+                let wide = a.play.game.map.mods.hexes_wide(MARK_TALL * s.k) / s.k
+                s.area(right - wide, a.line_at() - 9.0 + 20.0 * a.lines_above(g), wide, MARK_TALL)
+            }
             .Keys => if a.worn("inputoverlay-background") is .Some(b) { s.area(s.w - b.h, 320.0, b.h, b.w * 1.05) } else { s.area(s.w - 46.0, 326.0, 44.0, 190.0) },
             .Errors => s.area(s.w / 2.0 - 104.0 * size, s.h - 21.0 * size, 208.0 * size, 22.0 * size),
             .Rivals => s.area(0.0, RIVAL.0, RIVAL.2, RIVAL.1 * RIVALS.to_f32()),
@@ -104,6 +109,10 @@ fn App.gem_area(a: App, r: Room, g: Gem) -> Area needs { Mac } {
         .Keys => Area { x: r.w - 54.0, y: r.h / 2.0 - 100.0, w: 46.0, h: 200.0 },
         .Errors => Area { x: r.w / 2.0 - 130.0 * size, y: r.h - 14.0 - 23.0 * size, w: 260.0 * size, h: 22.0 * size },
         .Rivals => Area { x: 10.0, y: r.h / 2.0 - 150.0, w: 260.0, h: (PLAQUE + PLAQUE_GAP) * BOARD_ROWS.to_f32() },
+        .Marks => {
+            let wide = a.play.game.map.mods.hexes_wide(MARK_TALL)
+            Area { x: r.w - SIDE_GAP - wide, y: 89.0 + 24.0 * a.lines_above(g), w: wide, h: MARK_TALL }
+        }
         _ => Area { x: r.w - SIDE_GAP - 80.0, y: 87.0 + 24.0 * a.lines_above(g), w: 80.0, h: 22.0 },
     }
 }
@@ -173,7 +182,7 @@ fn Play.draw_new_gem(p: Play, mut c: Paint, g: Gem, box: Area, at: f64) needs { 
         .Combo => c.write("${p.combo_seen.round().to_u64()}×", P { x: box.x, y }, 44.0 * (1.0 + 0.09 * (1.0 - soften(part_of(at, p.popped, 160.0)))), .Round, WHITE, 0.0),
         .Pp => c.write("${fixed(p.pp_seen, 0)} pp", P { x: right, y }, 15.0, .Bold, faded(WHITE, 0.6), 1.0),
         .Unstable => c.write("${p.told_rate()} UR", P { x: right, y }, 15.0, .Bold, faded(WHITE, 0.6), 1.0),
-        .Marks => c.write(p.game.map.mods.names(), P { x: right, y }, 14.0, .Bold, faded(WHITE, 0.75), 1.0),
+        .Marks => c.hexes(p.game.map.mods, P { x: right, y }, MARK_TALL, 1.0),
         .Health => {
             let bar = Area { x: box.x, y: box.y + 6.0, w: box.w, h: 7.0 }
             c.plate(bar, 3.5, 0x40FFFFFF)
