@@ -8,7 +8,6 @@ func blend(_ a: CGColor, _ b: CGColor) -> CGGradient { CGGradient(colorsSpace: s
 
 func paint(_ px: Int) -> CGImage {
     let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    let small = px <= 64
     c.scaleBy(x: Double(px) / side, y: Double(px) / side)
     c.interpolationQuality = .high
     let plate = CGRect(x: 100, y: 100, width: 824, height: 824)
@@ -23,10 +22,7 @@ func paint(_ px: Int) -> CGImage {
     c.drawRadialGradient(blend(tone(0xE0203C, 0.55), tone(0xE0203C, 0)), startCenter: CGPoint(x: 512, y: 512), startRadius: 150, endCenter: CGPoint(x: 512, y: 512), endRadius: 470, options: [])
     let mid = CGPoint(x: 512, y: 512)
     func ring(_ r: Double) -> CGRect { CGRect(x: mid.x - r, y: mid.y - r, width: r * 2, height: r * 2) }
-    if !small {
-        c.setStrokeColor(tone(0xFF8A98, 0.85)); c.setLineWidth(14); c.strokeEllipse(in: ring(354))
-    }
-    let r = small ? 330.0 : 284.0, rim = small ? 54.0 : 42.0
+    let r = 330.0, rim = 54.0
     c.saveGState()
     c.setShadow(offset: CGSize(width: 0, height: -8 * Double(px) / side), blur: 36 * Double(px) / side, color: tone(0x000000, 0.5))
     c.setFillColor(tone(0xFFFFFF)); c.fillEllipse(in: ring(r))
@@ -35,7 +31,7 @@ func paint(_ px: Int) -> CGImage {
     c.addEllipse(in: ring(r - rim)); c.clip()
     c.drawLinearGradient(blend(tone(0xFF4058), tone(0xCF0D2B)), start: CGPoint(x: 512, y: 512 + r), end: CGPoint(x: 512, y: 512 - r), options: [])
     c.restoreGState()
-    let k = small ? 1.44 : 1.24
+    let k = 1.44
     func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: 512 + x * k, y: 502 + y * k) }
     let drop = CGMutablePath()
     drop.move(to: p(0, 158))
