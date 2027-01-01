@@ -719,6 +719,7 @@ static void take(NSEvent *e) {
         if (type == NSEventTypeScrollWheel) {
             t.kind = SCROLLED;
             t.code = (uint32_t)e.hasPreciseScrollingDeltas | (e.modifierFlags & NSEventModifierFlagOption ? 2u : 0u);
+            t.x = (float)(e.scrollingDeltaX * (e.hasPreciseScrollingDeltas ? 1.0 : 24.0) / g.zoom);
             t.y = (float)(e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 1.0 : 24.0) / g.zoom);
         }
         if (down && inside) t.kind = PRESSED;

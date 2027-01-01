@@ -44,7 +44,8 @@ const SPOT_SCOPE: u64 = 179
 const SPOT_PROBE: u64 = 180
 const SPOT_CLOCK: u64 = 181
 const SPOT_RULE: u64 = 182
-const WARMS: u64 = 186
+const SPOT_CROSS: u64 = 186
+const WARMS: u64 = 187
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 

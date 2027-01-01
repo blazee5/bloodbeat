@@ -143,7 +143,8 @@ fn App.draw_badge(a: App, mut c: Paint, i: u64, at: P, k: f32, warm: f32, on_it:
     let (whole, size) = (if name.is_empty() { m.title.clone() } else { name }, 10.5 * k)
     let lines = whole.split(if measure(whole, size, .Bold) <= w - 6.0 * k { "|" } else { " " })
     let more = (lines.len() - 1).to_f32()
-    c.write(m.short, P { x: at.x, y: at.y - (7.0 + 5.0 * more) * k }, 27.0 * k, .Round, WHITE, 0.5)
+    let hub = P { x: at.x, y: at.y - (7.0 + 5.0 * more) * k }
+    if m.id.is_key() { c.write(m.short, hub, 27.0 * k, .Round, WHITE, 0.5) } else { c.icon(old_icon(m.short), hub, (34.0 - 4.0 * more) * k, WHITE) }
     for n in 0..lines.len() {
         let one = size * ((w - 6.0 * k) / measure(lines[n], size, .Bold)).min(1.0)
         c.write(lines[n], P { x: at.x, y: at.y + (20.0 - (more - n.to_f32()) * 11.0 + 2.0 * more) * k }, one, .Bold, faded(WHITE, 0.9), 0.5)
@@ -156,7 +157,8 @@ fn App.draw_charms(a: App, mut c: Paint) needs { Mac } {
     let (r, s) = (c.room, c.room.sheet())
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(DIMMED, k))
     c.veil = k
-    c.heading(s, ["Mods provide different ways to enjoy gameplay. Some have an effect on the score", "you can achieve. Others are just for fun."])
+    let half = WALL_ABOUT.find(if s.w > 1300.0 { "achieve" } else { "you can" }) ?? 0
+    c.heading(s, [WALL_ABOUT[..half].trim(), WALL_ABOUT[half..].trim()])
     let score = a.worth()
     if !a.more { c.words(s, "Score Multiplier: ${fixed(score, 2)}x", s.w / 2.0, 130.0, 36.0, .Plain, if score > 1.0 { 0xFFFFA08C } else if score < 1.0 { 0xFFA8F0A0 } else { WHITE }, 0.5) } else { c.words(s, "${fixed(score, 2)}x", s.w - 16.0, 22.0 + 78.0, 29.0, .Plain, WHITE, 1.0) }
     let rows = a.charm_rows()

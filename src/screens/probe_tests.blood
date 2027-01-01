@@ -56,16 +56,15 @@ test "columns without a found mod go away, and the found ones stand from the lef
             let a = probed("")
             a.settings.mode = [0u64, 2, 3, 1][mode]
             a.probe_for(text)
-            let areas = [mod_area(WINDOWED, i, mode, a.probe.mods) for i in 0..MODS.len() if a.offers(i)]
-            if areas.is_empty() { continue }
-            let first = pack_area(WINDOWED, 0, mode, [])
-            let left = std.f32.INFINITY
-            for i in 0..areas.len() {
-                left = left.min(areas[i].x + SLANT * (areas[i].y - first.y))
-                assert areas[i].y > first.y + first.h && areas[i].y + areas[i].h < WINDOWED.h - 60.0
-                for j in 0..i { assert areas[i].y >= areas[j].y + areas[j].h || areas[j].y >= areas[i].y + areas[i].h || (areas[i].x - areas[j].x).abs() >= areas[i].w }
+            let found = [i for i in 0..MODS.len() if a.offers(i)]
+            let all = a.shingles(WINDOWED)
+            assert all.len() == found.len()
+            for p in all { assert found.contains(p.at) }
+            let stands = a.stands()
+            for n in 1..stands.len() {
+                assert (stands[n].x - stands[n - 1].x - stands[n - 1].w - WALL_GAP).abs() < 0.01
+                assert ![p.at for p in all if p.slot == stands[n].slot].is_empty()
             }
-            assert (left - first.x).abs() < 12.0
         }
     }
 }

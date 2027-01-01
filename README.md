@@ -140,7 +140,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - standard maps in mania with 1 to 10 keys, or with Dual Stages on two stages of up to 10 keys each
 - presets of mods with a name and a description: yours, and the ones you have in osu!lazer
 - a search of mods and presets by name in the lazer look
-- mods as coloured badges in the lazer look, with the speed beside them when you changed it
+- mods as badges with a picture in both looks, and in the lazer look with the speed beside them when you changed it
 - the interface in play of osu!lazer: a leaderboard, and counters of hits, clicks per second, BPM, longest combo, rank and aim;
   every part of it can be moved, resized, shown and hidden, in both looks
 - the score of osu!lazer, or its classic kind for standard maps
@@ -378,7 +378,9 @@ Playing online and the editor.
 Videos are decoded by [FFmpeg](https://ffmpeg.org) under the LGPL 2.1. Its source is attached to every release, and
 `tools/ffmpeg.sh` builds it.
 
-The rules (hit windows, stacking, sliders, spinners, scoring) and curve maths follow
+The pictures of the mods are [Material Design Icons](https://pictogrammers.com/library/mdi) under the Apache License 2.0.
+
+The rules (hit windows, stacking, sliders, spinners, scoring), curve maths and the words about the mods follow
 [osu!](https://github.com/ppy/osu) and [osu!framework](https://github.com/ppy/osu-framework), used under the MIT licence:
 
 > Copyright (c) ppy Pty Ltd <contact@ppy.sh>

@@ -36,7 +36,7 @@ pub struct App {
     piles: Vec<Pile> = []
     presets: Vec<Recipe> = []
     presets_gone: Vec<str> = []
-    preset_from: u64 = 0
+    wall: Wall = Wall {}
     sketch: Option<Sketch> = .None
     probe: Probe = Probe {}
     posed: bool = false
@@ -874,6 +874,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.brush(c.room)
     a.turn_knobs()
     a.move_on()
+    a.mind_wall(c.room)
     a.tint(c.room)
     a.flow.aside = glide(a.flow.aside, on(a.leans_aside(c.room)), a.passed, 0.08)
     a.scroll.flow(a.passed)

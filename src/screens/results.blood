@@ -277,7 +277,7 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     if a.stats { a.draw_stats(mut c, P { x, y: y + 200.0 }, wide, now - a.stats_at) } else { a.draw_numbers(mut c, P { x, y }, wide, if a.stats_at > 0.0 { now - a.stats_at + 0.1 } else { gone }, grown) }
     c.veil = 1.0
     c.slide = P { y: (1.0 - arrives(gone, 0.0, 0.5)) * 110.0 }
-    c.foot()
+    c.foot(BASE)
     c.back_button(a.warm[SPOT_BACK], a.springs[SPOT_BACK].at, a.heat(SPOT_BACK).flash)
     c.foot_button(0, if a.watches() { ICON_PLAY } else { ICON_RETRY }, if a.watches() { "watch" } else { "retry" }, 0xFFFFCC22, a.warm[SPOT_RETRY], a.heat(SPOT_RETRY).flash, false)
     if !a.watches() { c.foot_button(1, ICON_EYE, "watch", 0xFF66CCFF, a.warm[SPOT_WATCH], a.heat(SPOT_WATCH).flash, false) }

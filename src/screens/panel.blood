@@ -392,17 +392,21 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
     true
 }
 
-struct Face { name: str, text: str, sliding: bool, share: Option<f32> = .None, yes: Option<f32> = .None, warm: f32, lit: bool = false, held: bool = false, drops: Option<bool> = .None }
+@derive(Copy) struct Garb { raised: u32 = RAISED, bright: u32 = BRIGHT, deep: u32 = DEEP, live: u32 = ROSE }
 
-fn Paint.draw_revert(mut c: Paint, row: Area, pointer: P) needs { Mac } {
+const GREENS: Garb = Garb { raised: GREEN_HEAD, bright: GREEN_EDGE, deep: 0xFF1F2E20, live: GREEN_LIT }
+
+struct Face { garb: Garb = Garb {}, name: str, text: str, sliding: bool, share: Option<f32> = .None, yes: Option<f32> = .None, warm: f32, lit: bool = false, held: bool = false, drops: Option<bool> = .None }
+
+fn Paint.draw_revert(mut c: Paint, row: Area, pointer: P, g: Garb) needs { Mac } {
     let back = revert_area(row)
     let near = back.holds(pointer)
-    c.disc(P { x: back.x + 12.0, y: back.y + back.h / 2.0 }, 9.0, if near { ROSE } else { BRIGHT })
-    c.icon(ICON_RETRY, P { x: back.x + 12.0, y: back.y + back.h / 2.0 }, 11.0, if near { WHITE } else { ROSE })
+    c.disc(P { x: back.x + 12.0, y: back.y + back.h / 2.0 }, 9.0, if near { g.live } else { g.bright })
+    c.icon(ICON_RETRY, P { x: back.x + 12.0, y: back.y + back.h / 2.0 }, 11.0, if near { WHITE } else { g.live })
 }
 
 fn Paint.draw_dial(mut c: Paint, area: Area, f: Face) needs { Mac } {
-    c.plate(area, 9.0, faded(RAISED, 0.45 + 0.55 * f.warm))
+    c.plate(area, 9.0, faded(f.garb.raised, 0.45 + 0.55 * f.warm))
     let end = area.x + area.w - 14.0
     let y = area.y + (if f.sliding { 17.0 } else { area.h / 2.0 })
     c.write(f.name, P { x: area.x + 14.0, y }, 14.0, .Bold, faded(WHITE, 0.92), 0.0)
@@ -410,23 +414,23 @@ fn Paint.draw_dial(mut c: Paint, area: Area, f: Face) needs { Mac } {
         c.write(f.text, P { x: end, y }, 13.0, .Bold, faded(WHITE, 0.75), 1.0)
         let s = slider_area(area)
         let middle = s.y + s.h / 2.0 - 1.0
-        c.plate(Area { x: s.x - 8.0, y: middle - 3.0, w: s.w + 16.0, h: 6.0 }, 3.0, DEEP)
+        c.plate(Area { x: s.x - 8.0, y: middle - 3.0, w: s.w + 16.0, h: 6.0 }, 3.0, f.garb.deep)
         let .Some(part) = f.share else { return }
-        c.plate(Area { x: s.x - 8.0, y: middle - 3.0, w: s.w * part + 8.0, h: 6.0 }, 3.0, ROSE)
-        c.plate(Area { x: s.x + s.w * part - 17.0, y: middle - 8.0, w: 34.0, h: 16.0 }, 8.0, if f.held { WHITE } else { ROSE })
+        c.plate(Area { x: s.x - 8.0, y: middle - 3.0, w: s.w * part + 8.0, h: 6.0 }, 3.0, f.garb.live)
+        c.plate(Area { x: s.x + s.w * part - 17.0, y: middle - 8.0, w: 34.0, h: 16.0 }, 8.0, if f.held { WHITE } else { f.garb.live })
         c.plate(Area { x: s.x + s.w * part - 14.0, y: middle - 5.0, w: 28.0, h: 10.0 }, 5.0, faded(WHITE, 0.85 + 0.15 * f.warm))
         return
     }
     if f.yes is .Some(yes) {
         let pill = Area { x: end - 44.0, y: y - 10.0, w: 44.0, h: 20.0 }
-        c.frame(pill, 10.0, mixed(DEEP, ROSE, yes), ROSE, 2.0)
-        c.disc(P { x: pill.x + 10.0 + 24.0 * yes, y }, 5.5, mixed(faded(ROSE, 0.7), WHITE, yes))
+        c.frame(pill, 10.0, mixed(f.garb.deep, f.garb.live, yes), f.garb.live, 2.0)
+        c.disc(P { x: pill.x + 10.0 + 24.0 * yes, y }, 5.5, mixed(faded(f.garb.live, 0.7), WHITE, yes))
         return
     }
     let shown = fitted(f.text, 13.0, .Bold, 180.0)
     let side: f32 = if f.drops is .Some(_) { 20.0 } else { 0.0 }
     let wide = measure(shown, 13.0, .Bold) + 26.0 + side
-    c.plate(Area { x: end - wide, y: y - 13.0, w: wide, h: 26.0 }, 7.0, if f.lit { ROSE } else { BRIGHT })
+    c.plate(Area { x: end - wide, y: y - 13.0, w: wide, h: 26.0 }, 7.0, if f.lit { f.garb.live } else { f.garb.bright })
     c.write(shown, P { x: end - side / 2.0 - wide / 2.0, y }, 13.0, .Bold, WHITE, 0.5)
     if f.drops is .Some(open) { c.chevron(P { x: end - 17.0, y }, 6.0, 2.0, if open { -std.f32.PI / 2.0 } else { std.f32.PI / 2.0 }, WHITE) }
 }
@@ -434,7 +438,7 @@ fn Paint.draw_dial(mut c: Paint, area: Area, f: Face) needs { Mac } {
 fn App.draw_line(a: App, mut c: Paint, l: Line) needs { Mac } {
     let k = KNOBS[l.at]
     let area = a.line_area(l)
-    if !a.settings.is_plain(k.id) { c.draw_revert(area, a.pointer) }
+    if !a.settings.is_plain(k.id) { c.draw_revert(area, a.pointer, Garb {}) }
     let sliding = k.dial is .Slide(_, _, _, _)
     let share: Option<f32> = if a.knob_share(l.at) is .Some(_) { .Some(a.knobs[l.at]) } else { .None }
     let waits = if a.waiting is .Some(id) { id == k.id } else { false }

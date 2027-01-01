@@ -2,10 +2,12 @@ namespace bloosu
 
 @derive(Copy) struct Turn { at: u64, y: f32, h: f32, opens: bool }
 
-const TUNER: f32 = 430.0
+const TUNER: f32 = 375.0
 const TUNER_HEAD: f32 = 40.0
 const DRAG_TWIST: u64 = 200
 const FRINGE: f32 = 16.0
+const TUNER_NEAR: f32 = 40.0
+const TUNER_WAITS: f64 = 0.18
 const MOST_SEED: f64 = 2147483647.0
 const WIDEST_OWN: f64 = 11.0
 
@@ -46,9 +48,9 @@ fn App.tuner_area(a: App, r: Room) -> Area {
         let area = s.area((s.w - ASK_WIDE) / 2.0, 90.0, ASK_WIDE, s.h - 380.0)
         return Area { x: area.x, y: area.y, w: area.w, h: a.tuned_tall().min(area.h) }
     }
-    let clear = clear_area(r)
-    let y = clear.y + clear.h + 10.0
-    Area { x: (clear.x + clear.w - TUNER).max(8.0), y, w: TUNER, h: a.tuned_tall().min(r.h - 200.0 - y) }
+    let head = tune_area(r)
+    let y = head.y + head.h
+    Area { x: head.x, y, w: head.w, h: a.tuned_tall().min(wall_low(r) - y) }
 }
 
 fn App.turn_area(a: App, r: Room, t: Turn) -> Area {
@@ -169,21 +171,67 @@ fn App.touch_tuner(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         a.tuning = false
         return true
     }
-    if t.kind != PRESSED || t.code != MOUSE || !area.holds(a.pointer) { return false }
+    if t.kind != PRESSED || t.code != MOUSE { return false }
+    if !a.retro() && !area.holds(a.pointer) && !tune_area(r).holds(a.pointer) {
+        a.tuning = false
+        return a.spot_at(r) is .None
+    }
+    if !area.holds(a.pointer) { return false }
     a.click_tuner(r)
     true
 }
 
+fn App.mind_tuner(mut a: App, r: Room) {
+    let over = tune_area(r).holds(a.pointer) && a.sketch is .None
+    if over && !a.wall.over && !a.tuning && !a.turns().is_empty() {
+        a.tuning = true
+        a.wall.kept = false
+    }
+    a.wall.over = over
+    let box = a.tuner_area(r)
+    let near = (Area { x: box.x - TUNER_NEAR, y: WALL_LINE - TUNER_NEAR, w: box.w + TUNER_NEAR * 2.0, h: box.y + box.h - WALL_LINE + TUNER_NEAR * 2.0 }).holds(a.pointer)
+    a.wall.away = if near || !(a.dragged is .None) || !(a.typing is .None) { 0.0 } else { a.wall.away + a.passed }
+    if a.tuning && !a.wall.kept && a.wall.away > TUNER_WAITS { a.tuning = false }
+}
+
+fn App.draw_tuner_head(a: App, mut c: Paint) needs { Mac } {
+    let head = tune_area(c.room)
+    let may = if a.turns().is_empty() { 0.6 } else { 1.0 }
+    let h = a.heat(SPOT_TUNE)
+    c.plate(head, 9.4, mixed(shaded(mixed(GREEN_HEAD, GREEN_LIT, a.flow.tune), may * (1.0 + 0.2 * h.warm)), WHITE, 0.4 * h.flash))
+    let y = head.y + head.h / 2.0
+    c.write("Customise", P { x: head.x + 18.75, y }, 14.0, .Bold, shaded(WHITE, may), 0.0)
+    c.chevron(P { x: head.x + head.w - 26.0, y }, 6.5, 2.6, std.f32.PI * (0.5 - a.flow.tune), shaded(WHITE, may))
+}
+
+fn Paint.mod_pill(mut c: Paint, one: Mod, right: f32, y: f32) needs { Mac } {
+    let m = MODS[one.place()]
+    let tone = PACKS[pack_of(one.place())].tone
+    c.plate(Area { x: right - 36.0, y: y - 8.0, w: 36.0, h: 16.0 }, 8.0, tone)
+    c.write(m.short, P { x: right - 18.0, y }, 11.5, .Round, mixed(0xFF000000, tone, 0.1), 0.5)
+}
+
 fn App.draw_tuner(a: App, mut c: Paint) needs { Mac } {
     let k = a.flow.tune * a.flow.mods
-    if k <= 0.01 { return }
     let veil = c.veil
+    if !a.retro() {
+        c.veil = veil * soften(a.flow.mods)
+        c.slide = P { y: (1.0 - soften(a.flow.mods)) * -WALL_DROP / 4.0 }
+    }
+    if k <= 0.01 {
+        if !a.retro() { a.draw_tuner_head(mut c) }
+        c.slide = P {}
+        c.veil = veil
+        return
+    }
     c.veil = veil * k
     c.slide = P { y: (k - 1.0) * 24.0 }
     let box = a.tuner_area(c.room)
+    let garb = if a.retro() { Garb {} } else { GREENS }
     if a.retro() { c.frame(box, 0.0, 0xFA000000, faded(WHITE, 0.45), 1.5) } else {
-        c.shadow(box, 12.0, 22.0, 0xB0000000, 0.0)
-        c.frame(box, 12.0, BASE, BRIGHT, 1.5)
+        let whole = Area { x: box.x, y: WALL_LINE, w: box.w, h: box.y + box.h - WALL_LINE }
+        c.shadow(Area { x: whole.x, y: whole.y + 5.0, w: whole.w, h: whole.h }, 9.4, 18.0, 0x60000000, 0.0)
+        c.frame(whole, 9.4, GREEN_UNDER, GREEN_HEAD, 2.0)
     }
     for t in a.turns() {
         let area = a.turn_area(c.room, t)
@@ -192,19 +240,24 @@ fn App.draw_tuner(a: App, mut c: Paint) needs { Mac } {
             let card = MODS[twist.of.place()]
             let y = area.y - TUNER_HEAD / 2.0
             if a.retro() { c.write(std.text.ascii_upper_str(card.title), P { x: area.x, y }, c.room.sheet().letter(14.5), .Bold, WHITE, 0.0) } else {
-                c.write(card.short, P { x: area.x + 14.0, y }, 14.0, .Round, PACKS[pack_of(twist.of.place())].tone, 0.0)
-                c.write(card.title, P { x: area.x + 46.0, y }, 16.0, .Bold, WHITE, 0.0)
+                c.write(card.title, P { x: area.x + 2.0, y }, 15.5, .Bold, WHITE, 0.0)
+                c.mod_pill(twist.of, area.x + area.w, y)
             }
         }
         let over = (box.y + 4.0 - area.y).max(area.y + area.h - box.y - box.h + 4.0)
         if over > FRINGE { continue }
         c.veil = veil * k * (1.0 - over.max(0.0) / FRINGE)
-        if a.mods.dials[t.at] != PLAIN[t.at] { if a.retro() { c.plate(Area { x: area.x - 12.0 * a.grow, y: area.y + 3.0 * a.grow, w: 4.0 * a.grow, h: area.h - 6.0 * a.grow }, 0.0, if a.revert_spot(area).holds(a.pointer) { WHITE } else { CHANGED }) } else { c.draw_revert(area, a.pointer) } }
+        if a.mods.dials[t.at] != PLAIN[t.at] { if a.retro() { c.plate(Area { x: area.x - 12.0 * a.grow, y: area.y + 3.0 * a.grow, w: 4.0 * a.grow, h: area.h - 6.0 * a.grow }, 0.0, if a.revert_spot(area).holds(a.pointer) { WHITE } else { CHANGED }) } else { c.draw_revert(area, a.pointer, garb) } }
         let span = a.mods.span(t.at)
         let share: Option<f32> = if a.twist_share(t.at) is .Some(_) { .Some(a.twists[t.at]) } else { .None }
         let sliding = span is .Some(_)
-        let face = Face { name: if a.retro() && sliding { "${twist.name}: ${a.turn_text(t.at)}" } else { twist.name.clone() }, text: a.turn_text(t.at), sliding, share, yes: if twist.dial is .Flag { share } else { .None }, warm: a.heat(1300 + t.at).warm, lit: a.typing == .Some(t.at), held: a.dragged == .Some(DRAG_TWIST + t.at) }
+        let face = Face { garb, name: if a.retro() && sliding { "${twist.name}: ${a.turn_text(t.at)}" } else { twist.name.clone() }, text: a.turn_text(t.at), sliding, share, yes: if twist.dial is .Flag { share } else { .None }, warm: a.heat(1300 + t.at).warm, lit: a.typing == .Some(t.at), held: a.dragged == .Some(DRAG_TWIST + t.at) }
         if a.retro() { a.draw_old_dial(mut c, area, face) } else { c.draw_dial(area, face) }
+    }
+    if !a.retro() {
+        c.slide = P {}
+        c.veil = veil * soften(a.flow.mods)
+        a.draw_tuner_head(mut c)
     }
     c.slide = P {}
     c.veil = veil

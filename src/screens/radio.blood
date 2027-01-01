@@ -7,7 +7,7 @@ const RADIO_FOOT: f32 = 55.0
 const TUNES_TALL: f32 = 510.0
 const TUNE_LINE: f32 = 24.0
 const JUMP_HEAD: f32 = 62.0
-const DRAG_REEL: u64 = 105
+const DRAG_REEL: u64 = 182
 const GOLD: u32 = 0xFFFFCC22
 
 fn App.radio_area(a: App, r: Room) -> Area {

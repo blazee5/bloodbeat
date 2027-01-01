@@ -1,0 +1,124 @@
+namespace bloosu
+
+fn walled(mode: u64) -> App {
+    let a = three_songs()
+    a.settings.mode = [0u64, 2, 3, 1][mode]
+    a.panel = .Mods
+    a.flow.mods = 1.0
+    a
+}
+
+test "every column holds the mods of lazer in the order of lazer" {
+    let lazer: [[str; 5]; 4] = [
+        ["EZ NF HT DC", "HR SD PF DT NC HD TC FL BL ST AC", "AT CN RX AP SO", "TP DA CL RD MR AL SG", "TR WG SI GR DF WU WD BR AD MU NS MG RP AS FR BU SY DP BM"],
+        ["EZ NF HT DC SR", "HR SD PF DT NC HD FL AC", "AT CN RX", "RD DA CL SW SG CS", "WU WD MU AS"],
+        ["EZ NF HT DC", "HR SD PF DT NC HD FL AC", "AT CN RX", "DA CL MR RF", "WU WD FF MU NS MF SY"],
+        ["EZ NF HT DC NR", "HR SD PF DT NC FI HD CO FL AC", "AT CN", "RD DS MR DA CL IN CS HO 1K 2K 3K 4K 5K 6K 7K 8K 9K 10K", "WU WD MU AS"],
+    ]
+    for mode in 0..4u64 {
+        let all = walled(mode).shingles(WINDOWED)
+        for n in 0..PACKS.len() {
+            let ours = std.text.join([MODS[p.at].short.clone() for p in all if p.slot == n + 1], " ")
+            assert ours == lazer[mode][n]
+        }
+    }
+}
+
+test "only plain mods of lazer give performance points" {
+    let clean = Mods {}
+    for mode in 0..4u64 { assert clean.ranked(mode) }
+    let quick = clean.picked(.DoubleTime, 0)
+    assert quick.ranked(0)
+    quick.dials[DT_SPEED] = 1.3
+    assert !quick.ranked(0)
+    for (mod, mode) in [(Mod.Auto, 0u64), (.Relax, 0), (.DifficultyAdjust, 0), (.HardRock, MANIA), (.Random, TAIKO)] { assert !clean.picked(mod, mode).ranked(mode) }
+    for (mod, mode) in [(Mod.HardRock, 0u64), (.Hidden, TAIKO), (.Flashlight, CATCH), (.Mirror, MANIA)] { assert clean.picked(mod, mode).ranked(mode) }
+}
+
+test "rows of one column stand under each other, and columns never touch" {
+    for mode in 0..4u64 {
+        let a = walled(mode)
+        let all = a.shingles(WINDOWED)
+        for p in all { for q in all {
+            if p.at == q.at { continue }
+            if p.slot == q.slot { assert (p.area.y - q.area.y).abs() >= p.area.h } else {
+                let (x, y) = (p.area.edge(300.0), q.area.edge(300.0))
+                assert (x - y).abs() > p.area.w
+            }
+        } }
+    }
+}
+
+test "every mod can be brought into sight, and nothing scrolls past its end" {
+    for mode in 0..4u64 {
+        let a = walled(mode)
+        for i in 0..MODS.len() {
+            if !a.offers(i) { continue }
+            a.show_mod(WINDOWED, i)
+            a.wall.slide.jump(a.wall.slide.to)
+            for n in 0..6u64 { a.wall.falls[n].jump(a.wall.falls[n].to) }
+            let .Some(area) = a.wall_place(WINDOWED, i) else { assert false }
+            let (top, low) = wall_rows(WINDOWED)
+            assert area.y >= top && area.y + area.h <= low && area.x >= 0.0 && area.x + area.w <= WINDOWED.w
+            assert a.wall.slide.at <= a.wall_most(WINDOWED) && a.wall.falls[pack_of(i) + 1].at <= a.slot_most(WINDOWED, pack_of(i) + 1)
+        }
+    }
+}
+
+test "a column that is cut by the edge only comes into sight on a click" {
+    provide { std.sys.MemFs, Mac } {
+        let a = walled(0)
+        let all = a.stands()
+        let last = all[all.len() - 1]
+        assert !a.awake(WINDOWED, last)
+        for b in a.mod_spots(WINDOWED) { if b.id >= SPOT_MOD && b.id < SPOT_MOD + MODS.len() { assert pack_of(b.id - SPOT_MOD) + 1 != last.slot } }
+        a.wall.slide.jump(a.wall_most(WINDOWED) - 200.0)
+        assert !a.awake(WINDOWED, last)
+        a.pointer = P { x: WINDOWED.w - 60.0, y: 300.0 }
+        assert a.stand_at(WINDOWED, a.pointer) is .Some(s) && s.slot == last.slot
+        a.touch_mods(Touch { kind: PRESSED, code: MOUSE }, WINDOWED)
+        assert a.mods.none() && a.panel is .Mods
+        a.wall.slide.jump(a.wall.slide.to)
+        assert a.awake(WINDOWED, last)
+    }
+}
+
+test "the wheel moves the column under the pointer, and sideways the whole wall" {
+    let a = walled(0)
+    let all = a.stands()
+    a.pointer = a.stand_area(WINDOWED, all[2]).middle()
+    a.roll_wall(Touch { kind: SCROLLED, y: -30.0 }, WINDOWED)
+    assert a.wall.falls[all[2].slot].to > 0.0 && a.wall.slide.to == 0.0
+    a.roll_wall(Touch { kind: SCROLLED, x: -30.0, y: 2.0 }, WINDOWED)
+    assert a.wall.slide.to > 0.0
+}
+
+test "the settings of a mod open under the pointer and close when it leaves, but stay open for Difficulty Adjust" {
+    provide { std.sys.MemFs, Mac } {
+        let a = walled(0)
+        a.passed = 0.1
+        let head = tune_area(WINDOWED).middle()
+        a.pointer = head
+        a.mind_tuner(WINDOWED)
+        assert !a.tuning
+        a.pointer = P { x: 200.0, y: 400.0 }
+        a.mind_tuner(WINDOWED)
+        a.flip_mod(Mod.DoubleTime.place())
+        assert !a.tuning
+        a.pointer = head
+        a.mind_tuner(WINDOWED)
+        assert a.tuning
+        a.pointer = P { x: 200.0, y: 400.0 }
+        a.mind_tuner(WINDOWED)
+        assert a.tuning
+        a.mind_tuner(WINDOWED)
+        assert !a.tuning
+        a.flip_mod(Mod.DifficultyAdjust.place())
+        for _ in 0..9u64 { a.mind_tuner(WINDOWED) }
+        assert a.tuning
+        a.flip_mod(Mod.DifficultyAdjust.place())
+        assert !a.tuning
+    }
+}
+
+test "the drags of the screens have numbers that no setting has" { for d in [DRAG_LOW, DRAG_HIGH, DRAG_REEL, DRAG_WALL] { assert d >= KNOBS.len() } }

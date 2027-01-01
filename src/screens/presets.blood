@@ -10,7 +10,6 @@ pub struct Sketch { of: u64 = NOWHERE, name: str = "", about: str = "", mods: Mo
 
 @derive(Copy, Eq) enum Nib { Name, About, Mods, Keep, Drop }
 
-const PRESET_PART: f32 = 0.85
 const PRESET_TONE: u32 = 0xFFFFD966
 const PRESET_KEYS: u64 = 10
 const SKETCH: f32 = 330.0
@@ -89,33 +88,42 @@ fn App.keep_presets(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.own_presets(a: App) -> Vec<u64> { [i for i in 0..a.presets.len() if a.presets[i].preset.mode == a.mode() && a.probe.finds(a.presets[i])] }
 
-fn preset_rows(r: Room) -> u64 { WALL_ROWS.to_u64() - 1 }
-
-fn preset_area(r: Room, row: u64) -> Area {
-    let step = wall_step(r)
-    let wide = wall_wide(r) * PRESET_PART
-    let y = wall_top(r) + WALL_TOP + HEAD_H + 6.0 + row.to_f32() * step
-    Area { x: wall_x(r, 0.0, y + step / 2.0) - WALL_GAP - wide, y, w: wide, h: step - 5.0 }
-}
-
 fn App.presets_shown(a: App, r: Room) -> Vec<(u64, Area)> {
-    let all = a.own_presets()
-    let from = std.num.min(a.preset_from, all.len() - std.num.min(all.len(), preset_rows(r)))
-    [(from + i, preset_area(r, i)) for i in 0..std.num.min(all.len() - from, preset_rows(r))]
+    let (top, low) = wall_rows(r)
+    let s = a.stands()[0]
+    let out: Vec<(u64, Area)> = []
+    for i in 0..a.own_presets().len() {
+        let area = a.shingle_area(r, s, i)
+        if area.y + area.h > top && area.y < low { out.push((i, area)) }
+    }
+    out
 }
 
-fn App.plus_preset(a: App, r: Room) -> Area { preset_area(r, std.num.min(a.own_presets().len(), preset_rows(r))) }
+fn App.plus_preset(a: App, r: Room) -> Area { a.shingle_area(r, a.stands()[0], a.own_presets().len()) }
+
+fn App.over_presets(a: App, r: Room, area: Area) -> bool {
+    let (top, low) = wall_rows(r)
+    let .Some(seen) = area.cut(top, low) else { return false }
+    seen.catches(a.pointer) && a.awake(r, a.stands()[0])
+}
 
 fn App.preset_at(a: App, r: Room) -> Option<u64> {
-    for (i, area) in a.presets_shown(r) { if area.catches(a.pointer) { return .Some(i) } }
+    for (i, area) in a.presets_shown(r) { if a.over_presets(r, area) { return .Some(i) } }
     .None
 }
 
 fn App.sketch_area(a: App, r: Room) -> Area {
-    let y = wall_top(r) + WALL_TOP + HEAD_H + 12.0
     let of = if a.sketch is .Some(k) { k.of } else { NOWHERE }
     let h: f32 = if of == NOWHERE { 232.0 } else { 314.0 }
-    Area { x: wall_x(r, 0.0, y + h / 2.0) + 30.0, y, w: SKETCH, h }
+    let s = a.stands()[0]
+    let near = if of == NOWHERE { a.plus_preset(r) } else {
+        let all = a.own_presets()
+        let row: u64 = 0
+        for i in 0..all.len() { if all[i] == of { row = i } }
+        a.shingle_area(r, s, row)
+    }
+    let y = (near.y + near.h / 2.0 - h / 2.0).clamp(WALL_TOP, wall_low(r) - h)
+    Area { x: near.x + near.w + 26.0, y, w: SKETCH, h }
 }
 
 fn App.nib_area(a: App, r: Room, nib: Nib) -> Option<Area> {
@@ -137,7 +145,7 @@ fn App.nib_at(a: App, r: Room) -> Option<u64> {
 fn App.preset_heat(a: App, r: Room) -> Option<u64> {
     if a.sketch is .Some(_) { if a.sketch_area(r).holds(a.pointer) { return .Some(if a.nib_at(r) is .Some(i) { HEAT_SKETCH + i } else { NOWHERE }) } }
     if a.preset_at(r) is .Some(i) { return .Some(HEAT_PRESET + i) }
-    if !a.mods.none() && a.plus_preset(r).catches(a.pointer) { .Some(HEAT_PLUS) } else { .None }
+    if !a.mods.none() && a.over_presets(r, a.plus_preset(r)) { .Some(HEAT_PLUS) } else { .None }
 }
 
 fn App.pick_preset(mut a: App, n: u64) needs { Mac, std.sys.Fs } {
@@ -226,18 +234,13 @@ fn App.touch_presets(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys
     if a.retro() { return false }
     if a.touch_sketch(t, r) { return true }
     let over = a.preset_at(r)
-    if t.kind == SCROLLED && over is .Some(_) {
-        let most = a.own_presets().len() - std.num.min(a.own_presets().len(), preset_rows(r))
-        a.preset_from = if t.y > 0.0 { std.num.max(std.num.min(a.preset_from, most), 1) - 1 } else { std.num.min(a.preset_from + 1, most) }
-        return true
-    }
     if t.kind != PRESSED { return t.kind == TYPED && a.touch_probe(t) }
     if t.code == MOUSE || t.code == CLICK_RIGHT {
         if over is .Some(i) {
             if t.code == MOUSE { a.pick_preset(i) } else { a.edit_preset(i) }
             return true
         }
-        if !a.plus_preset(r).catches(a.pointer) { return t.code == CLICK_RIGHT }
+        if !a.over_presets(r, a.plus_preset(r)) { return t.code == CLICK_RIGHT }
         if t.code == MOUSE && !a.mods.none() { a.sketch = .Some(Sketch { mods: a.mods }) }
         return true
     }
@@ -251,35 +254,27 @@ fn App.touch_presets(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys
 fn Mods.codes(m: Mods) -> Vec<u64> { [i for i in 0..MODS.len() if m.has(MODS[i].id)] }
 
 fn App.draw_preset(a: App, mut c: Paint, n: u64, area: Area) needs { Mac } {
-    let all = a.own_presets()
-    let p = a.presets[all[n]]
-    let on = p.mods.same(a.mods)
+    let p = a.presets[a.own_presets()[n]]
+    let k = on(p.mods.same(a.mods))
     let h = a.heat(HEAT_PRESET + n)
-    c.shadow(area, 8.0, 8.0, 0x59000000, SLANT)
-    c.slab(area, 8.0, mixed(if on { lit(PRESET_TONE, h.warm) } else { lit(BASE, h.warm * 0.6) }, WHITE, 0.4 * h.flash))
-    c.slab(Area { x: area.x, y: area.y, w: 30.0, h: area.h }, 8.0, if on { mixed(PRESET_TONE, INK, 0.22) } else { BRIGHT })
-    let ink = if on { INK } else { WHITE }
-    let middle = area.y + area.h / 2.0
-    if n < PRESET_KEYS && !a.probing() { c.write("${(n + 1) % PRESET_KEYS}", P { x: area.x + 15.0, y: middle }, 14.0, .Bold, faded(ink, if on { 1.0 } else { 0.4 }), 0.5) }
-    c.write(fitted(p.preset.name, 13.5, .Bold, area.w - 50.0), P { x: area.x + 41.0, y: middle - 8.5 }, 13.5, .Bold, ink, 0.0)
-    let about = if p.preset.about.is_empty() { p.mods.label() } else { p.preset.about.clone() }
-    c.write(fitted(about, 11.5, .Plain, area.w - 48.0), P { x: area.x + 38.0, y: middle + 8.5 }, 11.5, .Plain, faded(ink, 0.65), 0.0)
+    let (top, low) = wall_rows(c.room)
+    let (side, light, middle) = (lerp(22.5, 37.5, k), 1.0 + 0.1 * h.warm, area.y + area.h / 2.0)
+    c.shingle(area, side, mixed(shaded(mixed(GREEN_3, shaded(PRESET_TONE, 0.77), k), light), WHITE, 0.4 * h.flash), mixed(shaded(mixed(GREEN_2, PRESET_TONE, k), light), WHITE, 0.4 * h.flash))
+    let ink = mixed(WHITE, GREEN_6, k)
+    if n < PRESET_KEYS && !a.probing() { c.write("${(n + 1) % PRESET_KEYS}", P { x: area.x + side / 2.0, y: middle }, 14.0, .Bold, faded(ink, (0.4 + 0.6 * k) * shows(middle, 6.0, top, low)), 0.5) }
+    c.shingle_words(area, side, p.preset.name, if p.preset.about.is_empty() { p.mods.label() } else { p.preset.about.clone() }, ink)
 }
 
 fn App.draw_presets(a: App, mut c: Paint) needs { Mac } {
-    let r = c.room
-    let first = preset_area(r, 0)
-    let y = first.y - HEAD_H - 6.0
-    let head = Area { x: wall_x(r, 0.0, y + HEAD_H / 2.0) - WALL_GAP - first.w, y, w: first.w, h: HEAD_H }
-    c.slab(head, 8.0, PRESET_TONE)
-    c.write(fitted("Personal Presets", 15.0, .Bold, head.w - 26.0), P { x: head.x + 17.0, y: head.y + 18.0 }, 15.0, .Bold, INK, 0.0)
-    for (n, area) in a.presets_shown(r) { a.draw_preset(mut c, n, area) }
-    let plus = a.plus_preset(r)
+    for (n, area) in a.presets_shown(c.room) { a.draw_preset(mut c, n, area) }
+    let (top, low) = wall_rows(c.room)
+    let plus = a.plus_preset(c.room)
+    let .Some(seen) = plus.cut(top, low) else { return }
     let may = !a.mods.none()
     let open = if a.sketch is .Some(k) { k.of == NOWHERE } else { false }
     let h = a.heat(HEAT_PLUS)
-    c.slab(plus, 8.0, mixed(if open { PRESET_TONE } else { lit(BRIGHT, if may { h.warm } else { 0.0 }) }, WHITE, 0.4 * h.flash))
-    c.write("+", P { x: plus.x + plus.w / 2.0, y: plus.y + plus.h / 2.0 - 1.0 }, 26.0, .Plain, faded(if open { INK } else { WHITE }, if may { 1.0 } else { 0.3 }), 0.5)
+    c.rim(seen, WALL_ROUND, mixed(shaded(if open { PRESET_TONE } else { GREEN_3 }, if may { 1.0 + 0.2 * h.warm } else { 0.5 }), WHITE, 0.4 * h.flash), shaded(if open { 0xFFFFE699 } else { GREEN_1 }, if may { 1.0 } else { 0.5 }), 1.5)
+    c.write("+", P { x: plus.x + plus.w / 2.0, y: plus.y + plus.h / 2.0 - 1.0 }, 24.0, .Plain, faded(if open { GREEN_6 } else { WHITE }, (if may { 1.0 } else { 0.6 }) * shows(plus.y + plus.h / 2.0, 8.0, top, low)), 0.5)
 }
 
 fn Mods.told_twists(m: Mods, one: u64) -> str {
@@ -321,7 +316,7 @@ fn App.draw_preset_note(a: App, mut c: Paint) needs { Mac } {
     let h = 18.0 + lead + p.mods.codes().len().to_f32() * 22.0
     let box = Area { x: a.pointer.x + 16.0, y: (a.pointer.y + 14.0).min(c.room.h - h - 8.0), w: 290.0, h }
     c.shadow(box, 7.0, 14.0, 0x90000000, 0.0)
-    c.plate(box, 7.0, DEEP)
+    c.plate(box, 7.0, GREEN_6)
     if lead > 0.0 { c.write(fitted(p.preset.about, 13.0, .Plain, box.w - 24.0), P { x: box.x + 12.0, y: box.y + 20.0 }, 13.0, .Plain, WHITE, 0.0) }
     c.draw_recipe(p.mods, box.x + 8.0, box.y + lead + 20.0, box.w - 20.0)
 }
@@ -331,10 +326,10 @@ fn App.draw_sketch(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
     let box = a.sketch_area(r)
     c.shadow(box, 10.0, 24.0, 0xB0000000, 0.0)
-    c.frame(box, 10.0, BASE, PRESET_TONE, 3.0)
+    c.frame(box, 10.0, GREEN_4, PRESET_TONE, 3.0)
     for (nib, title, text, on) in [(Nib.Name, "Name", k.name.clone(), !k.second), (.About, "Description", k.about.clone(), k.second)] {
         let .Some(area) = a.nib_area(r, nib) else { continue }
-        c.frame(area, 8.0, DEEP, if on { PRESET_TONE } else { 0 }, if on { 1.5 } else { 0.0 })
+        c.frame(area, 8.0, GREEN_6, if on { PRESET_TONE } else { 0 }, if on { 1.5 } else { 0.0 })
         c.write(title, P { x: area.x + 12.0, y: area.y + 15.0 }, 11.5, .Plain, faded(WHITE, 0.6), 0.0)
         let shown = tail_of(text, 15.0, area.w - 28.0)
         c.write(shown, P { x: area.x + 12.0, y: area.y + 36.0 }, 15.0, .Plain, WHITE, 0.0)
@@ -357,7 +352,7 @@ fn App.draw_sketch(a: App, mut c: Paint) needs { Mac } {
             _ => (if k.sure { "Delete?" } else { "Delete" }, BAD, true),
         }
         let h = a.heat(HEAT_SKETCH + i)
-        c.slab(area, 7.0, mixed(if may { lit(tone, h.warm) } else { mixed(BRIGHT, tone, 0.2) }, WHITE, 0.4 * h.flash))
+        c.slab(area, 7.0, mixed(if may { lit(tone, h.warm) } else { mixed(GREEN_3, tone, 0.2) }, WHITE, 0.4 * h.flash))
         c.write(text, P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }, 14.0, .Bold, faded(INK, if may { 1.0 } else { 0.6 }), 0.5)
     }
 }

@@ -4,6 +4,15 @@ const HEX_SHAPE: f32 = 131.0 / 92.0
 const HEX_TIP: f32 = 0.31
 const HEX_GAP: f32 = 3.0
 const HEX_TAIL: f32 = 0.34
+const HEX_LEGIBLE: f32 = 19.0
+const MOD_MARKS: str = "EZ NF HT DC SR NR HR SD PF DT NC HD FI CO TC FL BL ST AC TP DA CL RD MR AL SG SW CS IN HO RF DS AT CN RX AP SO TR WG SI GR DF WU WD BR AD MU NS MG RP AS FR BU SY DP BM FF MF ez nf hr sd dt hd fl rx ap so ds"
+
+fn mod_icon(short: str) -> u32 { 0xE040 + ((MOD_MARKS.find(short) ?? 0) / 3).to_u32() }
+
+fn old_icon(short: str) -> u32 {
+    let low = std.text.ascii_lower_str(short)
+    mod_icon(if MOD_MARKS.contains(low) { low } else { short })
+}
 
 fn Mods.hex_note(m: Mods, i: u64) -> str {
     for (one, twist) in [(Mod.HalfTime, HT_SPEED), (.Daycore, DC_SPEED), (.DoubleTime, DT_SPEED), (.Nightcore, NC_SPEED)] { if MODS[i].id == one && m.dials[twist] != PLAIN[twist] { return "${fixed(m.dials[twist], 2)}x" } }
@@ -30,6 +39,13 @@ fn hex_parts(a: Area) -> [(Area, f32); 4] {
 
 fn Paint.hex(mut c: Paint, a: Area, tone: u32) { for (part, lean) in hex_parts(a) { c.shadow(part, 0.0, 0.0, tone, lean) } }
 
+fn Paint.mod_mark(mut c: Paint, i: u64, hub: P, h: f32, ink: u32, back: u32) needs { Mac } {
+    let (m, at) = (MODS[i], P { x: hub.x, y: hub.y - h * 0.13 })
+    if m.id.is_key() { c.write(m.short[..m.short.len() - 1], at, h * 0.5, .Round, ink, 0.5) } else { c.icon(mod_icon(m.short), at, h * 0.52, ink) }
+    c.plate(Area { x: hub.x - h * 0.34, y: hub.y + h * 0.17, w: h * 0.68, h: h * 0.26 }, h * 0.13, ink)
+    c.write(m.short, P { x: hub.x, y: hub.y + h * 0.3 }, h * 0.23, .Round, back, 0.5)
+}
+
 fn Paint.hexes(mut c: Paint, m: Mods, at: P, h: f32, align: f32) needs { Mac } {
     let x = at.x - m.hexes_wide(h) * align
     let wide = h * HEX_SHAPE
@@ -42,7 +58,8 @@ fn Paint.hexes(mut c: Paint, m: Mods, at: P, h: f32, align: f32) needs { Mac } {
             c.write(note, P { x: x + whole - h * 0.35, y: at.y }, h * 0.52, .Bold, tone, 1.0)
         }
         c.hex(Area { x, y: at.y - h / 2.0, w: wide, h }, tone)
-        c.write(MODS[i].short, P { x: x + wide / 2.0, y: at.y }, h * 0.5, .Round, ink, 0.5)
+        let hub = P { x: x + wide / 2.0, y: at.y }
+        if h < HEX_LEGIBLE { c.write(MODS[i].short, hub, h * 0.5, .Round, ink, 0.5) } else { c.mod_mark(i, hub, h, ink, tone) }
         if !m.told_twists(i).is_empty() {
             let spot = P { x: x + wide * 0.86, y: at.y - h * 0.36 }
             c.disc(spot, h * 0.2, ink)

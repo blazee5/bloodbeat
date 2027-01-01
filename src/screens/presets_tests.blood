@@ -58,12 +58,19 @@ test "text goes into the field that is open, and the last letter goes away whole
 
 test "the column of presets stands left of all the mods, and more of them are reached with the wheel" {
     let a = stocked()
-    for mode in 0..4u64 { for i in 0..MODS.len() { if MODS[i].id.fits(mode) { assert mod_area(WINDOWED, i, mode, []).x + mod_area(WINDOWED, i, mode, []).w <= WINDOWED.w } } }
-    let first = preset_area(WINDOWED, 0)
-    assert first.x + first.w < mod_area(WINDOWED, 0, 0, []).x && preset_area(WINDOWED, WALL_ROWS.to_u64() - 1).x >= 0.0
+    let all = a.stands()
+    assert all[0].slot == 0
+    for s in all { if s.slot != 0 { assert all[0].x + all[0].w < s.x } }
     for i in 0..20u64 { a.presets.push(Recipe { preset: Preset { name: "p$i" }, mods: hard() }) }
-    assert a.presets_shown(WINDOWED).len() == preset_rows(WINDOWED) && a.presets_shown(WINDOWED)[0].0 == 0
-    a.preset_from = 99
+    assert a.slot_most(WINDOWED, 0) > 0.0 && a.presets_shown(WINDOWED)[0].0 == 0
+    let hidden = a.own_presets().len() - 1
+    for (i, _) in a.presets_shown(WINDOWED) { assert i != hidden }
+    a.pointer = a.stand_area(WINDOWED, all[0]).middle()
+    for _ in 0..40u64 { a.roll_wall(Touch { kind: SCROLLED, y: -72.0 }, WINDOWED) }
+    a.wall.falls[0].jump(a.wall.falls[0].to)
+    assert (a.wall.falls[0].at - a.slot_most(WINDOWED, 0)).abs() < 0.01
     let shown = a.presets_shown(WINDOWED)
-    assert shown.len() == preset_rows(WINDOWED) && shown[shown.len() - 1].0 == a.own_presets().len() - 1
+    assert shown[shown.len() - 1].0 == hidden
+    let plus = a.plus_preset(WINDOWED)
+    assert plus.y + plus.h < wall_low(WINDOWED)
 }

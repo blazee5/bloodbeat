@@ -10,8 +10,8 @@ const FOOT: f32 = 50.0
 const CREST: f32 = 142.0
 const MOST: f64 = 10.0
 const CROWD: u64 = 64
-const DRAG_LOW: u64 = 100
-const DRAG_HIGH: u64 = 101
+const DRAG_LOW: u64 = 180
+const DRAG_HIGH: u64 = 181
 const ORDERS: [str; 4] = ["Score", "Accuracy", "Combo", "Newest"]
 const FEET: [(u32, str, u32); 3] = [(ICON_MODS, "mods", 0xFFB2FF66), (ICON_RANDOM, "random", 0xFF66CCFF), (ICON_SLIDERS, "options", 0xFFB98CFF)]
 
@@ -211,7 +211,11 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
         }
         SPOT_SCOPE => { if !(fold is .Rank) { a.turn_fold(.Rank) } }
         SPOT_PROBE => a.hold_probe(true),
-        SPOT_TUNE => { a.tuning = !a.tuning && !a.turns().is_empty() }
+        SPOT_TUNE => {
+            if a.retro() || !a.tuning || a.wall.kept { a.tuning = !a.tuning && !a.turns().is_empty() }
+            a.wall.kept = a.tuning
+        }
+        SPOT_CROSS => { a.panel = .None }
         SPOT_CLEAR => {
             a.tuning = false
             a.mods = Mods {}
@@ -803,10 +807,10 @@ fn App.draw_filter(a: App, mut c: Paint) needs { Mac } {
     a.draw_folds(mut c)
 }
 
-fn Paint.foot(mut c: Paint) {
+fn Paint.foot(mut c: Paint, tone: u32) {
     let r = c.room
     c.shadow(Area { x: -20.0, y: r.h - FOOT, w: r.w + 40.0, h: FOOT + 20.0 }, 0.0, 16.0, 0x73000000, 0.0)
-    c.plate(Area { x: 0.0, y: r.h - FOOT, w: r.w, h: FOOT + 1.0 }, 0.0, BASE)
+    c.plate(Area { x: 0.0, y: r.h - FOOT, w: r.w, h: FOOT + 1.0 }, 0.0, tone)
 }
 
 fn Paint.back_button(mut c: Paint, k: f32, jump: f32, flash: f32) needs { Mac } {
@@ -821,20 +825,22 @@ fn Paint.foot_button(mut c: Paint, i: u64, icon: u32, name: str, tone: u32, k: f
     let place = foot_area(c.room, i)
     let area = Area { x: place.x, y: place.y - 5.0 * k, w: place.w, h: place.h + 10.0 }
     c.shadow(Area { x: area.x, y: area.y + 2.0, w: area.w, h: area.h }, 10.0, 6.0, 0x66000000, SLANT)
-    c.slab(area, 10.0, mixed(if lively { mixed(BRIGHT, tone, 0.35) } else { lit(BRIGHT, k) }, WHITE, 0.5 * flash))
+    c.slab(area, 10.0, mixed(if lively { tone } else { lit(BRIGHT, k) }, WHITE, 0.5 * flash))
     let x = area.x + area.w / 2.0
-    c.icon(icon, P { x: x + 3.0, y: area.y + 18.0 }, 18.0, tone)
-    c.write(name, P { x, y: area.y + 42.0 }, 14.0, .Plain, WHITE, 0.5)
-    c.plate(Area { x: x - 51.0, y: area.y + 56.0, w: 96.0, h: 5.0 }, 2.5, tone)
+    c.icon(icon, P { x: x + 3.0, y: area.y + 18.0 }, 18.0, if lively { INK } else { tone })
+    c.write(name, P { x, y: area.y + 42.0 }, 14.0, .Plain, if lively { INK } else { WHITE }, 0.5)
+    c.plate(Area { x: x - 51.0, y: area.y + 56.0, w: 96.0, h: 5.0 }, 2.5, if lively { INK } else { tone })
 }
 
 fn App.draw_feet(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
     let k = a.flow.select
     c.slide = P { y: (1.0 - k) * 110.0 }
-    c.foot()
+    let wall = a.flow.mods
+    c.foot(mixed(BASE, GREEN_5, wall))
     c.back_button(a.warm[SPOT_BACK], a.springs[SPOT_BACK].at, a.heat(SPOT_BACK).flash)
-    if !a.mods.none() {
+    if !a.mods.none() && wall < 0.99 {
+        c.veil = k * (1.0 - wall)
         let place = foot_area(r, 0)
         let label = "×${fixed(a.worth(), 2)}"
         let wide = a.mods.hexes_wide(20.0)
@@ -843,12 +849,13 @@ fn App.draw_feet(a: App, mut c: Paint) needs { Mac } {
         c.slab(area, 7.0, BRIGHT)
         c.hexes(a.mods, P { x: area.x + 14.0, y: area.y + 14.0 }, 20.0, 0.0)
         c.write(label, P { x: area.x + 24.0 + wide, y: area.y + 14.0 }, 13.0, .Bold, if a.worth() > 1.0 { ROSE } else if a.worth() < 1.0 { 0xFFB2FF66 } else { WHITE }, 0.0)
+        c.veil = k
     }
     for i in 0..FEET.len() {
-        c.slide = P { y: (1.0 - late(k, i * 4 + 2)) * 110.0 }
+        c.slide = P { y: (1.0 - late(k, i * 4 + 2)) * 110.0 + (if i > 0 { wall * 110.0 } else { 0.0 }) }
         c.foot_button(i, FEET[i].0, if i == 1 && a.with & SHIFT != 0 { "rewind" } else { FEET[i].1 }, FEET[i].2, a.warm[SPOT_MODS + i], a.heat(SPOT_MODS + i).flash, (i == 0 && a.panel is .Mods) || (i == 2 && a.panel is .Options))
     }
-    c.slide = P { y: (1.0 - late(k, 14)) * 110.0 }
+    c.slide = P { y: (1.0 - late(k, 14)) * 110.0 + wall * 110.0 }
     c.foot_button(3, MODE_ICONS[a.mode()], MODE_NAMES[a.mode()], ROSE, a.warm[SPOT_MODE], a.heat(SPOT_MODE).flash, false)
 }
 
@@ -880,6 +887,7 @@ fn App.draw_select(a: App, mut c: Paint) needs { Mac } {
     c.slide = P {}
     a.draw_mods(mut c)
     a.draw_feet(mut c)
+    a.draw_tally(mut c)
     c.slide = P {}
     c.veil = 1.0
 }

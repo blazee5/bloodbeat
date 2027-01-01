@@ -1,0 +1,62 @@
+namespace bloosu
+
+const TALLY_Y: f32 = 58.0
+const TALLY_H: f32 = 46.9
+const TALLY_RANK: f32 = 150.0
+const TALLY_FACTS: f32 = 166.0
+const TALLY_STEP: f32 = 46.0
+
+fn App.level_facts(a: App) -> Vec<(str, f32, f32)> {
+    let .Some(m) = a.map else { return [] }
+    let g = a.gauge
+    let own = m.own
+    let lanes = if m.mode == a.library.songs[a.song].charts[a.chart].mode { a.library.songs[a.song].charts[a.chart].lanes } else { a.library.songs[a.song].charts[a.chart].cast_lanes }
+    match m.mode {
+        MANIA => [("KC", lanes.to_f32(), m.lanes.to_f32()), ("OD", own.hard, g.hard), ("HP", own.drain, g.drain)],
+        TAIKO => [("OD", own.hard, g.hard), ("HP", own.drain, g.drain), ("SS", 1.0, m.flow.to_f32())],
+        CATCH => [("CS", own.size, g.size), ("AR", own.approach, g.approach), ("HP", own.drain, g.drain)],
+        _ => [("CS", own.size, g.size), ("AR", own.approach, g.approach), ("OD", own.hard, g.hard), ("HP", own.drain, g.drain)],
+    }
+}
+
+fn rank_area(r: Room) -> Area { Area { x: r.w - 15.0 - TALLY_RANK, y: r.h - TALLY_Y, w: TALLY_RANK, h: TALLY_H } }
+
+fn weighed(was: f64, now: f64) -> u32 { if (now - was).abs() < 0.01 { WHITE } else if now > was { PACKS[1].tone } else { PACKS[0].tone } }
+
+fn Paint.tally(mut c: Paint, area: Area, part: f32, tone: u32) {
+    c.rim(area, WALL_ROUND, GREEN_4, GREEN_3, 1.5)
+    c.rim(Area { x: area.x, y: area.y, w: part, h: area.h }, WALL_ROUND, tone, mixed(tone, GREEN_1, 0.5), 1.5)
+}
+
+fn App.draw_tally(a: App, mut c: Paint) needs { Mac } {
+    let k = a.flow.mods
+    if k <= 0.01 { return }
+    let r = c.room
+    let veil = c.veil
+    c.veil = veil * k
+    c.slide = P { y: (1.0 - soften(k)) * 60.0 }
+    let clear = clear_area(r)
+    let (may, h) = (!a.mods.none(), a.heat(SPOT_CLEAR))
+    let light = if may { 1.0 + 0.2 * h.warm } else { 0.5 }
+    c.rim(clear, WALL_ROUND, mixed(shaded(GREEN_3, light), WHITE, 0.5 * h.flash), shaded(GREEN_1, light * 0.8), 1.5)
+    c.write("Deselect All", P { x: clear.x + clear.w / 2.0, y: clear.y + clear.h / 2.0 }, 12.5, .Plain, faded(WHITE, if may { 1.0 } else { 0.6 }), 0.5)
+    let (rank, ranked) = (rank_area(r), a.mods.ranked(a.mode()))
+    let y = rank.y + rank.h / 2.0
+    c.tally(rank, 97.0, if ranked { GREEN_3 } else { PRESET_TONE })
+    c.write(if ranked { "Ranked" } else { "Unranked" }, P { x: rank.x + 48.5, y }, 12.5, .Bold, if ranked { WHITE } else { GREEN_5 }, 0.5)
+    c.write("${fixed(a.worth(), 2)}x", P { x: rank.x + 122.0, y }, 12.5, .Bold, weighed(1.0, a.worth()), 0.5)
+    let facts = a.level_facts()
+    let wide = TALLY_FACTS + facts.len().to_f32() * TALLY_STEP + 10.0
+    let box = Area { x: rank.x - WALL_GAP - wide, y: rank.y, w: wide, h: rank.h }
+    c.tally(box, TALLY_FACTS, GREEN_3)
+    let _ = c.stars_tag(P { x: box.x + 15.0, y }, a.gauge.stars.to_f64(), 11.0)
+    c.write("${fixed(a.gauge.bpm.to_f64(), 0)} BPM", P { x: box.x + TALLY_FACTS - 15.0, y }, 13.5, .Bold, WHITE, 1.0)
+    for i in 0..facts.len() {
+        let (name, was, now) = facts[i]
+        let (x, tone) = (box.x + TALLY_FACTS + 28.0 + i.to_f32() * TALLY_STEP, weighed(was.to_f64(), now.to_f64()))
+        c.write(name, P { x: x + 2.0, y: y - 8.5 }, 14.5, .Bold, tone, 0.5)
+        c.write(fixed(now.to_f64(), 1), P { x: x - 1.5, y: y + 9.5 }, 13.5, .Bold, tone, 0.5)
+    }
+    c.slide = P {}
+    c.veil = veil
+}

@@ -4,10 +4,10 @@ const MODES: [u64; 4] = [0, MANIA, TAIKO, CATCH]
 const ROUND: [u64; 4] = [TAIKO, CATCH, MANIA, 0]
 pub const MODE_NAMES: [str; 4] = ["standard", "taiko", "catch", "mania"]
 const MODE_ICONS: [u32; 4] = [ICON_RING, ICON_DRUM, ICON_FRUIT, ICON_LANES]
-const MODE_WORDS: [[(str, str); 7]; 3] = [
-    [("EZ", "slower, easier to hit"), ("HR", "faster, harder to hit"), ("DA", "set OD, HP and the speed"), ("FL", "a light at the drum"), ("RD", "colours change places"), ("SG", "one key for each colour"), ("RX", "every key is the right one")],
-    [("HR", "smaller plate, wilder fruits"), ("FL", "a light at the catcher"), ("RX", "the catcher follows the cursor"), ("NS", "the catcher disappears"), ("", ""), ("", ""), ("", "")],
-    [("EZ", "easier to hit, extra lives"), ("HR", "harder to hit"), ("DA", "set OD and HP"), ("FL", "only a strip is lit"), ("RD", "lanes change places"), ("PF", "only great and perfect count"), ("", "")],
+const MODE_WORDS: [[(str, str); 5]; 3] = [
+    [("EZ", "Beats move slower, and less accuracy required!"), ("HD", "Beats fade out before you hit them!"), ("RD", "Shuffle around the colours!"), ("RX", "No need to remember which key is correct anymore!"), ("SG", "One key for dons, one key for kats.")],
+    [("EZ", "Larger fruits, more forgiving HP drain, less accuracy required, and extra lives!"), ("HD", "Play with fading fruits."), ("MR", "Fruits are flipped horizontally."), ("RX", "Use the mouse to control the catcher."), ("NS", "Where's the catcher?")],
+    [("EZ", "More forgiving HP drain, less accuracy required, and extra lives!"), ("HD", "Keys fade out before you hit them!"), ("RD", "Shuffle around the keys!"), ("MR", "Notes are flipped horizontally."), ("", "")],
 ]
 const MODE_FILES: [str; 4] = ["osu", "taiko", "fruits", "mania"]
 

@@ -176,7 +176,7 @@ test "the mods screen of the stable look has every mod once, in every mode" {
     }
 }
 
-test "every mod button of the lazer look has its own number and its own place, in every mode" {
+test "every mod button of the lazer look in sight has its own number and its own place, in every mode" {
     assert SPOT_MOD + MODS.len() <= SPOT_CLEAR
     for (w, h) in WINDOWS {
         let r = Room { w, h, scale: 1.0 }
@@ -186,7 +186,8 @@ test "every mod button of the lazer look has its own number and its own place, i
         for mode in 0..MODES.len() {
             a.settings.mode = mode
             let all = a.mod_spots(r)
-            for i in 0..MODS.len() { assert [b.id for b in all if b.id == SPOT_MOD + i].len() == (if a.offers(i) { 1 } else { 0 }) }
+            for b in all { if b.id >= SPOT_MOD && b.id < SPOT_MOD + MODS.len() { assert a.offers(b.id - SPOT_MOD) } }
+            if w >= 960.0 { assert ![b.id for b in all if b.id >= SPOT_MOD && b.id < SPOT_CLEAR].is_empty() }
             for i in 0..all.len() { for n in 0..all.len() { assert n == i || (all[n].id != all[i].id && !all[n].area.holds(all[i].area.middle())) } }
         }
     }

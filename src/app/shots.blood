@@ -44,6 +44,7 @@ fn App.shoot_lobby(mut a: App, mut c: Paint, path: str) needs { Mac, std.sys.Fs 
     a.read_dials()
     a.turn_knobs()
     a.move_on()
+    a.mind_wall(c.room)
     a.tint(c.room)
     a.scroll.jump(a.scroll.to)
     a.stack.jump(a.stack.to)
