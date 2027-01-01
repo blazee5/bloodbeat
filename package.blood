@@ -1,6 +1,6 @@
 Package {
     name: "bloosu"
-    version: "0.10.0"
+    version: "0.10.1"
     entry: "bloosu.main"
     deps: [Dep { name: "zip", source: .Blood }]
     ffi: Ffi {
