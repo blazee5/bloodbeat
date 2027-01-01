@@ -15,6 +15,7 @@ const SPOT_SCORES: u64 = 16
 const SPOT_DETAILS: u64 = 17
 const SPOT_ORDER: u64 = 18
 const SPOT_SORT: u64 = 19
+const SPOT_CLIMB: u64 = 28
 const SPOT_RETRY: u64 = 29
 const SPOT_WATCH: u64 = 30
 const SPOT_MOD: u64 = 31
@@ -172,7 +173,7 @@ fn App.move_on(mut a: App) {
     a.flow.deeds = glide(a.flow.deeds, on(a.panel is .Deeds && !a.retro()), t, 0.05)
     a.flow.market = glide(a.flow.market, on(a.panel is .Market), t, 0.09)
     a.flow.gate = glide(a.flow.gate, on(a.panel is .Gate), t, 0.06)
-    a.flow.tab = glide(a.flow.tab, on(a.detailed), t, 0.07)
+    a.flow.tab = glide(a.flow.tab, on(a.detailed) + on(a.climbing), t, 0.07)
     if a.screen is .Play && !a.rivals.is_empty() { a.flow.rival = glide(a.flow.rival, std.num.min(a.rival_place(), std.num.min(a.rivals.len(), RIVALS - 1)).to_f32(), t, 0.12) }
     a.flow.empty = glide(a.flow.empty, on(a.shelves.is_empty()), t, if a.shelves.is_empty() { 0.12 } else { 0.04 })
     if a.unfurled { a.flow.rows = glide(a.flow.rows, shown_choices(a.choices(a.unrolled).len()).to_f32(), t, 0.06) }

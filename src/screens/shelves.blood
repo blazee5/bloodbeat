@@ -1,7 +1,7 @@
 namespace bloosu
 
-const GROUPS: [str; 16] = ["None", "Artist", "Author", "BPM", "Collections", "Date Added", "Difficulty", "Last Played", "Length", "Rank Achieved", "Title", "Date Ranked", "Ranked Status", "Source", "Keys", "Accuracy"]
-const GROUP_LIST: [u64; 15] = [0, GROUP_SHARE, 1, 2, 3, GROUP_PILES, 5, GROUP_RANKED, GROUP_STARS, GROUP_LAST, 8, GROUP_RANK, GROUP_STATUS, GROUP_SOURCE, 10]
+const GROUPS: [str; 17] = ["None", "Artist", "Author", "BPM", "Collections", "Date Added", "Difficulty", "Last Played", "Length", "Rank Achieved", "Title", "Date Ranked", "Ranked Status", "Source", "Keys", "Accuracy", "Advice"]
+const GROUP_LIST: [u64; 16] = [0, GROUP_SHARE, 1, 2, 3, GROUP_PILES, 5, GROUP_RANKED, GROUP_STARS, GROUP_LAST, 8, GROUP_RANK, GROUP_STATUS, GROUP_SOURCE, 10, GROUP_COUNSEL]
 const STANDINGS: [(i64, str, u32); 8] = [(1, "Ranked", 0xFFB3FF66), (3, "Qualified", 0xFF66CCFF), (-1, "WIP", 0xFFFF9966), (0, "Pending", 0xFFFFD966), (-2, "Graveyard", 0xFF555555), (-4, "Local", 0xFFFF4500), (-3, "Unknown", 0xFFBC8F8F), (4, "Loved", 0xFFFF66AB)]
 const GROUP_PILES: u64 = 4
 const GROUP_STARS: u64 = 6
@@ -12,6 +12,7 @@ const GROUP_STATUS: u64 = 12
 const GROUP_SOURCE: u64 = 13
 const GROUP_KEYS: u64 = 14
 const GROUP_SHARE: u64 = 15
+const GROUP_COUNSEL: u64 = 16
 const SORTS: [str; 13] = ["Title", "Artist", "Difficulty", "Length", "BPM", "Date Added", "Author", "Date Ranked", "Date Submitted", "Last Played", "Source", "Rank Achieved", "Accuracy"]
 const SORT_LIST: [u64; 12] = [SORT_SHARE, SORT_ARTIST, SORT_AUTHOR, SORT_BPM, SORT_ADDED, SORT_RANKED, SORT_SENT, SORT_STARS, SORT_LAST, SORT_LENGTH, SORT_SOURCE, 0]
 const SORT_ARTIST: u64 = 1
@@ -132,6 +133,7 @@ fn App.labels(a: App, song: u64, chart: u64) -> Vec<Label> {
         8 => [length_label(c.length)],
         GROUP_RANK => [rank_label(if a.top_of(c) is .Some(i) { a.library.pasts[i].grade.clone() } else { "" })],
         GROUP_SHARE => [share_label(a.top_share(c))],
+        GROUP_COUNSEL => [a.counsel_on(c)],
         GROUP_RANKED => [year_label(s.ranked)],
         GROUP_STATUS => [status_label(c.status)],
         GROUP_SOURCE => [source_label(s.source)],
@@ -191,7 +193,7 @@ fn App.fits(a: App, c: Chart) -> bool {
     if a.kept is .Some(k) { k.contains(c.md5) } else { true }
 }
 
-fn App.apart(a: App) -> bool { a.settings.sort == SORT_STARS || a.settings.group == GROUP_STARS || a.settings.group == GROUP_RANK || a.settings.group == GROUP_SHARE || a.settings.sort == SORT_SHARE || (a.settings.sort == SORT_LAST && a.settings.group == GROUP_LAST) }
+fn App.apart(a: App) -> bool { a.settings.sort == SORT_STARS || a.settings.group == GROUP_STARS || a.settings.group == GROUP_RANK || a.settings.group is GROUP_SHARE | GROUP_COUNSEL || a.settings.sort == SORT_SHARE || (a.settings.sort == SORT_LAST && a.settings.group == GROUP_LAST) }
 
 fn App.matching(mut a: App) -> Vec<Seat> {
     let sieve = Sieve.read(a.query, a.today)
@@ -230,6 +232,7 @@ fn App.shelve(a: App, rows: Vec<Seat>) -> Vec<Stack> {
 
 pub fn App.sift(mut a: App) {
     a.sifts_at = std.f64.INFINITY
+    a.level = if a.settings.group == GROUP_COUNSEL { a.level_now() } else { .None }
     let name = if a.shelf < a.shelves.len() { a.shelves[a.shelf].label.name.clone() } else { "" }
     let rows = a.matching()
     a.shelf = NOWHERE

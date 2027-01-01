@@ -75,8 +75,15 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.detailed = true
     a.turn_fold(.Group)
     a.shoot_lobby(mut c, "$out/details.png")?
-    a.detailed = false
     a.fold = .None
+    a.do_select(SPOT_CLIMB)
+    let group = a.settings.group
+    a.settings.group = GROUP_COUNSEL
+    a.resift()
+    a.shoot_lobby(mut c, "$out/progress.png")?
+    a.settings.group = group
+    a.resift()
+    a.do_select(SPOT_SCORES)
     for (panel, title) in [(Panel.Mods, "mods"), (Panel.Options, "options")] {
         a.panel = panel
         a.shoot_lobby(mut c, "$out/$title.png")?

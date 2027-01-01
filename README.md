@@ -206,6 +206,10 @@ Mac and takes the blood from `host/host_mac.m`.
 - hit sounds from the map
 - search with the filters of osu!lazer, all its ways to sort, sorts and groups by your accuracy, a star range, and a random song that does not repeat
 - songs in groups: by artist, mapper, stars, BPM, length, rank, last play, source, ranked status, collection and more
+- advice on what to play, in the group "Advice": maps where your best play was 1, 2 or 3 misses from a full combo, maps less than 1%
+  from the next rank, and new maps at your level. A broken slider counts as a miss. Plays made in Bloosu before this version do not
+  have their misses saved, so they count only by accuracy
+- your progress in song select, in the look of osu!lazer: graphs of your accuracy on the map and in the last 100 plays of the mode
 - the source, the dates and the tags of a map, a mark on the difficulties you have played, and titles in the original language
   if you want them
 - your collections from osu!, and your own: make, rename and delete them, add and remove maps

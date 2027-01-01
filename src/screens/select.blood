@@ -87,6 +87,7 @@ fn App.peek(mut a: App) needs { std.sys.Fs } {
     let by = a.settings.order
     board.sort_by { x, y => order(a.library.pasts[y].weight(by), a.library.pasts[x].weight(by)) }
     a.board = move board
+    if a.climbing { a.survey() }
 }
 
 fn App.renew(mut a: App, board: Vec<u64>) needs { std.sys.Fs } {
@@ -124,10 +125,12 @@ fn Past.weight(p: Past, by: u64) -> f64 {
 pub fn App.rank(mut a: App) needs { std.sys.Fs } {
     a.tops = Map.new()
     a.lasts = Map.new()
+    a.fewest = Map.new()
     for i in 0..a.library.pasts.len() {
         if a.library.pasts[i].is_brought() { continue }
         let hash = "${a.library.pasts[i].mode} ${a.library.pasts[i].chart}"
         a.lasts.insert(hash.clone(), std.num.max(a.lasts.lookup(hash) ?? 0, a.library.pasts[i].date))
+        if a.library.pasts[i].slips is .Some(n) { a.fewest.insert(hash.clone(), std.num.min(a.fewest.lookup(hash) ?? n, n)) }
         a.raise(i)
     }
     a.peek()
@@ -174,8 +177,9 @@ fn App.select_spots(a: App, r: Room) -> Vec<Button> {
     let out = [
         Button { id: SPOT_BACK, area: back_area(r) },
         Button { id: SPOT_SCORES, area: Area { x: 14.0, y: 252.0, w: 74.0, h: 38.0 } },
-        Button { id: SPOT_DETAILS, area: Area { x: 88.0, y: 252.0, w: 78.0, h: 38.0 } },
+        Button { id: SPOT_DETAILS, area: Area { x: 88.0, y: 252.0, w: 74.0, h: 38.0 } },
     ]
+    if a.third_tab(r) { out.push(Button { id: SPOT_CLIMB, area: Area { x: 162.0, y: 252.0, w: 82.0, h: 38.0 } }) }
     for i in 0..FOLDS.len() { out.push(Button { id: SPOT_SORT + i, area: fold_area(r, i) }) }
     if !a.detailed { out.push(Button { id: SPOT_SCOPE, area: scope_area(r) }) }
     if !a.detailed && !a.online() { out.push(Button { id: SPOT_ORDER, area: Area { x: wing(r) - 185.0, y: 252.0, w: 125.0, h: 38.0 } }) }
@@ -202,8 +206,19 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
             a.row = std.u64.MAX
         }
         SPOT_MODE => a.flip_mode(),
-        SPOT_SCORES => { a.detailed = false }
-        SPOT_DETAILS => { a.detailed = true }
+        SPOT_SCORES => {
+            a.detailed = false
+            a.climbing = false
+        }
+        SPOT_DETAILS => {
+            a.detailed = true
+            a.climbing = false
+        }
+        SPOT_CLIMB => {
+            a.detailed = true
+            a.climbing = true
+            a.survey()
+        }
         SPOT_ORDER => if a.retro() { if !(fold is .Rank) { a.turn_fold(.Rank) } } else {
             a.settings.order = (a.settings.order + 1) % ORDERS.len()
             a.stack.jump(0.0)
@@ -528,16 +543,22 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     }
 }
 
+fn App.third_tab(a: App, r: Room) -> bool { a.detailed || scope_area(r).x > 200.0 }
+
 fn App.draw_tabs(a: App, mut c: Paint) needs { Mac } {
     let wide = wing(c.room)
     let area = Area { x: -60.0, y: 252.0, w: wide + 4.0, h: 38.0 }
     c.shadow(Area { x: area.x, y: area.y + 3.0, w: area.w, h: area.h }, 10.0, 12.0, 0x59000000, SLANT)
     c.slab(area, 10.0, BASE)
     let k = a.flow.tab
-    c.write("Scores", P { x: 26.0, y: 270.0 }, 14.5, .Bold, faded(WHITE, (1.0 - 0.4 * k).max(a.warm[SPOT_SCORES])), 0.0)
-    c.write("Details", P { x: 97.0, y: 270.0 }, 14.5, .Bold, faded(WHITE, (0.6 + 0.4 * k).max(a.warm[SPOT_DETAILS])), 0.0)
-    let (first, second) = (measure("Scores", 14.5, .Bold), measure("Details", 14.5, .Bold))
-    c.plate(Area { x: lerp(26.0, 97.0, k), y: 283.0, w: lerp(first, second, k), h: 3.0 }, 1.5, ROSE)
+    let tabs = [("Scores", 26.0f32, SPOT_SCORES), ("Details", 97.0, SPOT_DETAILS), ("Progress", 171.0, SPOT_CLIMB)]
+    let (from, to) = (k.floor().clamp(0.0, 1.0).to_u64(), k.ceil().clamp(0.0, 2.0).to_u64())
+    for i in 0..tabs.len() {
+        let (name, x, id) = tabs[i]
+        if id == SPOT_CLIMB && !a.third_tab(c.room) { continue }
+        c.write(name, P { x, y: 270.0 }, 14.5, .Bold, faded(WHITE, (1.0 - 0.4 * (k - i.to_f32()).abs().min(1.0)).max(a.warm[id])), 0.0)
+    }
+    c.plate(Area { x: lerp(tabs[from].1, tabs[to].1, k - from.to_f32()), y: 283.0, w: lerp(measure(tabs[from].0, 14.5, .Bold), measure(tabs[to].0, 14.5, .Bold), k - from.to_f32()), h: 3.0 }, 1.5, ROSE)
     if a.detailed { return }
     a.draw_scope(mut c)
     let name = ORDERS[if a.online() { 0 } else { a.settings.order % ORDERS.len() }]
@@ -873,10 +894,10 @@ fn App.draw_select(a: App, mut c: Paint) needs { Mac } {
     a.draw_list(mut c)
     c.slide = P { x: away * 620.0 }
     a.draw_rail(mut c, .Songs)
-    let tab = if a.detailed { a.flow.tab } else { 1.0 - a.flow.tab }
+    let tab = if a.detailed { a.flow.tab.min(1.0) } else { (1.0 - a.flow.tab).max(0.0) }
     c.slide = P { x: (1.0 - late(k, 4)) * -660.0 - (1.0 - tab) * 60.0 }
     c.veil = k * tab
-    if a.detailed { a.draw_facts(mut c) } else {
+    if a.climbing { a.draw_climb(mut c) } else if a.detailed { a.draw_facts(mut c) } else {
         a.draw_board(mut c)
         a.draw_rail(mut c, .Board)
     }

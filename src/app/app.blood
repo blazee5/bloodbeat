@@ -128,6 +128,10 @@ pub struct App {
     folded: Fold = .Sort
     fold_from: u64 = 0
     detailed: bool = false
+    climbing: bool = false
+    climb: Climb = Climb {}
+    fewest: Map<str, u64> = Map.new()
+    level: Option<f64> = .None
     trail: Vec<u64> = []
     back: str = ""
     shown: Vec<u64> = []
@@ -512,7 +516,7 @@ fn App.leave(mut a: App) needs { Mac, std.sys.Fs } {
     if a.halt is .Failed { a.heard = .None }
     if a.play.game.map.mods.live() { a.sung = Speed { rate: 0.0 } }
     if a.halt is .Menu | .Aim | .Still { Mac.song_roll(1) }
-    if a.settings.group is GROUP_LAST | GROUP_RANK | GROUP_SHARE || a.settings.sort is SORT_LAST | SORT_RANK | SORT_SHARE { a.resift() }
+    if a.settings.group is GROUP_LAST | GROUP_RANK | GROUP_SHARE | GROUP_COUNSEL || a.settings.sort is SORT_LAST | SORT_RANK | SORT_SHARE { a.resift() }
     a.go(.Select)
 }
 
@@ -872,6 +876,7 @@ fn App.store(mut a: App) needs { Mac, std.sys.Fs } {
         replay: "${a.today}-${chart.hash[..8]}-${g.total()}",
         own: true,
         mode: g.map.mode,
+        slips: .Some(g.score.tally.miss + g.score.tally.ticks_lost),
     }
     a.record = if a.top_of(chart) is .Some(i) { a.library.pasts[i].total < past.total } else { true }
     keep_own(a.home, a.library.pasts, past, a.play.tape) catch { std.sys.IoError { .. } => a.say("cannot save the score in ${folder(a.home)}") }

@@ -201,7 +201,7 @@ fn Replay.score(r: Replay, full: Score) -> Score {
 fn Replay.past(r: Replay, replay: str) -> Past {
     let s = r.score(Score { mode: r.mode.to_u64() })
     let (a, t) = (s.accuracy(), s.tally.clone())
-    let p = Past { by: r.by.clone(), chart: r.map.clone(), total: r.total, best: r.best, accuracy: a, date: r.date, mods: "?", grade: s.grade(), replay: replay.clone(), old: r.total, mode: r.mode.to_u64() }
+    let p = Past { by: r.by.clone(), chart: r.map.clone(), total: r.total, best: r.best, accuracy: a, date: r.date, mods: "?", grade: s.grade(), replay: replay.clone(), old: r.total, mode: r.mode.to_u64(), slips: .Some(t.miss + t.ticks_lost) }
     let .Some(m) = r.asked() else { return p }
     p.mods = m.label()
     p.rules = m.json()
