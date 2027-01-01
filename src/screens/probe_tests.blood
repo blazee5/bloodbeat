@@ -1,0 +1,82 @@
+namespace bloosu
+
+fn seen_mods(a: App) -> str { std.text.join([MODS[i].short.clone() for i in 0..MODS.len() if a.offers(i)], " ") }
+
+fn probed(text: str) -> App {
+    let a = stocked()
+    a.hold_probe(true)
+    for (_, code) in text.char_indices() { a.type_probe(code) }
+    a
+}
+
+test "a mod is found by its name, its name in one word and its short name, and every word has to be there" {
+    assert seen_mods(probed("hard rock")) == "HR" && seen_mods(probed("HARDROCK")) == "HR" && seen_mods(probed("rock ha")) == "HR"
+    assert seen_mods(probed("hr")) == "HR" && seen_mods(probed("hr zz")) == ""
+    assert seen_mods(probed("")) == seen_mods(stocked()) && seen_mods(probed("   ")) == seen_mods(stocked())
+}
+
+test "the mod to take is the one named exactly, else the first that is seen, and none without a text" {
+    let a = probed("fl")
+    assert MODS[a.row].short == "FL"
+    a.probe_for("ti")
+    assert a.row < MODS.len() && a.offers(a.row)
+    for i in 0..a.row { assert !a.offers(i) }
+    a.probe_for("")
+    assert a.row == std.u64.MAX
+    a.probe_for("nothing like this")
+    assert a.row == std.u64.MAX
+}
+
+test "after a mod is taken the next letter starts a new text" {
+    let a = probed("hid")
+    a.probe.whole = true
+    a.type_probe(102)
+    assert a.probe.text == "f" && !a.probe.whole
+}
+
+test "letters are text only while the search is held, and the tuner or a sketch takes them away" {
+    let a = probed("")
+    assert a.probing()
+    a.tuning = true
+    assert !a.probing()
+    a.tuning = false
+    a.sketch = .Some(Sketch {})
+    assert !a.probing()
+    a.sketch = .None
+    a.hold_probe(false)
+    assert !a.probing()
+    a.hold_probe(true)
+    a.settings.style = 1
+    assert !a.probing()
+}
+
+test "columns without a found mod go away, and the found ones stand from the left without holes" {
+    for falls in [false, true] {
+        for text in ["double time", "a", "e", "auto", "wiggle", "hidden", "random"] {
+            let a = probed("")
+            a.settings.mode = bit(falls).to_u64()
+            a.probe_for(text)
+            let areas = [mod_area(WINDOWED, i, falls, a.probe.mods) for i in 0..MODS.len() if a.offers(i)]
+            if areas.is_empty() { continue }
+            let first = pack_area(WINDOWED, 0, falls, ALL_MODS)
+            let left = std.f32.INFINITY
+            for i in 0..areas.len() {
+                left = left.min(areas[i].x + SLANT * (areas[i].y - first.y))
+                assert areas[i].y > first.y + first.h && areas[i].y + areas[i].h < WINDOWED.h - 60.0
+                for j in 0..i { assert areas[i].y >= areas[j].y + areas[j].h || areas[j].y >= areas[i].y + areas[i].h || (areas[i].x - areas[j].x).abs() >= areas[i].w }
+            }
+            assert (left - first.x).abs() < 12.0
+        }
+    }
+}
+
+test "presets are found by their own words and by the mods in them" {
+    let a = probed("farm")
+    assert names(a) == "farm"
+    a.probe_for("hard")
+    assert names(a) == "farm"
+    a.probe_for("ez")
+    assert names(a) == "Easy way"
+    a.probe_for("")
+    assert names(a) == "Easy way,farm"
+}

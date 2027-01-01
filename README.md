@@ -80,7 +80,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 105 settings with a search and a way back to the default for each one
+- 106 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
@@ -88,6 +88,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
   Barrel Roll; the settings are kept with each score
 - the mods of osu!lazer for mania, with Invert, Hold Off, No Release, Constant Speed, Cover and Fade In
 - presets of mods with a name and a description: yours, and the ones you have in osu!lazer
+- a search of mods and presets by name in the lazer look
 - mods as coloured badges in the lazer look, with the speed beside them when you changed it
 - the interface in play of osu!lazer: a leaderboard, and counters of hits, clicks per second, BPM, longest combo, rank and aim;
   every part of it can be moved, resized, shown and hidden, in both looks
@@ -179,6 +180,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 
 | On the mod screen | |
 |---|---|
+| letters, then Enter | find a mod and turn it on or off (lazer look) |
+| Tab | leave the search or go back to it (lazer look); without it the keys below choose mods |
 | Q W E R | Easy, No Fail, Half Time, Daycore |
 | A S D F G H J K L | from Hard Rock to Blinds, in order |
 | Z X C V B | from Autoplay to Spun Out, in order |
@@ -186,6 +189,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | 1 to 9 and 0 | your presets; right click on one changes it (lazer look) |
 | customise | the settings of the mods that are on |
 | Backspace | turn all mods off |
+| F1 or Esc | close the mod screen |
 
 | In the game | |
 |---|---|

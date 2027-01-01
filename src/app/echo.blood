@@ -17,7 +17,7 @@ fn App.sense(a: App, t: Touch) -> Sense {
     if a.panel is .Options && (t.kind == PRESSED || t.kind == RELEASED) { for k in KNOBS { if k.dial is .Flag | .Words(_) { flags.push(a.settings.value(k.id)) } } }
     if a.screen is .Load && t.kind == PRESSED { for h in [Handle.Set(.MapSkin), .Set(.MapColours), .Set(.MapSounds), .Set(.Story), .Set(.Video), .Scenery, .Clicks] { flags.push(a.level_of(h)) } }
     if a.panel is .Mods && t.kind == PRESSED { for v in a.mods.dials { flags.push(v) } }
-    Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, bits: a.mods.bits, letters: a.query.len() + a.hunt.len() + a.draft.len(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, row: a.row, halt: a.halt, listed: a.unfurled }
+    Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, bits: a.mods.bits, letters: a.query.len() + a.hunt.len() + a.draft.len() + a.probe.text.len(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, row: a.row, halt: a.halt, listed: a.unfurled }
 }
 
 fn App.click_of(a: App, was: Sense, t: Touch, r: Room) -> u32 {

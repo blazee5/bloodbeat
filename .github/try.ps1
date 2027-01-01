@@ -56,10 +56,10 @@ Open-Game "log" "--library", $Library, "--measure"
 "the newest release: $newest"
 if (-not $newest) { exit 1 }
 Picture "1-menu"; Press 0x18; Start-Sleep 1; Picture "1-settings"; Press 0x01; Press 0x1C; Start-Sleep 1; Picture "1-open"; Press 0x1C; Start-Sleep 1; Picture "1-list"
-Press 0x0F; Press 0x2C; Start-Sleep 1; Picture "2-mods"
-Press 0x0F; Press 0x1C; Start-Sleep 1; Picture "2-load"; Start-Sleep 7; Picture "3-auto"
+Press 0x3B; Press 0x0F; Press 0x2C; Start-Sleep 1; Picture "2-mods"
+Press 0x3B; Press 0x1C; Start-Sleep 1; Picture "2-load"; Start-Sleep 7; Picture "3-auto"
 Press 0x01; Start-Sleep 1; Picture "4-pause"; Press 0x01; Start-Sleep 1
-Press 0x0F; Press 0x2C; Press 0x0F; Press 0x1C; Start-Sleep -Milliseconds 3300
+Press 0x3B; Press 0x0F; Press 0x2C; Press 0x3B; Press 0x1C; Start-Sleep -Milliseconds 3300
 foreach ($n in 1..40) { [Hand]::Move((($n % 5) * 40 - 80), (($n % 3) * 40 - 40)); $k = if ($n % 2) { 0x2C } else { 0x2D }; [Hand]::Key($k, $false); Start-Sleep -Milliseconds 30; [Hand]::Key($k, $true); Start-Sleep -Milliseconds 60 }
 Picture "5-hand"
 Press 0x01; Press 0x1C; [Hand]::Move(120, -60); Start-Sleep -Milliseconds 300; Picture "5-resume"; Press 0x01
@@ -81,7 +81,7 @@ foreach ($n in 1..20) { [void][Hand]::SetCursorPos(30 + $n * 20, 30 + $n * 15); 
 Picture "8-dragging"; [Hand]::Button($true); Start-Sleep 1; Picture "8-dropped"
 if (-not $hold.HasExited) { $hold.Kill() }
 [void][Hand]::SetForegroundWindow($window); Start-Sleep -Milliseconds 300
-Press 0x0F; Press 0x2C; Press 0x0F; Press 0x1C; Start-Sleep 8; Picture "9-video"
+Press 0x3B; Press 0x0F; Press 0x2C; Press 0x3B; Press 0x1C; Start-Sleep 8; Picture "9-video"
 Press 0x01; Picture "10-video-pause"; Press 0x01
 Close-Game "log2"
 Open-Game "log4" "--measure", "`"$PSScriptRoot\lanes.osz`""

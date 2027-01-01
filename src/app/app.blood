@@ -38,6 +38,7 @@ pub struct App {
     presets_gone: Vec<str> = []
     preset_from: u64 = 0
     sketch: Option<Sketch> = .None
+    probe: Probe = Probe {}
     stats: bool = false
     stats_at: f64 = 0.0
     piled: Map<str, Vec<u64>> = Map.new()
