@@ -127,12 +127,11 @@ namespace bloosu
     bared: bool = false
     apart: bool = false
     skins: Vec<str> = []
-    late: u64 = 0
     feast: bool = true
     flat: bool = false
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Snapped, Four, Five, Six, Seven, Eight, Nine, Ten, PairFour, PairFive, PairSix, PairSeven, PairEight, PairNine, PairTen, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Faint, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, SelfShift, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, SafeHealth, Total, OldScore, Share, Combo, Pp, Progress, Marks, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Crew, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Confine, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, HoldPause, HoldMs, HoldButton, Hide, Smoke, Post, ModKeys, ModSearch, DrumKeys, PlateKeys, Full, Small, Frames, Cap, StillKind, StillHand, Style, Lean, LeanTo, Soft, Hand, HandSize, HandTurns, News, Intro, Tips, Snow, Folder, Lottery, Native, Converts, Flat, Feast, Late, Apart }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Snapped, Four, Five, Six, Seven, Eight, Nine, Ten, PairFour, PairFive, PairSix, PairSeven, PairEight, PairNine, PairTen, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Faint, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, SelfShift, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, SafeHealth, Total, OldScore, Share, Combo, Pp, Progress, Marks, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Crew, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Confine, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, HoldPause, HoldMs, HoldButton, Hide, Smoke, Post, ModKeys, ModSearch, DrumKeys, PlateKeys, Full, Small, Frames, Cap, StillKind, StillHand, Style, Lean, LeanTo, Soft, Hand, HandSize, HandTurns, News, Intro, Tips, Snow, Folder, Lottery, Native, Converts, Flat, Feast, Apart }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth, Fps }
 
@@ -155,7 +154,7 @@ const OWN_LIMIT: u64 = 7
 const LIMITER: u64 = if std.os.target() is .MacOs { SCREEN_LIMIT } else { SCREEN_LIMIT + 1 }
 const OLD_BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 124] = [
+const KNOBS: [Knob; 123] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .Apart, name: "Own skin for each mode", dial: .Flag },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
@@ -210,7 +209,6 @@ const KNOBS: [Knob; 124] = [
     Knob { part: 4, id: .SnakeIn, name: "Sliders grow in", dial: .Flag },
     Knob { part: 4, id: .SnakeOut, name: "Sliders shrink behind the ball", dial: .Flag },
     Knob { part: 4, id: .Bursts, name: "Bursts when hit", dial: .Flag },
-    Knob { part: 4, id: .Late, name: "Early or late under a hit, standard", dial: .Words("never|except 300|always") },
     Knob { part: 4, id: .Lights, name: "Glow under the notes that were hit", dial: .Flag },
     Knob { part: 4, id: .Fountains, name: "Star fountains", dial: .Flag },
     Knob { part: 4, id: .Feast, name: "Celebrate a full combo", dial: .Flag },
@@ -456,7 +454,6 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .StillHand => bit(s.still_hand),
         .Style => s.style.to_f64(),
         .Apart => bit(s.apart),
-        .Late => s.late.to_f64(),
         .Feast => bit(s.feast),
         .Flat => bit(s.flat),
     }
@@ -569,7 +566,6 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .StillHand => { s.still_hand = on }
         .Style => { s.style = v.to_u64() }
         .Apart => { s.apart = on }
-        .Late => { s.late = v.to_u64() }
         .Feast => { s.feast = on }
         .Flat => { s.flat = on }
     }

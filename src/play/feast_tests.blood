@@ -42,14 +42,3 @@ test "every map has the same volume of hits when asked, but ends of sliders mute
     k.flat = true
     assert k.loud(0.4) == 1.0 && k.loud(1.0) == 1.0 && k.loud(0.05) == 0.05
 }
-
-test "a mark knows if its hit was early or late" {
-    provide { Mac } {
-        let p = Play.new(long_map(Mods {})?)
-        let first = p.game.map.objects[0]
-        p.aim(first.start - 60.0, first.at)
-        p.press(first.start - 40.0, 1, true)
-        p.drain(Kit {}, 0.0, 0.0)
-        assert p.marks.len() == 1 && p.marks[0].late < 0.0
-    }
-}
