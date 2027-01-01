@@ -17,9 +17,11 @@ fn verify(library: Library) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.
     let quiet: u64 = 0
     let blank: u64 = 0
     for s in library.songs {
-        if s.audio.is_empty() { quiet += 1 }
         if s.back.is_empty() { blank += 1 }
-        for c in s.charts { charts.insert(c.md5.clone(), c.file.clone()) }
+        for i in 0..s.charts.len() {
+            charts.insert(s.charts[i].md5.clone(), s.charts[i].file.clone())
+            if !s.files.is_empty() && s.sound(i).is_empty() { quiet += 1 }
+        }
     }
     say("songs ${library.songs.len()}, charts ${charts.len()}, without audio $quiet, without background $blank, skins ${library.skins.len()}, scores ${library.pasts.len()}")?
     let sum = Sum {}

@@ -1,6 +1,6 @@
 namespace bloosu
 
-fn easy_and_hard(move title: str, stars: f64) -> Song { Song { title: title.clone(), artist: "${title}ist", mapper: "someone", preview: 0.0, audio: "", back: "", charts: [Chart { name: "Easy", stars, length: 50000.0, bpm: 120.0, hash: "$title 1", md5: "$title 1" }, Chart { name: "Hard", stars: stars + 2.0, length: 90000.0, bpm: 180.0, hash: "$title 2", md5: "$title 2" }] } }
+fn easy_and_hard(move title: str, stars: f64) -> Song { Song { title: title.clone(), artist: "${title}ist", mapper: "someone", back: "", charts: [Chart { name: "Easy", stars, length: 50000.0, bpm: 120.0, hash: "$title 1", md5: "$title 1" }, Chart { name: "Hard", stars: stars + 2.0, length: 90000.0, bpm: 180.0, hash: "$title 2", md5: "$title 2" }] } }
 
 fn three_songs() -> App { App { home: "", play: Play.new(Beatmap {}), screen: .Select, today: 100 * 86400, library: Library { songs: [easy_and_hard("Alpha", 1.5), easy_and_hard("beta", 2.2), easy_and_hard("7th", 1.1)] } } }
 

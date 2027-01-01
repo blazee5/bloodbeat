@@ -5,7 +5,7 @@ const ROOM: Room = Room { w: 1280.0, h: 800.0 }
 fn hits(n: u64, late: f64, wide: f64) -> Vec<Slip> { [Slip { at: i.to_f64() * 100.0, late: late + (if i % 2 == 0 { wide } else { -wide }) } for i in 0..n] }
 
 fn loading() -> App {
-    let song = Song { title: "", artist: "", mapper: "", preview: 0.0, audio: "", back: "", added: 0, files: Map.new(), charts: [Chart { name: "", stars: 1.0, length: 0.0, bpm: 0.0, hash: "one", md5: "one", shift: 3.0 }] }
+    let song = Song { title: "", artist: "", mapper: "", back: "", added: 0, files: Map.new(), charts: [Chart { name: "", stars: 1.0, length: 0.0, bpm: 0.0, hash: "one", md5: "one", shift: 3.0 }] }
     App { home: "", play: Play.new(Beatmap {}), screen: .Load, library: Library { songs: [song] }, now: 10.0 }
 }
 

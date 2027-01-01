@@ -1,13 +1,11 @@
 namespace bloosu
 
-pub struct Chart { name: str, stars: f64, length: f64, bpm: f64, hash: str, md5: str, file: str = "", played: i64 = 0, lanes: u64 = 0, level: Level = Level {}, snap: i64 = 0, status: i64 = NO_STATUS, tags: Vec<str> = [], shift: f64 = 0.0 }
+pub struct Chart { name: str, stars: f64, length: f64, bpm: f64, hash: str, md5: str, file: str = "", played: i64 = 0, lanes: u64 = 0, level: Level = Level {}, snap: i64 = 0, status: i64 = NO_STATUS, tags: Vec<str> = [], shift: f64 = 0.0, audio: str = "", preview: f64 = -1.0 }
 
 pub struct Song {
     title: str
     artist: str
     mapper: str
-    preview: f64
-    audio: str
     back: str
     bare: bool = false
     added: i64 = 0
@@ -49,6 +47,8 @@ pub fn Library.chart_of(l: Library, hash: str) -> Option<(u64, u64)> {
 }
 
 pub fn Song.falls(s: Song) -> bool { !s.charts.is_empty() && s.charts[0].lanes > 0 }
+
+pub fn Song.sound(s: Song, chart: u64) -> str { s.files.lookup(plain(s.charts[chart].audio)) ?? "" }
 
 fn Song.parted(s: Song) -> Vec<Song> {
     let out: Vec<Song> = []
@@ -300,7 +300,7 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
         }
         if lanes > MOST_KEYS || (hidden.lookup(key) ?? 0) != 0 || (gone.lookup(set) ?? 1) != 0 { continue }
         let hash = text_of(map_hash, key)
-        let chart = Chart { name: text_of(names, key), stars: stars.lookup(key) ?? 0.0, length: lengths.lookup(key) ?? 0.0, bpm: bpms.lookup(key) ?? 0.0, hash, md5: text_of(md5, key), file: stored(all.root, hash), played: played.lookup(key) ?? 0, lanes, snap: snaps.lookup(key) ?? 0, status: statuses.lookup(key) ?? NO_STATUS, tags: voted.lookup(meta) ?? [] }
+        let chart = Chart { name: text_of(names, key), stars: stars.lookup(key) ?? 0.0, length: lengths.lookup(key) ?? 0.0, bpm: bpms.lookup(key) ?? 0.0, hash, md5: text_of(md5, key), file: stored(all.root, hash), played: played.lookup(key) ?? 0, lanes, snap: snaps.lookup(key) ?? 0, status: statuses.lookup(key) ?? NO_STATUS, tags: voted.lookup(meta) ?? [], audio: text_of(audio, meta), preview: (previews.lookup(meta) ?? -1).to_f64() }
         if linked(level_link, key) is .Some(l) { chart.level = Level { size: sizes.lookup(l) ?? 5.0, drain: drains.lookup(l) ?? 5.0, hard: hards.lookup(l) ?? 5.0, approach: approaches.lookup(l) ?? 5.0 } }
         if linked(set_ups, key) is .Some(u) { chart.shift = shifts.lookup(u) ?? 0.0 }
         if where_is.lookup(set) is .Some(i) {
@@ -312,8 +312,6 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
             title: text_of(titles, meta),
             artist: text_of(artists, meta),
             mapper: if linked(authors, meta) is .Some(u) { text_of(users, u) } else { "" },
-            preview: (previews.lookup(meta) ?? -1).to_f64(),
-            audio: own.lookup(plain(text_of(audio, meta))) ?? "",
             back: own.lookup(plain(text_of(backs, meta))) ?? "",
             added: added.lookup(set) ?? 0,
             files: own,

@@ -4,7 +4,7 @@ const NOW: i64 = 1798761600
 
 fn lucky() -> Song {
     let chart = Chart { name: "Insane", stars: 4.679, length: 95000.0, bpm: 174.4, hash: "", md5: "", level: Level { size: 4.0, drain: 5.5, hard: 8.0, approach: 9.2 }, snap: 4, status: 1, tags: ["aim/jumps", "clean"] }
-    Song { title: "Get Lucky", artist: "Daft Punk", mapper: "someone", preview: 0.0, audio: "", back: "", charts: [chart], own_title: "幸運", source: "Random Access Memories", tags: "disco funk", ranked: 1709294400, sent: 1706745600 }
+    Song { title: "Get Lucky", artist: "Daft Punk", mapper: "someone", back: "", charts: [chart], own_title: "幸運", source: "Random Access Memories", tags: "disco funk", ranked: 1709294400, sent: 1706745600 }
 }
 
 fn finds(query: str, last: i64) -> bool {

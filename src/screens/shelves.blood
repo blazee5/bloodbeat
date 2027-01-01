@@ -309,7 +309,7 @@ fn App.land(mut a: App, song: u64, chart: u64, place: Option<(u64, u64)>) needs 
     a.library.open(song)
     a.peek()
     a.hang_back()
-    if !moved && a.heard is .Some(_) { return }
+    if !moved && !a.astray() { return }
     a.chosen = Mac.now()
 }
 

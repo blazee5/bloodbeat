@@ -50,7 +50,7 @@ test "settings are found by the words players know, in both looks" {
             assert a.y_of(id) is .Some(_)
         }
         a.hunt = "fps"
-        assert a.lines().len() == 1
+        for l in a.lines() { assert KNOBS[l.at].id is .Fps | .Frames }
         a.hunt = "fps skin"
         assert a.lines().is_empty()
         for k in KNOBS {

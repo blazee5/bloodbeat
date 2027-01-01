@@ -26,7 +26,7 @@ fn listing(version: u32, sets: Vec<(str, str, u8)>) -> std.bytes.Bytes {
     b.push_u32_le(sets.len().to_u32())
     for (folder, name, mode) in sets {
         if version < 20191106 { b.push_u32_le(4) }
-        for s in ["Artist", "", "Title $folder", "", "Mapper", name.clone(), "Song.mp3", "md5 of $name", "$name.osu"] { text(mut b, s) }
+        for s in ["Artist", "", "Title $folder", "", "Mapper", name.clone(), "$name.mp3", "md5 of $name", "$name.osu"] { text(mut b, s) }
         blank(mut b, 7)
         b.push_u64_le(TICKS_2020)
         blank(mut b, 4)
@@ -74,8 +74,9 @@ test "osu!.db is read the same before and after osu! changed how it keeps stars"
         assert songs.len() == 3 && songs[0].charts.len() == 2 && songs[2].charts.len() == 1
         assert !songs[0].falls() && songs[1].falls() && songs[1].charts[0].name == "Keys" && songs[1].charts[0].lanes == 7
         let (s, c) = (songs[0].clone(), songs[0].charts[1].clone())
-        assert s.title == "Title 1 One" && s.artist == "Artist" && s.mapper == "Mapper" && s.preview == 40000.0
+        assert s.title == "Title 1 One" && s.artist == "Artist" && s.mapper == "Mapper" && c.preview == 40000.0
         assert s.folder == "/osu/Songs/1 One" && s.added == 1577836800
+        assert s.charts[0].audio == "Easy.mp3" && c.audio == "Hard.mp3"
         assert s.charts[0].name == "Easy" && c.name == "Hard" && c.stars == 4.25 && c.bpm == 120.0 && c.length == 100000.0
         assert c.is("md5 of Hard") && c.file == "/osu/Songs/1 One/Hard.osu"
     }
@@ -98,21 +99,23 @@ fn put(path: str, s: str) needs { std.sys.Fs } fails { std.sys.IoError } {
 
 test "a map folder is a song: easy first, mania on its own, other modes left out, files found in any letter case" {
     provide { std.sys.MemFs } {
-        put("/s/1/b.osu", map_text("Dense", "100,100,1000,1,0\n200,100,1100,1,0\n300,100,1200,1,0\n400,100,1300,1,0\n"))?
+        put("/s/1/b.osu", map_text("Dense", "100,100,1000,1,0\n200,100,1100,1,0\n300,100,1200,1,0\n400,100,1300,1,0\n").replace("AudioFilename: Song.mp3\nPreviewTime: 1500", "AudioFilename: fast/Other.ogg\nPreviewTime: 2500"))?
         put("/s/1/a.osu", map_text("Sparse", "100,100,1000,1,0\n200,100,5000,1,0\n"))?
         put("/s/1/c.osu", map_text("Drums", "100,100,1000,1,0\n").replace("[General]\n", "[General]\nMode: 1\n"))?
         put("/s/1/d.osu", "not a map")?
         put("/s/1/e.osu", map_text("Keys", "100,100,1000,1,0\n").replace("[General]\n", "[General]\nMode: 3\n"))?
         put("/s/1/song.MP3", "")?
+        put("/s/1/Fast/other.ogg", "")?
         put("/s/1/SB/Star.png", "")?
         std.sys.Fs.make_dir_all("/s/2")?
         assert read_folder("/s/2").is_empty() && read_folders("/s").len() == 2
         let keys = read_folders("/s")[1].clone()
         assert keys.falls() && keys.title == "Name" && keys.charts.len() == 1 && keys.charts[0].lanes == 4
         let s = read_folders("/s")[0].clone()
-        assert s.title == "Name" && s.artist == "Band" && s.mapper == "Someone" && s.preview == 1500.0
+        assert s.title == "Name" && s.artist == "Band" && s.mapper == "Someone"
         assert [c.name.clone() for c in s.charts] == ["Sparse", "Dense"]
-        assert s.audio == "/s/1/song.MP3" && s.files.lookup("sb/star.png") == .Some("/s/1/SB/Star.png")
+        assert s.sound(0) == "/s/1/song.MP3" && s.charts[0].preview == 1500.0 && s.files.lookup("sb/star.png") == .Some("/s/1/SB/Star.png")
+        assert s.sound(1) == "/s/1/Fast/other.ogg" && s.charts[1].preview == 2500.0
         assert s.charts[0].length == 4000.0 && s.charts[0].bpm == 120.0 && s.charts[0].file == "/s/1/a.osu"
     }
 }
@@ -146,7 +149,7 @@ test "an .osz file is unpacked, and opening it again replaces the folder" {
 
 test "maps osu!stable shares with lazer are listed once" {
     let chart = Chart { name: "", stars: 1.0, length: 0.0, bpm: 0.0, hash: "sha", md5: "same" }
-    let lazer = Song { title: "b", artist: "", mapper: "", preview: 0.0, audio: "", back: "", charts: [chart] }
+    let lazer = Song { title: "b", artist: "", mapper: "", back: "", charts: [chart] }
     let own = lazer.clone()
     own.title = "a"
     own.charts[0].md5 = "other"
@@ -184,7 +187,7 @@ test "the tempo is the one that lasts longest" {
 test "a set with osu! and mania maps becomes two songs" {
     let one = Chart { name: "Insane", stars: 4.0, length: 0.0, bpm: 0.0, hash: "a", md5: "" }
     let two = Chart { name: "Hard", stars: 3.0, length: 0.0, bpm: 0.0, hash: "b", md5: "", lanes: 7 }
-    let s = Song { title: "Both", artist: "", mapper: "", preview: 0.0, audio: "", back: "", charts: [one, two] }
+    let s = Song { title: "Both", artist: "", mapper: "", back: "", charts: [one, two] }
     let parts = halved([s])
     assert parts.len() == 2 && !parts[0].falls() && parts[1].falls()
     assert parts[0].charts.len() == 1 && parts[0].charts[0].hash == "a" && parts[1].charts[0].hash == "b"
@@ -196,4 +199,19 @@ test "a score saved before mania is an osu! score" {
     assert text.contains("\"mode\":0")
     let old = std.json.decode<Past>(text.replace(",\"mode\":0", ""))?
     assert old.mode == 0 && old.total == 7
+}
+
+test "the song starts over only when the chosen difficulty has another file" {
+    let song = Song { title: "", artist: "", mapper: "", back: "", charts: [Chart { name: audio.clone(), stars: 1.0, length: 0.0, bpm: 0.0, hash: "", md5: "", audio: audio.clone() } for audio in ["Song.mp3", "song.MP3", "other.mp3"]] }
+    song.files.insert("song.mp3", "/s/1")
+    song.files.insert("other.mp3", "/s/2")
+    let a = App { home: "", play: Play.new(Beatmap {}), library: Library { songs: [song] } }
+    assert a.astray()
+    a.heard = .Some(0)
+    a.tune = a.library.songs[0].sound(0)
+    assert !a.astray()
+    a.chart = 1
+    assert !a.astray()
+    a.chart = 2
+    assert a.astray() && a.library.songs[0].sound(2) == "/s/2"
 }

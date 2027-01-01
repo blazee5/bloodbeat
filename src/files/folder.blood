@@ -47,7 +47,7 @@ pub fn folders_in(dir: str) -> Vec<str> needs { std.sys.Fs } {
 
 pub fn read_folder(dir: str) -> Vec<Song> needs { std.sys.Fs } {
     let files = listed(dir)
-    let song = Song { title: "", artist: "", mapper: "", preview: -1.0, audio: "", back: "", folder: dir.clone() }
+    let song = Song { title: "", artist: "", mapper: "", back: "", folder: dir.clone() }
     let found: Vec<(f64, Chart)> = []
     for name in files.keys_view() {
         if !name.ends_with(".osu") || name.contains("/") { continue }
@@ -60,7 +60,7 @@ pub fn read_folder(dir: str) -> Vec<Song> needs { std.sys.Fs } {
         if m.objects.is_empty() || m.lanes > MOST_KEYS { continue }
         let (first, last) = (m.objects[0].start, m.objects[m.objects.len() - 1].end)
         let md5 = std.enc.hex_str(std.crypto.md5(bytes))
-        found.push((m.objects.len().to_f64() / (last - first).max(1.0), Chart { name: h.name.clone(), stars: 0.0, length: last - first, bpm: tempo(m.beats, last), hash: md5.clone(), md5, file: path.clone(), lanes: m.lanes, level: Level { size: m.size, drain: m.drain, hard: m.hard, approach: m.approach }, snap: h.snap }))
+        found.push((m.objects.len().to_f64() / (last - first).max(1.0), Chart { name: h.name.clone(), stars: 0.0, length: last - first, bpm: tempo(m.beats, last), hash: md5.clone(), md5, file: path.clone(), lanes: m.lanes, level: Level { size: m.size, drain: m.drain, hard: m.hard, approach: m.approach }, snap: h.snap, audio: h.audio.clone(), preview: h.preview }))
         if found.len() > 1 { continue }
         song.title = h.title.clone()
         song.artist = h.artist.clone()
@@ -69,15 +69,12 @@ pub fn read_folder(dir: str) -> Vec<Song> needs { std.sys.Fs } {
         song.own_artist = h.own_artist.clone()
         song.source = h.source.clone()
         song.tags = h.tags.clone()
-        song.preview = h.preview
-        song.audio = h.audio.clone()
         song.back = m.back.clone()
         song.added = (std.sys.Fs.stat(path) catch { std.sys.IoError { .. } => continue }).modified.ns / 1000000000
     }
     if found.is_empty() { return [] }
     found.sort_by { a, b => order(a.0, b.0) }
     for (_, c) in found { song.charts.push(c.clone()) }
-    song.audio = files.lookup(plain(song.audio)) ?? ""
     song.back = files.lookup(plain(song.back)) ?? ""
     song.files = files
     song.parted()
@@ -86,7 +83,6 @@ pub fn read_folder(dir: str) -> Vec<Song> needs { std.sys.Fs } {
 pub fn Library.open(mut l: Library, i: u64) needs { std.sys.Fs } {
     if l.songs[i].folder.is_empty() || !l.songs[i].files.is_empty() { return }
     l.songs[i].files = listed(l.songs[i].folder)
-    l.songs[i].audio = l.songs[i].files.lookup(plain(l.songs[i].audio)) ?? ""
 }
 
 fn is_odd(c: u8) -> bool { c < ' ' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' }
