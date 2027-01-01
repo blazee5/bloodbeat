@@ -82,6 +82,7 @@ pub struct Flow {
     crown: f32 = 0.0
     shade: f32 = 0.0
     rule: f32 = 0.0
+    said: f32 = 0.0
 }
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
@@ -139,7 +140,7 @@ fn on(yes: bool) -> f32 { if yes { 1.0 } else { 0.0 } }
 fn App.move_on(mut a: App) {
     let t = a.passed
     a.shade_crown()
-    a.flow.menu = glide(a.flow.menu, on(a.screen is .Menu), t, 0.08)
+    a.flow.menu = glide(a.flow.menu, on(a.screen is .Menu && !a.leaves()), t, 0.08)
     a.flow.strip = glide(a.flow.strip, on(a.screen is .Menu && a.opened), t, 0.1)
     a.flow.solo = glide(a.flow.solo, on(a.lining), t, 0.1)
     a.flow.select = glide(a.flow.select, on(a.screen is .Select), t, 0.1)
@@ -156,6 +157,7 @@ fn App.move_on(mut a: App) {
     a.flow.spread = glide(a.flow.spread, 1.0, t, 0.08)
     a.flow.piles = glide(a.flow.piles, on(a.panel is .Piles), t, 0.07)
     a.flow.radio = glide(a.flow.radio, on(a.panel is .Radio), t, 0.07)
+    a.flow.said = glide(a.flow.said, on(a.telling()), t, 0.06)
     a.flow.tunes = glide(a.flow.tunes, on(a.listed), t, 0.08)
     a.flow.asks = glide(a.flow.asks, on(a.retro() && a.panel is .Quit | .Deeds | .Doom | .Sure), t, 0.08)
     a.flow.quit = glide(a.flow.quit, on(a.panel is .Quit | .Sure && !a.retro()), t, 0.07)

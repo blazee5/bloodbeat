@@ -93,6 +93,8 @@ fn Paint.step_in(mut c: Paint, s: Sheet, gone: f64, n: u64) {
     c.slide = P { x: (k - 1.0) * 60.0 * s.k }
 }
 
+fn Paint.head_in(mut c: Paint, s: Sheet, gone: f64) { c.slide = P { y: (arrives(gone, 0.0, 0.5) - 1.0) * 100.0 * s.k } }
+
 fn added(n: u64, gone: f64) -> u64 { rolled_to(n, rushed(((gone - 0.1) / ADDING).clamp(0.0, 1.0).to_f32()).to_f64()) }
 
 fn App.draw_number(a: App, mut c: Paint, s: Sheet, text: str, x: f32, y: f32, k: f32) needs { Mac } {
@@ -221,6 +223,7 @@ fn App.draw_flat(a: App, mut c: Paint, s: Sheet, d: Dye, gone: f64) needs { Mac 
     c.veil = 1.0
     c.slide = P {}
     a.draw_grade(mut c, s, d, gone - STAMPS, 320.0)
+    c.head_in(s, gone)
     c.plate(s.area(0.0, -300.0, s.w, 396.0), 0.0, d.top)
     c.plate(s.area(0.0, 96.0 - THREAD / 2.0, s.w, THREAD), 0.0, d.line)
 }
@@ -242,6 +245,7 @@ fn App.draw_podium(a: App, mut c: Paint, now: f64) needs { Mac } {
     c.cut(s, "Beatmap by ${song.mapper}", 6.0, 46.0, 20.5, .Plain, WHITE, room)
     c.cut(s, a.told_play(), 6.0, 69.0, 20.5, .Plain, WHITE, room)
     if title is .Some(p) { c.pin(p, s.at(s.w - 32.0, 0.0), P { x: 1.0 }, s.k, WHITE) }
+    c.slide = P {}
     c.veil = arrives(gone, STAMPS + 0.2, 0.4)
     a.draw_badges(mut c, a.play.game.map.mods, s.at(s.w - 64.0, 416.0), s.k, -1.0, 420.0 * s.k)
     c.veil = 1.0

@@ -14,20 +14,20 @@ const GUTTER: f32 = 44.0
 const NOTCHES: f32 = 112.0
 const LINE_TALL: f32 = 38.0
 const MOST_TINTS: u64 = 8
-const DIALS_OF: [[Blank; 8]; 4] = [[.Size, .Approach, .Hard, .Drain, .Multiplier, .Ticks, .Lean, .Tint], [.Hard, .Drain, .Multiplier, .Ticks, .At, .At, .At, .At], [.Size, .Approach, .Drain, .Multiplier, .Ticks, .Tint, .At, .At], [.Size, .Hard, .Drain, .At, .At, .At, .At, .At]]
+const DIALS_OF: [[Gap; 8]; 4] = [[.Size, .Approach, .Hard, .Drain, .Multiplier, .Ticks, .Lean, .Tint], [.Hard, .Drain, .Multiplier, .Ticks, .At, .At, .At, .At], [.Size, .Approach, .Drain, .Multiplier, .Ticks, .Tint, .At, .At], [.Size, .Hard, .Drain, .At, .At, .At, .At, .At]]
 const GRIDS: [f32; 5] = [0.0, 4.0, 8.0, 16.0, 32.0]
 
-@derive(Copy, Eq) pub enum Blank { Title, OwnTitle, Artist, OwnArtist, Mapper, Name, Source, Tags, Size, Approach, Hard, Drain, Multiplier, Ticks, Lean, Tint, At, Beat, Meter, Speed, Volume, Custom, Side(bool), Edge(bool), Worth(u64), Laps }
+@derive(Copy, Eq) pub enum Gap { Title, OwnTitle, Artist, OwnArtist, Mapper, Name, Source, Tags, Size, Approach, Hard, Drain, Multiplier, Ticks, Lean, Tint, At, Beat, Meter, Speed, Volume, Custom, Side(bool), Edge(bool), Worth(u64), Laps }
 
-@derive(Copy, Eq) pub enum Act { Leave, Desk(Desk), Undo, Redo, Save, Pack, Try, Roll, Pace(u64), Tool(Tool), Fresh, Ring(u8), Rim, Mode(u64), Tint(u64), MoreTints, Doom, Drown, Binds, Stock(bool), Spaced, Grid, Divide(bool), Space(bool), Zoom(bool), Rest, Fill(Blank), Nudge(Blank, bool), Slip(Blank), Pick(u64), Add(bool), Drop, Here, Kiai, Tap, Ticks, Preview, Level(bool), Files, Keep, Lose, Stay, Cast(u64), Turn(u64), Skill(u64), Strike, Raise(bool), Layer, Hold, Share, Cover, Bound(bool), Ease(bool), Effect, Flag(bool) }
+@derive(Copy, Eq) pub enum Act { Leave, Desk(Desk), Undo, Redo, Save, Pack, Try, Roll, Pace(u64), Tool(Tool), Fresh, Ring(u8), Rim, Mode(u64), Tint(u64), MoreTints, Doom, Drown, Binds, Stock(bool), Spaced, Grid, Divide(bool), Space(bool), Zoom(bool), Rest, Fill(Gap), Nudge(Gap, bool), Slip(Gap), Pick(u64), Add(bool), Drop, Here, Kiai, Tap, Ticks, Preview, Level(bool), Files, Keep, Lose, Stay, Cast(u64), Turn(u64), Skill(u64), Strike, Raise(bool), Layer, Hold, Share, Cover, Bound(bool), Ease(bool), Effect, Flag(bool) }
 
 @derive(Copy, Eq) pub enum Mould { Plain, Tab, Tool, Bare, Solid, Flip, Cycle, Part, Slip, Less }
 
 pub struct Lever { act: Act, area: Area, word: str = "", icon: u32 = 0, on: bool = false, name: str = "", told: str = "", idle: bool = false, mould: Mould = .Plain, tone: u32 = ROSE, tip: str = "" }
 
-pub struct Scale { blank: Blank, name: str, room: str, key: str, low: f64, high: f64, step: f64, usual: f64 }
+pub struct Scale { blank: Gap, name: str, room: str, key: str, low: f64, high: f64, step: f64, usual: f64 }
 
-const WORDS: [(Blank, str, str); 8] = [(.Artist, "Artist", "Artist"), (.OwnArtist, "Artist, original", "ArtistUnicode"), (.Title, "Title", "Title"), (.OwnTitle, "Title, original", "TitleUnicode"), (.Mapper, "Creator", "Creator"), (.Name, "Difficulty name", "Version"), (.Source, "Source", "Source"), (.Tags, "Tags", "Tags")]
+const WORDS: [(Gap, str, str); 8] = [(.Artist, "Artist", "Artist"), (.OwnArtist, "Artist, original", "ArtistUnicode"), (.Title, "Title", "Title"), (.OwnTitle, "Title, original", "TitleUnicode"), (.Mapper, "Creator", "Creator"), (.Name, "Difficulty name", "Version"), (.Source, "Source", "Source"), (.Tags, "Tags", "Tags")]
 
 const SCALES: [Scale; 7] = [
     Scale { blank: .Size, name: "Circle size", room: "[Difficulty]", key: "CircleSize", low: 0.0, high: 10.0, step: 0.1, usual: 5.0 },
@@ -39,7 +39,7 @@ const SCALES: [Scale; 7] = [
     Scale { blank: .Lean, name: "Stack leniency", room: "[General]", key: "StackLeniency", low: 0.0, high: 1.0, step: 0.1, usual: 0.7 },
 ]
 
-const PEG_BLANKS: [(Blank, str); 6] = [(.At, "Time, ms"), (.Beat, "BPM"), (.Meter, "Beats in a bar"), (.Speed, "Slider speed"), (.Volume, "Volume, %"), (.Custom, "Sample index")]
+const PEG_BLANKS: [(Gap, str); 6] = [(.At, "Time, ms"), (.Beat, "BPM"), (.Meter, "Beats in a bar"), (.Speed, "Slider speed"), (.Volume, "Volume, %"), (.Custom, "Sample index")]
 
 fn ruler_area(r: Room) -> Area { Area { x: 0.0, y: CAPTION, w: r.w, h: RULER } }
 
@@ -77,14 +77,14 @@ fn pegs_area(r: Room) -> Area {
     Area { x: box.x, y: box.y + 46.0, w: box.w, h: box.h - 46.0 }
 }
 
-fn App.scale_of(a: App, b: Blank) -> Option<Scale> {
+fn App.scale_of(a: App, b: Gap) -> Option<Scale> {
     for s in SCALES { if s.blank == b { return .Some(if b is .Size && a.edit.craft.mode == MANIA { Scale { name: "Keys", low: 1.0, high: 18.0, step: 1.0, ..s.clone() } } else { s.clone() }) } }
     .None
 }
 
-fn App.dials_shown(a: App) -> Vec<Blank> { [b for b in DIALS_OF[a.edit.craft.mode] if !(b is .At)] }
+fn App.dials_shown(a: App) -> Vec<Gap> { [b for b in DIALS_OF[a.edit.craft.mode] if !(b is .At)] }
 
-fn App.told_blank(a: App, b: Blank) -> str {
+fn App.told_blank(a: App, b: Gap) -> str {
     for (one, _, key) in WORDS { if one == b { return a.edit.craft.told("[Metadata]", key) } }
     if b is .Side(_) | .Edge(_) | .Worth(_) | .Laps { return a.told_design(b) }
     if b is .Tint {
@@ -136,7 +136,7 @@ pub fn trimmed(v: f64, places: u64) -> str {
     if out.ends_with(".") { out[..out.len() - 1].clone() } else { out }
 }
 
-fn App.fill_blank(mut a: App, b: Blank, text: str) -> bool needs { Mac } {
+fn App.fill_blank(mut a: App, b: Gap, text: str) -> bool needs { Mac } {
     for (one, _, key) in WORDS {
         if one == b {
             a.edit.craft.tell("[Metadata]", key, text.trim())
@@ -183,7 +183,7 @@ fn App.follow_beat(mut a: App, i: u64, old: Peg) {
     a.edit.peg = a.edit.craft.peg_at(at, red) ?? i
 }
 
-fn App.nudge_blank(mut a: App, b: Blank, up: bool) needs { Mac } {
+fn App.nudge_blank(mut a: App, b: Gap, up: bool) needs { Mac } {
     let step = if a.scale_of(b) is .Some(s) { s.step } else { match b { .Speed => 0.1, .Volume => 5.0, _ => 1.0 } }
     let now = std.num.parse_f64(a.told_blank(b)) catch { std.Malformed { .. } => return }
     let _ = a.fill_blank(b, "${now + (if up { step } else { -step })}")
@@ -197,14 +197,19 @@ fn App.end_typing(mut a: App) needs { Mac } {
     a.carved()
 }
 
-fn App.start_typing(mut a: App, b: Blank) needs { Mac } {
+fn App.start_typing(mut a: App, b: Gap) needs { Mac } {
     a.end_typing()
     a.edit.draft = a.told_blank(b)
     a.edit.blank = .Some(b)
+    a.quill.of = .None
+    a.quill.mind(.Draft, a.edit.draft, a.now)
+    for w in WORDS { if w.0 == b { return } }
+    a.quill.put(0, false)
+    a.quill.put(a.edit.draft.len(), true)
 }
 
-fn App.next_blank(a: App, b: Blank, back: bool) -> Blank {
-    let all: Vec<Blank> = if a.edit.desk is .Timing { a.peg_blanks() } else if a.edit.desk is .Design { a.design_blanks() } else { [w.0 for w in WORDS] }
+fn App.next_blank(a: App, b: Gap, back: bool) -> Gap {
+    let all: Vec<Gap> = if a.edit.desk is .Timing { a.peg_blanks() } else if a.edit.desk is .Design { a.design_blanks() } else { [w.0 for w in WORDS] }
     if a.edit.desk is .Setup { for one in a.dials_shown() { if !(one is .Tint) { all.push(one) } } }
     for i in 0..all.len() { if all[i] == b { return all[(i + (if back { all.len() - 1 } else { 1 })) % all.len()] } }
     b
@@ -216,12 +221,12 @@ fn App.peg_now(a: App) -> u64 {
     out
 }
 
-fn App.peg_blanks(a: App) -> Vec<Blank> {
+fn App.peg_blanks(a: App) -> Vec<Gap> {
     if a.edit.peg >= a.edit.craft.marks.len() { return [] }
     if a.edit.craft.marks[a.edit.peg].red { [.At, .Beat, .Meter, .Volume, .Custom] } else { [.At, .Speed, .Volume, .Custom] }
 }
 
-fn App.blank_levers(a: App, mut out: Vec<Lever>, b: Blank, move name: str, box: Area, y: f32, turns: bool) {
+fn App.blank_levers(a: App, mut out: Vec<Lever>, b: Gap, move name: str, box: Area, y: f32, turns: bool) {
     let x = box.x + 140.0
     let slips = turns && a.scale_of(b) is .Some(_) && !(b is .Size && a.edit.craft.mode == MANIA)
     if slips { out.push(Lever { act: .Slip(b), area: Area { x, y, w: box.w - 212.0, h: 32.0 }, mould: .Slip }) }
@@ -237,7 +242,7 @@ fn App.share_of(a: App, s: Scale) -> f32 {
     ((v - s.low) / (s.high - s.low)).clamp(0.0, 1.0).to_f32()
 }
 
-fn App.slip(mut a: App, b: Blank) needs { Mac } {
+fn App.slip(mut a: App, b: Gap) needs { Mac } {
     let .Some(s) = a.scale_of(b) else { return }
     for l in a.levers(a.room) {
         if l.act != .Slip(b) { continue }
@@ -526,15 +531,9 @@ fn App.act_on(mut a: App, act: Act, when: f64) needs { Mac, std.sys.Fs } {
         .Files => Mac.pick(0),
         .Keep => {
             a.edit.asks = false
-            if a.save_bench() {
-                a.quit = a.edit.quits
-                a.leave_bench(true)
-            }
+            if a.save_bench() { a.part_bench() }
         }
-        .Lose => {
-            a.quit = a.edit.quits
-            a.leave_bench(true)
-        }
+        .Lose => a.part_bench(),
         .Stay => {
             a.edit.asks = false
             a.edit.quits = false

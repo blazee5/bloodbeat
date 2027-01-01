@@ -180,7 +180,7 @@ fn App.draw_direct_head(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     let from = x + measure("Search: ", s.letter(16.0), .Bold) / s.k + 2.0
     let room = field.w / s.k - (from - x) - 50.0
     c.words(s, "Search:", x, y, 16.0, .Bold, d.hunt, 0.0)
-    if a.market.text.is_empty() { c.words(s, "type to search!", from, y, 16.0, .Bold, faded(WHITE, 0.7), 0.0) } else { c.cut(s, a.market.text, from, y, 16.0, .Bold, WHITE, room) }
+    a.draw_text(mut c, .Market, "type to search!", s.at(from, y), Typeface { size: s.letter(16.0), weight: .Bold, hint: .Bold, faint: faded(WHITE, 0.7), mark: faded(BLUSH, 0.55) }, room * s.k)
     if a.market.waits { c.wait_sign(P { x: field.x + field.w - 18.0 * s.k, y: y * s.k }, 8.0 * s.k, a.now, WHITE) }
     let .Some(i) = a.market.fold else { return }
     let all = direct_names(i)

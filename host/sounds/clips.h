@@ -81,6 +81,12 @@ static const uint8_t WELCOME_LAZER[] = {
 static const uint8_t WELCOME_STABLE[] = {
 #embed "welcome/stable.wav"
 };
+static const uint8_t GOODBYE_LAZER[] = {
+#embed "goodbye/lazer.wav"
+};
+static const uint8_t GOODBYE_STABLE[] = {
+#embed "goodbye/stable.wav"
+};
 static const struct { const uint8_t *wav; size_t size; } CLIPS[] = {
     { WOOD_HOVER, sizeof WOOD_HOVER },
     { WOOD_PRESS, sizeof WOOD_PRESS },
@@ -108,6 +114,8 @@ static const struct { const uint8_t *wav; size_t size; } CLIPS[] = {
     { WATER_BEGIN, sizeof WATER_BEGIN },
     { WELCOME_LAZER, sizeof WELCOME_LAZER },
     { WELCOME_STABLE, sizeof WELCOME_STABLE },
+    { GOODBYE_LAZER, sizeof GOODBYE_LAZER },
+    { GOODBYE_STABLE, sizeof GOODBYE_STABLE },
 };
 enum { WAV_SIDES = 22, WAV_HEAD = 44, CLIP_RATE = 48000 };
 

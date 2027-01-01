@@ -1,0 +1,33 @@
+namespace bloosu
+
+fn App.seen_after(mut a: App, long: f64) -> f32 {
+    for _ in 0..(long / 0.01).to_u64() {
+        a.now += 0.01
+        a.passed = 0.01
+        a.move_on()
+    }
+    a.flow.said
+}
+
+test "a message comes in, stays while it is read and goes away" {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Menu, said: "saved", said_at: 10.0, now: 10.0 }
+    let early = a.seen_after(0.05)
+    assert early > 0.0 && early < 0.9
+    assert a.seen_after(0.6) == 1.0
+    assert a.seen_after(2.0) == 0.0
+}
+
+test "a message which changes while it is shown does not blink" {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Menu, said: "offset 1", said_at: 10.0, now: 10.0 }
+    let _ = a.seen_after(1.0)
+    a.said_at = a.now
+    assert a.seen_after(0.02) == 1.0
+}
+
+test "the results are awake until the message is gone" {
+    provide { Mac } {
+        let a = App { home: "", play: Play.new(Beatmap {}), screen: .Results }
+        a.say("the replay is in the folder of the exports")
+        assert a.awake > a.told_by()
+    }
+}

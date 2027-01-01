@@ -11,7 +11,7 @@ const LONGEST_MAP: f64 = 600000.0
 
 @derive(Copy, Eq) pub enum Tool { Choose, Circle, Slider, Spinner }
 
-@derive(Copy, Eq) pub enum Drag { None, Box(P), Notes(P, P), Bend(u64), Time(f64, f64), Tail, Fall(f64, f64, u64), Reach, Pull, Pan(f32, f64), Seek, Decor(P, bool), Way(bool), Dial(Blank) }
+@derive(Copy, Eq) pub enum Drag { None, Box(P), Notes(P, P), Bend(u64), Time(f64, f64), Tail, Fall(f64, f64, u64), Reach, Pull, Pan(f32, f64), Seek, Decor(P, bool), Way(bool), Dial(Gap) }
 
 pub struct Bench {
     craft: Craft = Craft {}
@@ -19,8 +19,8 @@ pub struct Bench {
     file: str = ""
     text: str = ""
     saved: str = ""
-    past: Vec<Stride> = []
-    later: Vec<Stride> = []
+    past: Vec<Tread> = []
+    later: Vec<Tread> = []
     at: f64 = 0.0
     rolls: bool = false
     pace: u64 = 3
@@ -46,7 +46,7 @@ pub struct Bench {
     node: Option<u64> = .None
     tapped: Option<u64> = .None
     peg: u64 = NOWHERE
-    blank: Option<Blank> = .None
+    blank: Option<Gap> = .None
     draft: str = ""
     asks: bool = false
     taps: Vec<f64> = []
@@ -186,7 +186,7 @@ fn App.mend(mut a: App) needs { Mac } {
         a.edit.torn = a.edit.osb != a.edit.osb_saved
     }
     if text == a.edit.text && graft is .None { return }
-    a.edit.past.push(Stride { text: std.mem.replace(mut a.edit.text, text), graft })
+    a.edit.past.push(Tread { text: std.mem.replace(mut a.edit.text, text), graft })
     if a.edit.past.len() > PAST_STEPS { a.edit.past = a.edit.past.slice(1, a.edit.past.len()) }
     a.edit.later = []
 }
@@ -197,7 +197,7 @@ fn App.step_back(mut a: App, ahead: bool) needs { Mac } {
         a.say("this step can no longer be read")
         return
     } }
-    let now = Stride { text: std.mem.replace(mut a.edit.text, next.text.clone()) }
+    let now = Tread { text: std.mem.replace(mut a.edit.text, next.text.clone()) }
     if next.graft is .Some(g) {
         let (osb, back) = g.turned(a.edit.osb)
         a.edit.osb = osb
@@ -381,6 +381,12 @@ fn App.leave_bench(mut a: App, sure: bool) needs { Mac, std.sys.Fs } {
     let (song, chart) = (a.song, a.chart)
     a.choose(song, chart)
     a.go(.Select)
+}
+
+fn App.part_bench(mut a: App) needs { Mac, std.sys.Fs } {
+    let quits = a.edit.quits
+    a.leave_bench(true)
+    if quits { a.say_bye() }
 }
 
 fn App.relist(mut a: App, dir: str, file: str) -> bool needs { Mac, std.sys.Fs } {

@@ -159,6 +159,9 @@ pub struct App {
     intro: Intro = Intro {}
     muffled: Muffle = Muffle {}
     parting: Option<f64> = .None
+    farewell: Farewell = Farewell {}
+    quill: Quill = Quill {}
+    ghost: Ghost = Ghost {}
     said: str = ""
     said_at: f64 = -100.0
     rates: Map<str, Rate> = Map.new()
@@ -245,6 +248,14 @@ const COUNTDOWN: f64 = 2.4
 
 fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catch { std.sys.IoError { .. } => a.say("cannot save settings in ${folder(a.home)}") } }
 
+fn App.keep_last(mut a: App) needs { Mac, std.sys.Fs } {
+    let full = Mac.full(2) == 1
+    if full == a.settings.full && !a.loud.unsaved { return }
+    a.settings.full = full
+    a.loud.unsaved = false
+    a.keep()
+}
+
 pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
     a.wears_at = std.f64.INFINITY
     a.look = Look { colours: REDS.to_vec() }
@@ -263,6 +274,7 @@ pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
 fn App.say(mut a: App, text: str) needs { Mac } {
     a.said = text.clone()
     a.said_at = Mac.now()
+    a.awake = a.awake.max(a.told_by() + 0.4)
 }
 
 fn App.catch_mouse(a: App) needs { Mac } { Mac.aim(1, if a.settings.raw { a.settings.sense.to_f32() } else { 0.0 }) }
@@ -274,7 +286,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
         a.quick = 1.0
         a.play_song(Mac.song_at(Mac.now()), a.play.game.map.mods, a.rate())
     }
-    if a.screen is .Play && (screen is .Play || a.play.board.covers || !a.play.game.map.film.is_empty()) { a.dark = Mac.now() }
+    if a.screen is .Play && (screen is .Play || a.play.board.covers || !a.play.game.map.film.is_empty()) { a.dark = Mac.now() } else { a.haunt(screen) }
     a.screen = screen
     a.parting = .None
     a.panel = .None
@@ -730,7 +742,7 @@ fn App.take_touch(mut a: App, given: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.take_still()
         return
     }
-    if a.touch_crown(t, r) || a.touch_keys(t, r) || a.touch_sorting(t, r) || a.touch_meters(t, r) { return }
+    if a.touch_farewell(t, r) || a.touch_text(t, r) || a.touch_crown(t, r) || a.touch_keys(t, r) || a.touch_sorting(t, r) || a.touch_meters(t, r) { return }
     if a.screen is .Select && was > r.w / 2.0 && a.pointer.x <= r.w / 2.0 { a.come_back() }
     if a.screen is .Menu | .Load | .Results && !(a.panel is .None) && a.touch_panel(t, r) { return }
     match a.screen {
@@ -847,6 +859,7 @@ fn App.store(mut a: App) needs { Mac, std.sys.Fs } {
 }
 
 pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.sys.Fs } {
+    a.keep_frame(mut c)
     c.start()
     a.crop(mut c)
     a.fit(c.room)
@@ -879,6 +892,8 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     if a.screen is .Load && a.lingers(c.room, now) { a.since = a.since.max(now - LOADING + PARTING) }
     if a.screen is .Load && a.parting is .None && now - a.since > LOADING - FADES_OUT && a.play.album.waits.is_empty() { a.parting = .Some(now) }
     a.muffle()
+    a.tick_farewell(c.room)
+    a.tick_text()
     if a.parting is .Some(from) && now - from >= FADES_OUT { a.launch() }
     a.listen()
     a.carry_mark(c.room)
@@ -902,6 +917,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.tick_meters()
     a.tell_still()
     if a.screen is .Select { a.dress(c.room) }
+    a.raise_ghost()
     match a.screen {
         .Intro => a.draw_intro(mut c),
         .Menu | .Select | .Load => a.draw_lobby(mut c),
@@ -915,24 +931,11 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         }
         .Edit => a.tick_bench(mut c, now, due),
     }
+    a.draw_ghost(mut c)
     let shade = 1.0 - ((now - a.dark) / 0.25).clamp(0.0, 1.0)
     if shade > 0.0 { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(0xFF000000, shade.to_f32())) }
     a.draw_flare(mut c)
-    let told = now - a.said_at
-    let stays = (a.said.len().to_f64() * 0.04).max(1.4)
-    if told < stays && !(a.screen is .Intro) {
-        let alpha = ((stays - told) / 0.3).min(1.0).to_f32()
-        if a.retro() {
-            let k = c.room.sheet().k
-            c.plate(Area { x: 0.0, y: c.room.h / 2.0 - 36.0 * k, w: c.room.w, h: 72.0 * k }, 0.0, faded(0xD8000000, alpha))
-            c.write(a.said, P { x: c.room.w / 2.0, y: c.room.h / 2.0 }, 30.0 * k, .Plain, faded(WHITE, alpha), 0.5)
-        } else {
-        let wide = measure(a.said, 15.0, .Bold) + 40.0
-        let y = if a.screen is .Edit { CAPTION + RULER + 10.0 } else { 64.0 }
-        c.plate(Area { x: (c.room.w - wide) / 2.0, y, w: wide, h: 40.0 }, 20.0, faded(0xE8202026, alpha))
-        c.write(a.said, P { x: c.room.w / 2.0, y: y + 20.0 }, 15.0, .Bold, faded(WHITE, alpha), 0.5)
-        }
-    }
+    a.draw_said(mut c)
     a.draw_meters(mut c)
     if a.settings.fps { a.draw_meter(mut c, now, gone) }
     a.move_hand()
@@ -1211,7 +1214,8 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
         for _ in 0..HEAVY { hands.push_linear(fork { w.serve(heavy, news) }) }
         loop {
             let flags = Mac.wait()
-            if (flags & CLOSED != 0 || a.quit) && !a.holds_work() { break }
+            if flags & CLOSED != 0 && !a.holds_work() { a.say_bye() }
+            if a.quit && !a.holds_work() || a.farewell_part(Mac.now()) >= 1.0 { break }
             if flags & TOUCHED != 0 { a.stir(Mac.now()) }
             Mac.size(mut c.room)
             a.crop(mut c)
@@ -1235,11 +1239,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     swift.release()
     heavy.release()
     news.release()
-    let full = Mac.full(2) == 1
-    if full != a.settings.full || a.loud.unsaved {
-        a.settings.full = full
-        a.keep()
-    }
+    a.keep_last()
     Mac.audio_close()
     if measured { std.sys.Stdio.eprintln(report()) }
     if a.herald.errand is .Done {

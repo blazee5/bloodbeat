@@ -16,7 +16,7 @@ pub struct Stunt { row: u64, deep: u64, cells: Vec<str>, lead: f64 = 0.0 }
 
 pub struct Graft { at: u64, cut: str, put: str }
 
-pub struct Stride { text: str, graft: Option<Graft> = .None }
+pub struct Tread { text: str, graft: Option<Graft> = .None }
 
 pub fn pages_of(text: str) -> Vec<Page> {
     let out: Vec<Page> = []

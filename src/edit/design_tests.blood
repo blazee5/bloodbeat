@@ -53,7 +53,7 @@ fn stage_spot(x: f32, y: f32) -> P { theatre(BENCH_ROOM).seen(P { x, y }) }
 
 fn App.cast_paths(a: App) -> Vec<str> { [d.path.clone() for d in a.edit.decors] }
 
-fn App.types(mut a: App, b: Blank, text: str) -> bool needs { Mac } {
+fn App.types(mut a: App, b: Gap, text: str) -> bool needs { Mac } {
     let ok = a.fill_blank(b, text)
     a.carved()
     ok

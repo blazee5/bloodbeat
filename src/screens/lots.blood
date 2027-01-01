@@ -115,9 +115,7 @@ fn App.draw_market_head(a: App, mut c: Paint, box: Area) needs { Mac } {
     let field = Area { x: box.x + 24.0, y: box.y + 60.0, w: box.w - 48.0, h: 40.0 }
     let y = field.y + 20.0
     c.plate(field, 8.0, DEEP)
-    let shown = fitted(a.market.text, 16.0, .Bold, field.w - 80.0)
-    if a.market.text.is_empty() { c.write("type in keywords...", P { x: field.x + 16.0, y }, 16.0, .Plain, faded(WHITE, 0.45), 0.0) } else { c.write(shown, P { x: field.x + 16.0, y }, 16.0, .Bold, WHITE, 0.0) }
-    if (a.now * 1.6).fract() < 0.6 { c.plate(Area { x: field.x + 14.0 + measure(shown, 16.0, .Bold), y: y - 10.0, w: 2.0, h: 20.0 }, 1.0, WHITE) }
+    a.draw_text(mut c, .Market, "type in keywords...", P { x: field.x + 16.0, y }, Typeface { size: 16.0, weight: .Bold, faint: faded(WHITE, 0.45), mark: faded(ROSE, 0.55) }, field.w - 80.0)
     if a.market.waits { c.wait_sign(P { x: field.x + field.w - 22.0, y }, 9.0, a.now, WHITE) } else { c.icon(ICON_SEARCH, P { x: field.x + field.w - 22.0, y }, 17.0, faded(WHITE, 0.7)) }
     let w = a.market.wish
     for (id, top, title, names) in market_rows() {

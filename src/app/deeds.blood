@@ -160,7 +160,7 @@ fn App.do_deed(mut a: App, d: Deed) needs { Mac, std.sys.Fs } {
         .Doom => a.toggle_panel(.Doom),
         .Yes => {
             if a.panel is .Quit {
-                a.quit = true
+                a.say_bye()
                 return
             }
             a.panel = .None

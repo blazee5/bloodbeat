@@ -215,7 +215,7 @@ test "Esc undoes one thing at a time and asks before unsaved work is lost" {
         a.quit = true
         assert a.holds_work() && !a.quit && a.edit.asks
         a.does(.Lose)
-        assert a.quit && a.screen is .Select && !a.holds_work()
+        assert a.leaves() && a.screen is .Menu && !a.holds_work()
         assert std.sys.Fs.read_text("/home/Bloosu/Songs/mine/a.osu")? == TINY_MAP
     }
 }
@@ -298,6 +298,35 @@ test "a changed name is kept on Enter and forgotten on Esc" {
             a.key(end, 0)
             assert a.edit.craft.told("[Metadata]", "Title") == name && a.screen is .Edit
         }
+    }
+}
+
+test "fields of the editor are written in like every other field" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        a.key(F1, 0)
+        a.does(.Fill(.Size))
+        for c in "72".chars() { a.take_touch(Touch { kind: TYPED, code: c }, BENCH_ROOM) }
+        a.key(BACKSPACE, 0)
+        a.key(ENTER, 0)
+        assert a.edit.craft.told("[Difficulty]", "CircleSize") == "7"
+        a.does(.Fill(.Title))
+        a.key(HOME, 0)
+        a.take_touch(Touch { kind: TYPED, code: 65 }, BENCH_ROOM)
+        assert a.edit.draft == "AOne"
+        a.key(KEY_A, CTRL)
+        a.take_touch(Touch { kind: TYPED, code: 66 }, BENCH_ROOM)
+        a.key(ENTER, 0)
+        assert a.edit.craft.told("[Metadata]", "Title") == "B" && a.edit.craft.chosen().is_empty()
+    }
+}
+
+test "closing the window from the editor says goodbye when nothing is unsaved" {
+    provide { std.sys.MemFs, Mac } {
+        let a = mine()?
+        assert !a.holds_work()
+        a.say_bye()
+        assert a.leaves() && !a.quit && a.screen is .Menu
     }
 }
 

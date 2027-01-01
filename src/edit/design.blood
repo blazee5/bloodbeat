@@ -396,7 +396,7 @@ fn Stunt.tone(s: Stunt, end: bool) -> u32 {
     out
 }
 
-fn App.told_design(a: App, b: Blank) -> str {
+fn App.told_design(a: App, b: Gap) -> str {
     let i = a.star() ?? return ""
     if b is .Side(down) { return neat((if down { a.edit.decors[i].at.y } else { a.edit.decors[i].at.x }).to_f64()) }
     let .Some(s) = a.stunt_now() else { return "" }
@@ -412,7 +412,7 @@ fn App.told_design(a: App, b: Blank) -> str {
     }
 }
 
-fn App.fill_design(mut a: App, b: Blank, text: str) -> bool {
+fn App.fill_design(mut a: App, b: Gap, text: str) -> bool {
     let i = a.star() ?? return false
     if b is .Worth(k) && a.stunt_now() is .Some(s) && s.cells[0] == "C" {
         let tone = tone_in(text) ?? return false
@@ -449,9 +449,9 @@ fn App.fill_design(mut a: App, b: Blank, text: str) -> bool {
     true
 }
 
-fn App.design_blanks(a: App) -> Vec<Blank> {
+fn App.design_blanks(a: App) -> Vec<Gap> {
     if a.star() is .None { return [] }
-    let out: Vec<Blank> = [.Side(false), .Side(true)]
+    let out: Vec<Gap> = [.Side(false), .Side(true)]
     let .Some(s) = a.stunt_now() else { return out }
     if s.cells[0] == "T" { return out }
     out.push(.Edge(false))
@@ -535,7 +535,7 @@ fn App.side_levers(a: App, mut out: Vec<Lever>, box: Area) {
     out.push(Lever { act: .Ease(true), area: Area { x: box.x + box.w - 32.0, y, w: 30.0, h: 32.0 }, word: "+", told: EASES[std.num.min(s.cell_at(1).max(0.0).to_u64(), EASES.len() - 1)].clone(), mould: .Bare })
 }
 
-fn half_blank(mut out: Vec<Lever>, box: Area, y: f32, k: u64, b: Blank, move name: str) {
+fn half_blank(mut out: Vec<Lever>, box: Area, y: f32, k: u64, b: Gap, move name: str) {
     let half = (box.w - 6.0) / 2.0
     out.push(Lever { act: .Fill(b), area: Area { x: box.x + k.to_f32() * (half + 6.0), y: box.y + y, w: half, h: 30.0 }, name })
 }

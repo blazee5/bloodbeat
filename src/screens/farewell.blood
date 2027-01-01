@@ -1,0 +1,110 @@
+namespace bloosu
+
+const GOING: (f64, f64) = (3.0, 1.2)
+const HUSHES: f64 = 0.2
+const HUSHED: f64 = 0.03
+const HOLDING: f64 = 0.6
+const HOLD_DIMS: f32 = 0.7
+const HOLD_TICKS: f32 = 8.0
+const TURNS: f32 = 0.23
+const SHRINKS: f32 = 0.08
+const EXIT_PLATE: u64 = SPOT_STRIP + 5
+const EXIT_PLANK: u64 = SPOT_STRIP + 3
+
+@derive(Copy) pub struct Hold { code: u32, from: f64 }
+
+@derive(Copy) pub struct Farewell { at: Option<f64> = .None, held: Option<Hold> = .None, fill: f32 = 0.0 }
+
+pub fn left_of(gone: f64, long: f64, spoken: bool) -> f64 {
+    let k = (gone / long).clamp(0.0, 1.0)
+    if !spoken { return (1.0 - k) * (1.0 - k) }
+    if gone < HUSHES { return 1.0 - (1.0 - HUSHED) * (gone / HUSHES).max(0.0) }
+    let late = ((gone - HUSHES) / (long - HUSHES)).clamp(0.0, 1.0)
+    HUSHED * (1.0 - late * late)
+}
+
+pub fn Hold.part(h: Hold, now: f64) -> f32 { ((now - h.from) / HOLDING).clamp(0.0, 1.0).to_f32() }
+
+pub fn Farewell.fed(f: Farewell, now: f64, passed: f64) -> f32 { if f.held is .Some(h) { h.part(now) } else if f.at is .Some(_) { f.fill } else { glide(f.fill, 0.0, passed, 0.1) } }
+
+fn App.leaves(a: App) -> bool { a.farewell.at is .Some(_) }
+
+fn App.farewell_long(a: App) -> f64 { if a.settings.voices { GOING.0 } else { GOING.1 } }
+
+fn App.farewell_part(a: App, now: f64) -> f64 {
+    let .Some(at) = a.farewell.at else { return 0.0 }
+    ((now - at) / a.farewell_long()).clamp(0.0, 1.0)
+}
+
+fn App.farewell_song(a: App) -> f64 {
+    let held = 1.0 - (HOLD_DIMS * a.farewell.fill).to_f64()
+    let .Some(at) = a.farewell.at else { return held }
+    held.min(left_of(a.now - at, a.farewell_long(), a.settings.voices))
+}
+
+fn App.farewell_dark(a: App) -> f32 { (HOLD_DIMS * a.farewell.fill).max(soften((a.farewell_part(a.now) / 0.55).min(1.0).to_f32())) }
+
+fn App.farewell_mark(a: App) -> f32 { 1.0 - soften(((a.farewell_part(a.now) - 0.3) / 0.7).max(0.0).to_f32()) }
+
+fn App.say_bye(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.leaves() || a.screen is .Intro {
+        a.quit = true
+        return
+    }
+    a.keep_last()
+    if a.screen is .Edit { a.leave_bench(true) }
+    if !(a.screen is .Menu) { a.go(.Menu) }
+    a.panel = .None
+    a.opened = false
+    a.lining = false
+    a.farewell.held = .None
+    a.farewell.at = .Some(Mac.now())
+    if a.settings.voices { Mac.hit(if a.retro() { GOODBYE + 1 } else { GOODBYE }, (a.settings.interface * a.settings.master).to_f32(), 0.0, 0.0) }
+}
+
+fn App.exit_spot(a: App) -> u64 { if !a.retro() { EXIT_PLATE } else if a.lining { WARMS } else { EXIT_PLANK } }
+
+fn App.may_leave_by(a: App, code: u32, r: Room) -> bool {
+    if !(a.screen is .Menu) || !(a.panel is .None) { return false }
+    match code {
+        MOUSE => a.opened && a.spot_at(r) == .Some(a.exit_spot()),
+        KEY_Q => a.opened,
+        ESCAPE => if a.retro() { !a.lining } else { !a.opened },
+        _ => false,
+    }
+}
+
+fn App.touch_farewell(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    if a.leaves() { return true }
+    if t.kind == LOST { a.farewell.held = .None }
+    if t.kind == PRESSED && a.farewell.held is .None && a.may_leave_by(t.code, r) {
+        a.farewell.held = .Some(Hold { code: t.code, from: t.at - a.farewell.fill.to_f64() * HOLDING })
+        return true
+    }
+    let .Some(h) = a.farewell.held else { return false }
+    if t.kind == RELEASED && t.code == h.code {
+        a.farewell.held = .None
+        if a.may_leave_by(h.code, r) { if h.part(t.at) >= 1.0 { a.say_bye() } else { a.toggle_panel(.Quit) } }
+        return true
+    }
+    t.kind == PRESSED || t.kind == TYPED
+}
+
+fn App.tick_farewell(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    if a.farewell.held is .Some(h) && !a.may_leave_by(h.code, r) { a.farewell.held = .None }
+    let was = a.farewell.fill
+    a.farewell.fill = a.farewell.fed(a.now, a.passed)
+    let now = a.farewell.fill
+    if now > was && (now * HOLD_TICKS).floor() > (was * HOLD_TICKS).floor() && a.settings.interface > 0.0 { Mac.cry(NOTCH + a.settings.tone.to_u32() * TONES, (a.settings.interface * a.settings.master).to_f32(), 1.0 + 0.6 * now.to_f64()) }
+    if a.farewell.held is .Some(_) && now >= 1.0 { a.say_bye() }
+    if was > 0.0 || a.leaves() { Mac.song_volume(a.loudness()) }
+}
+
+fn App.shiver(a: App, id: u64) -> f32 { if id == a.exit_spot() { a.farewell.fill * (a.now * 70.0).sin().to_f32() } else { 0.0 } }
+
+fn App.filled(a: App, id: u64) -> f32 { if id == a.exit_spot() { a.farewell.fill } else { 0.0 } }
+
+fn App.draw_farewell(a: App, mut c: Paint) {
+    let k = a.farewell_dark()
+    if k > 0.0 { c.plate(Area { x: 0.0, y: -a.brow, w: c.room.w, h: c.room.h + a.brow }, 0.0, faded(0xFF000000, k)) }
+}

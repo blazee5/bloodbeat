@@ -61,9 +61,10 @@ fn Play.shade(p: Play, i: u64, at: f64) -> f32 {
 
 fn Play.dawn(p: Play, i: u64, at: f64, fade: f64) -> f32 {
     let o = p.game.map.objects[i]
+    if o.kind is .Spinner { return part_of(at, o.start - fade, fade) }
     let m = p.game.map.mods
     let come = at - o.start + o.preempt
-    if m.has(.SpinIn) && !(o.kind is .Spinner) && !p.first(i) { return if come >= 0.0 { 1.0 } else { 0.0 } }
+    if m.has(.SpinIn) && !p.first(i) { return if come >= 0.0 { 1.0 } else { 0.0 } }
     part_of(come, 0.0, fade)
 }
 

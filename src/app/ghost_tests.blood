@@ -1,0 +1,50 @@
+namespace bloosu
+
+fn after_play(kinds: Vec<u32>, solid: u64, screen: Screen) -> App {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Play, now: 10.0 }
+    a.haunt(screen)
+    a.screen = screen
+    a.ghost.last = [Inst { kind: k, fill: WHITE, edge: WHITE, q: 1.0 } for k in kinds]
+    a.ghost.solid = solid
+    a.raise_ghost()
+    a
+}
+
+fn App.haunting(mut a: App, now: f64) -> Vec<Inst> {
+    a.now = now
+    let c = Paint { items: [Inst { kind: COVER, fill: INK }] }
+    a.draw_ghost(mut c)
+    assert c.items[0].fill == INK
+    c.items.slice(1, c.items.len())
+}
+
+test "the last frame of a play melts over the results and then it is forgotten" {
+    let a = after_play([COVER, GLYPH], 2, .Results)
+    let (first, later) = (a.haunting(10.0), a.haunting(10.0 + HAUNTS / 2.0))
+    assert first.len() == 2 && first[0].fill == WHITE && first[1].fill == WHITE
+    assert later.len() == 2 && later[0].fill >> 24 < 128 && later[0].fill >> 24 > 0
+    assert a.haunting(10.0 + HAUNTS).is_empty() && a.ghost.left.is_empty()
+}
+
+test "the cursor and the messages above the screen do not stay behind in two places" {
+    assert after_play([COVER, GLYPH, ARC, ARC], 2, .Results).ghost.left.len() == 2
+}
+
+test "pictures which are closed with the play are not drawn after it" {
+    assert [i.kind for i in after_play([COVER, PICTURE, RIBBON, TORCH, GLYPH], 5, .Select).ghost.left] == [COVER, GLYPH]
+    assert [i.kind for i in after_play([COVER, PICTURE, RIBBON, TORCH, GLYPH], 5, .Results).ghost.left] == [COVER, PICTURE, RIBBON, GLYPH]
+}
+
+test "the menu and the song select pass into each other without a ghost" {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Menu }
+    a.haunt(.Select)
+    assert !a.ghost.due
+    a.haunt(.Play)
+    assert a.ghost.due
+}
+
+test "a slider fades with its body and keeps its shape" {
+    let (bone, body) = (Inst { kind: CAPSULE, q: 30.0, fill: WHITE }, Inst { kind: BODY, q: 0.8, fill: WHITE, a: 30.0 })
+    assert bone.thinned(0.5).q == 30.0
+    assert body.thinned(0.5).q == 0.4 && body.thinned(0.5).fill == WHITE && body.thinned(0.5).a == 30.0
+}

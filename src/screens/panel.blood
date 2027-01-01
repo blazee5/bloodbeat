@@ -222,7 +222,7 @@ fn App.set_figures(mut a: App) needs { Mac, std.sys.Fs } {
 fn App.touch_figures(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
     let .Some(text) = a.figures else { return false }
     if t.kind == TYPED {
-        if t.code >= 48 && t.code <= 57 && text.len() < 5 {
+        if t.code >= 48 && t.code <= 57 && text.len() < FIGURES {
             let next = text.clone()
             std.text.push_scalar(mut next, t.code)
             a.figures = .Some(next)
@@ -245,6 +245,7 @@ fn App.touch_figures(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
 }
 
 const CHANGING: f64 = 0.2
+const FIGURES: u64 = 5
 
 fn App.next_skin(mut a: App, up: bool) needs { Mac, std.sys.Fs } {
     let names: Vec<str> = [""]
@@ -464,7 +465,7 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
 
 const GREENS: Garb = Garb { raised: GREEN_HEAD, bright: GREEN_EDGE, deep: 0xFF1F2E20, live: GREEN_LIT }
 
-struct Face { garb: Garb = Garb {}, name: str, text: str, sliding: bool, share: Option<f32> = .None, yes: Option<f32> = .None, warm: f32, lit: bool = false, held: bool = false, drops: Option<bool> = .None, short: bool = false }
+struct Face { garb: Garb = Garb {}, name: str, text: str, sliding: bool, share: Option<f32> = .None, yes: Option<f32> = .None, warm: f32, lit: bool = false, held: bool = false, drops: Option<bool> = .None, short: bool = false, typed: bool = false }
 
 fn Paint.draw_revert(mut c: Paint, row: Area, pointer: P, g: Garb) needs { Mac } {
     let back = revert_area(row)
@@ -499,7 +500,7 @@ fn Paint.draw_dial(mut c: Paint, area: Area, f: Face) needs { Mac } {
     let side: f32 = if f.drops is .Some(_) { 20.0 } else { 0.0 }
     let wide = measure(shown, 13.0, .Bold) + 26.0 + side
     c.plate(Area { x: end - wide, y: y - 13.0, w: wide, h: 26.0 }, 7.0, if f.lit { f.garb.live } else { f.garb.bright })
-    c.write(shown, P { x: end - side / 2.0 - wide / 2.0, y }, 13.0, .Bold, WHITE, 0.5)
+    if !f.typed { c.write(shown, P { x: end - side / 2.0 - wide / 2.0, y }, 13.0, .Bold, WHITE, 0.5) }
     if f.drops is .Some(open) { c.chevron(P { x: end - 17.0, y }, 6.0, 2.0, if open { -std.f32.PI / 2.0 } else { std.f32.PI / 2.0 }, WHITE) }
 }
 
@@ -512,8 +513,9 @@ fn App.draw_line(a: App, mut c: Paint, l: Line) needs { Mac } {
     let waits = if a.waiting is .Some(id) { id == k.id } else { false }
     let held = if a.dragged is .Some(n) { n == l.at } else { false }
     let open = a.unfurled && a.unrolled == l.at
-    c.draw_dial(area, Face { name: k.name.clone(), text: if open && k.dial is .Skin { if a.sought.is_empty() { "type to search" } else { a.sought.clone() } } else { a.value_text(k) }, sliding, share, yes: if k.dial is .Flag { share } else { .None }, warm: a.heat(1000 + l.at).warm.max(on(l.at == a.row)), lit: waits, held, drops: if k.lists() { .Some(open) } else { .None }, short: k.typed() })
+    c.draw_dial(area, Face { name: k.name.clone(), text: if open && k.dial is .Skin { if a.sought.is_empty() { "type to search" } else { a.sought.clone() } } else { a.value_text(k) }, sliding, share, yes: if k.dial is .Flag { share } else { .None }, warm: a.heat(1000 + l.at).warm.max(on(l.at == a.row)), lit: waits, held, drops: if k.lists() { .Some(open) } else { .None }, short: k.typed(), typed: open && k.dial is .Skin })
     if k.typed() { a.draw_figures(mut c, area) }
+    if open && k.dial is .Skin { a.draw_text(mut c, .Sought, "type to search", P { x: area.x + area.w - 47.0 - measure(fitted(if a.sought.is_empty() { "type to search" } else { a.sought }, 13.0, .Bold, 180.0), 13.0, .Bold) / 2.0, y: area.y + area.h / 2.0 }, Typeface { size: 13.0, weight: .Bold, hint: .Bold, faint: faded(WHITE, 0.6), mark: faded(ROSE, 0.55), align: 0.5 }, 180.0) }
     a.draw_unrolled(mut c, l)
 }
 
@@ -521,12 +523,10 @@ fn App.draw_figures(a: App, mut c: Paint, row: Area) needs { Mac } {
     let (spot, old) = (a.figure_spot(row), a.retro())
     let (k, size): (f32, f32) = if old { (a.grow, c.room.sheet().letter(16.5)) } else { (1.0, 13.0) }
     let (face, live): (Weight, bool) = (if old { .Plain } else { .Bold }, a.figures.is_some())
-    let typed = a.figures ?? ""
-    let text = if !live { if old { "${a.settings.cap}" } else { "${a.settings.cap} fps" } } else if typed.is_empty() { "${a.settings.cap}" } else { typed }
     let (x, y) = (spot.x + spot.w / 2.0, spot.y + spot.h / 2.0)
-    c.frame(spot, if old { 0.0 } else { 7.0 }, if old { 0xE0000000 } else { DEEP }, if !live { faded(WHITE, if spot.holds(a.pointer) { 0.8 } else { 0.4 }) } else if old { BLUSH } else { ROSE }, 1.5 * k)
-    c.write(text, P { x, y }, size, face, if live && typed.is_empty() { faded(WHITE, 0.4) } else { WHITE }, 0.5)
-    if live { c.plate(Area { x: x + (if typed.is_empty() { -1.0 } else { measure(text, size, face) / 2.0 + 1.5 * k }), y: y - size * 0.55, w: 1.5 * k, h: size * 1.1 }, 0.0, WHITE) }
+    let tone = if old { BLUSH } else { ROSE }
+    c.frame(spot, if old { 0.0 } else { 7.0 }, if old { 0xE0000000 } else { DEEP }, if live { tone } else { faded(WHITE, if spot.holds(a.pointer) { 0.8 } else { 0.4 }) }, 1.5 * k)
+    if live { a.draw_text(mut c, .Figures, "${a.settings.cap}", P { x, y }, Typeface { size, weight: face, hint: face, faint: faded(WHITE, 0.4), mark: faded(tone, 0.55), align: 0.5 }, spot.w - 8.0 * k) } else { c.write(if old { "${a.settings.cap}" } else { "${a.settings.cap} fps" }, P { x, y }, size, face, WHITE, 0.5) }
 }
 
 fn App.draw_piece(a: App, mut c: Paint, p: Piece) needs { Mac } {
@@ -566,7 +566,7 @@ fn App.draw_options(a: App, mut c: Paint) needs { Mac } {
     c.write("Change the way Bloosu behaves", P { x: RAIL + 28.0, y: 68.0 }, 13.0, .Plain, ROSE, 0.0)
     let box = Area { x: RAIL + 28.0, y: 88.0, w: PANEL - RAIL - 42.0, h: 34.0 }
     c.plate(box, 8.0, DEEP)
-    if a.hunt.is_empty() { c.write("type to search", P { x: box.x + 14.0, y: box.y + 17.0 }, 14.0, .Plain, faded(WHITE, 0.45), 0.0) } else { c.write(fitted(a.hunt, 14.0, .Bold, box.w - 60.0), P { x: box.x + 14.0, y: box.y + 17.0 }, 14.0, .Bold, WHITE, 0.0) }
+    a.draw_text(mut c, .Hunt, "type to search", P { x: box.x + 14.0, y: box.y + 17.0 }, Typeface { size: 14.0, weight: .Bold, faint: faded(WHITE, 0.45), mark: faded(ROSE, 0.55) }, box.w - 60.0)
     c.icon(ICON_SEARCH, P { x: box.x + box.w - 18.0, y: box.y + 17.0 }, 15.0, faded(WHITE, 0.7))
     a.draw_rail(mut c, .Options)
     c.plate(Area { x: 0.0, y: 0.0, w: RAIL, h: r.h }, 0.0, DEEP)

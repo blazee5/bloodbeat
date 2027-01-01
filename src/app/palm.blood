@@ -81,7 +81,7 @@ fn App.move_hand(mut a: App) needs { Mac } {
         Mac.confine(if hemmed { 1 } else { 0 })
     }
     a.palm.flow(a.now, a.pointer, a.passed)
-    let seen = shows && Mac.hovers() != 0 && (a.retro() || a.now - a.palm.stirred < HAND_IDLE)
+    let seen = shows && !a.leaves() && Mac.hovers() != 0 && (a.retro() || a.now - a.palm.stirred < HAND_IDLE)
     a.palm.veil = if Mac.hovers() == 0 { 0.0 } else { glide(a.palm.veil, on(seen), a.passed, 0.05) }
 }
 

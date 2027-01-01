@@ -83,6 +83,17 @@ test "the spinner counts its speed and knows when it was cleared" {
     assert p.rpm() == 0.0
 }
 
+test "a spinner comes out only right before its start, not as early as a circle" {
+    let line = "256,192,3000,12,0,6000\n"
+    let p = Play.new(Beatmap.modded("$HEAD$line", Mods {})?)
+    let o = p.game.map.objects[0]
+    assert o.preempt == 1200.0 && o.fade == 400.0
+    assert p.dawn(0, 2200.0, o.fade) == 0.0 && p.dawn(0, 2600.0, o.fade) == 0.0
+    assert p.dawn(0, 2800.0, o.fade) == 0.5 && p.dawn(0, 3000.0, o.fade) == 1.0
+    let c = Play.new(Beatmap.modded("${HEAD}256,192,3000,1,0\n", Mods {})?)
+    assert c.dawn(0, 2200.0, o.fade) == 1.0
+}
+
 test "stars fly from the cursor in breaks and when a slider is followed in kiai" {
     let text = "osu file format v14\n\n[Difficulty]\nSliderMultiplier:1\nApproachRate:5\n\n[Events]\n2,3000,8000\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n100,100,2000,1,0\n100,100,9000,1,0\n"
     let p = Play.new(Beatmap.modded(text, Mods {})?)

@@ -278,7 +278,7 @@ fn App.draw_hunt(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     }
     let from = x + measure("Search: ", s.letter(15.0), .Bold) / s.k + 2.0
     let room = s.w - from - 12.0 - (if told { measure(count, s.letter(13.0), .Plain) / s.k + 12.0 } else { 0.0 })
-    if a.query.is_empty() { if !own { c.words(s, "type to search!", from, 97.0, 15.0, .Bold, WHITE, 0.0) } } else { c.cut(s, a.query, from, 97.0, 15.0, .Bold, WHITE, room) }
+    a.draw_text(mut c, .Query, if own { "" } else { "type to search!" }, s.at(from, 97.0), Typeface { size: s.letter(15.0), weight: .Bold, hint: .Bold, faint: WHITE, mark: faded(BLUSH, 0.55) }, (room * s.k).max(0.0))
     if told { c.words(s, count, s.w - 12.0, 97.0, 13.0, .Plain, faded(WHITE, 0.8), 1.0) }
 }
 

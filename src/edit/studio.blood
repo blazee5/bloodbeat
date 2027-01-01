@@ -1,10 +1,8 @@
 namespace bloosu
 
-const KEY_A: u32 = 0
 const KEY_G: u32 = 5
 const KEY_K: u32 = 40
 const KEY_Y: u32 = 16
-const DELETE: u32 = 117
 const WHEEL_STEP: f32 = 24.0
 
 fn App.touch_bench(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
@@ -142,7 +140,7 @@ fn App.key_bench(mut a: App, t: Touch) needs { Mac, std.sys.Fs } {
     }
 }
 
-fn App.key_blank(mut a: App, t: Touch, b: Blank) needs { Mac } {
+fn App.key_blank(mut a: App, t: Touch, b: Gap) needs { Mac } {
     match t.code {
         ESCAPE => { a.edit.blank = .None }
         ENTER | KEYPAD_ENTER => a.end_typing(),
@@ -150,7 +148,7 @@ fn App.key_blank(mut a: App, t: Touch, b: Blank) needs { Mac } {
             let next = a.next_blank(b, t.with() & SHIFT != 0)
             a.start_typing(next)
         }
-        BACKSPACE => { a.edit.draft = if t.with() & CTRL != 0 { "" } else { shorter(a.edit.draft) } }
+        BACKSPACE => { a.edit.draft = shorter(a.edit.draft) }
         _ => {}
     }
 }
@@ -302,7 +300,7 @@ fn App.draw_bench(a: App, mut c: Paint) needs { Mac } {
     a.draw_tips(mut c, all)
 }
 
-fn App.draw_slot(a: App, mut c: Paint, l: Lever, b: Blank, h: Heat) needs { Mac } {
+fn App.draw_slot(a: App, mut c: Paint, l: Lever, b: Gap, h: Heat) needs { Mac } {
     let area = l.area
     let typed = a.edit.blank == .Some(b)
     if a.edit.desk is .Design { c.write(l.name, P { x: area.x, y: area.y - 10.0 }, 12.0, .Plain, faded(WHITE, 0.7), 0.0) } else {
@@ -317,9 +315,7 @@ fn App.draw_slot(a: App, mut c: Paint, l: Lever, b: Blank, h: Heat) needs { Mac 
         c.write(fitted(told, 14.0, .Plain, area.w - 20.0), at, 14.0, .Plain, WHITE, 0.0)
         return
     }
-    let text = tail_of(a.edit.draft, 14.0, area.w - 24.0)
-    c.write(text, at, 14.0, .Plain, WHITE, 0.0)
-    if a.now.fract() < 0.6 { c.plate(Area { x: at.x + measure(text, 14.0, .Plain) + 1.0, y: at.y - 9.0, w: 1.5, h: 18.0 }, 0.0, WHITE) }
+    a.draw_text(mut c, .Draft, "", at, Typeface { size: 14.0, faint: faded(WHITE, 0.45), mark: faded(ROSE, 0.55) }, area.w - 22.0)
 }
 
 fn App.draw_peg(a: App, mut c: Paint, l: Lever, i: u64, h: Heat) needs { Mac } {
