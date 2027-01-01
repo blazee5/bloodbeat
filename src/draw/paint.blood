@@ -113,6 +113,7 @@ const BAR: u32 = 11
 const DROP: u32 = 12
 const RIBBON: u32 = 13
 const TRIANGLE: u32 = 14
+const GORE: u32 = 15
 const CAPSULE: u32 = 20
 const BODY: u32 = 21
 

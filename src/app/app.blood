@@ -228,7 +228,7 @@ fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catc
 
 pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
     a.wears_at = std.f64.INFINITY
-    a.look = Look {}
+    a.look = if a.settings.skin == BLOODY { Look { colours: REDS.to_vec() } } else { Look {} }
     a.suit = Suit {}
     a.kit.strip()
     a.play.album = Album {}
@@ -347,10 +347,10 @@ fn App.read_board(a: App, mut map: Beatmap) -> Board needs { std.sys.Fs } {
 }
 
 pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
-    if map.colours.is_empty() || !a.settings.map_colours { map.colours = a.look.colours.clone() }
+    if map.colours.is_empty() || !a.settings.map_colours || a.settings.skin == BLOODY { map.colours = a.look.colours.clone() }
     let mods = map.mods
     let play = Play.new(move map)
-    if !a.retro() { play.even_out(a.settings.even) }
+    if !a.retro() && a.settings.skin != BLOODY { play.even_out(a.settings.even) }
     play.stage.open = 0.0
     play.stage.pool.heave(0.012)
     play.album = std.mem.replace(mut a.play.album, Album {})

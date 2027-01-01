@@ -370,7 +370,7 @@ fn Play.draw_note(p: Play, mut c: Paint, l: Look, s: Settings, unit: f32, i: u64
             return
         }
         let wide = r * (1.0 + 0.38 * soften(part))
-        c.disc(middle, wide * 0.86, faded(tint, left * 0.45))
+        if !l.bleeds(s) { c.disc(middle, wide * 0.86, faded(tint, left * 0.45)) }
         c.ring(middle, wide, r * 0.1 * (1.0 - part * 0.6), faded(WHITE, left))
         return
     }
@@ -386,7 +386,8 @@ fn Play.draw_note(p: Play, mut c: Paint, l: Look, s: Settings, unit: f32, i: u64
     }
     c.glow(place, r, r * 0.16, faded(0xFF000000, alpha * 0.4))
     c.frame(Area { x: place.x - r, y: place.y - r, w: r * 2.0, h: r * 2.0 }, r, faded(0xFF101014, alpha), faded(WHITE, alpha), r * 0.1)
-    c.disc(place, r * 0.82, faded(mixed(tint, WHITE, 0.25 * p.game.map.flare(at)), alpha))
+    let body = faded(mixed(tint, WHITE, 0.25 * p.game.map.flare(at)), alpha)
+    if l.bleeds(s) { c.gore(place, r * 0.82, 0.0, 0.0, body) } else { c.disc(place, r * 0.82, body) }
     c.number(label, place, r / size.max(0.001) * (if label.len() > 1 { 0.78 } else { 0.95 }), size, faded(if light_of(tint) > 0.62 { INK } else { WHITE }, alpha))
 }
 
@@ -438,6 +439,7 @@ fn Play.draw_slider(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
     let body = alpha * (1.0 - gone) * (1.0 - gone) * (if slipped { 1.0 - part_of(at, fate.done_at, SLIP) } else { 1.0 })
     let rim = if bare { tint } else if l.circle.is_empty() { WHITE } else { l.border ?? WHITE }
     if l.circle.is_empty() { c.tube(path, r, if bare { 0 } else { faded(mixed(tint, 0xFF000000, 0.72), 0.86) }, rim, r * 0.1, body) } else { c.tube(path, r * 0.92, if bare { 0 } else { faded(l.track ?? tint, 0.7) }, rim, r * 0.11, body) }
+    if l.bleeds(s) && !bare { c.vein(path, if at <= o.start { [] } else { [f.on(stance.put(q)) for q in o.curve.cut(from, if span > 0 { to } else { within.max(from) })] }, r, tint, body) }
     if !l.circle.is_empty() && grown >= 1.0 && !bare {
         let special = !l.tail.is_empty()
         let far = f.on(stance.put(o.curve.at(1.0)))
@@ -503,6 +505,11 @@ fn Play.draw_slider(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
         if !l.ball_under.is_empty() { c.picture(l.ball_under[0], ball, size, 0.0, 0xFF050505, false) }
         c.picture(l.frame(l.ball, at - o.start), ball, size, ahead.y.atan2(ahead.x), if l.tint_ball { tint } else { l.ball_tone }, false)
         if !l.ball_shine.is_empty() { c.picture(l.ball_shine[0], ball, size, 0.0, WHITE, true) }
+        return
+    }
+    if l.bleeds(s) {
+        c.ring(ball, r, r * 0.1, faded(WHITE, alpha))
+        c.gore(ball, r * 0.82, 0.0, 0.0, faded(tint, alpha))
         return
     }
     c.frame(Area { x: ball.x - r, y: ball.y - r, w: r * 2.0, h: r * 2.0 }, r, faded(tint, alpha), faded(WHITE, alpha), r * 0.12)
@@ -818,6 +825,7 @@ fn Play.draw_field(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f6
     while until < g.map.objects.len() && g.map.objects[until].start - g.map.objects[until].preempt - 800.0 <= at { until += 1 }
     let from = g.next
     while from > 0 && g.next - from < 24 && at - g.fates[from - 1].done_at < FLASH { from -= 1 }
+    if l.bleeds(s) && s.bursts && !p.hides() && !g.map.mods.has(.Traceable) { p.draw_gore(mut c, f, at) }
     if s.path { for i in from..until { p.draw_path(mut c, l, f, i, at) } }
     let i = until
     while i > from {
