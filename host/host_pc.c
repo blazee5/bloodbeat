@@ -317,7 +317,7 @@ static const char *const CARVE =
 "void main() { colour = vec4(clamp(1.0 - leg(spot, p.xy, p.zw) / (q + 2.0 / scale), 0.0, 1.0)); }\n";
 
 static const char *const SETTLE =
-"uniform sampler2D mask;\n"
+"uniform sampler2D mask, picture;\n"
 "void main() {\n"
 "  float px = 1.0 / scale, r = p.x;\n"
 "  float d = (1.0 - texelFetch(mask, ivec2(gl_FragCoord.xy), 0).r) * (r + 2.0 * px);\n"
@@ -326,6 +326,10 @@ static const char *const SETTLE =
 "  vec4 lit = fill;\n"
 "  lit.rgb *= 1.0 + 0.55 * (1.0 - clamp(d / r, 0.0, 1.0));\n"
 "  colour = (over(lit, inner) + over(edge, cover - inner)) * q;\n"
+"  if (p.z > 0.0) {\n"
+"    vec4 c = textureLod(picture, vec2(0.5, d / r), log2(max(float(textureSize(picture, 0).y) * px / r, 1.0))), rim = over(edge, cover - inner);\n"
+"    colour = (rim + vec4(c.rgb * fill.rgb, c.a) * fill.a * cover * (1.0 - rim.a)) * q;\n"
+"  }\n"
 "}\n";
 
 static const uint8_t REGULAR[] = {
@@ -1003,7 +1007,7 @@ static void take_cover(void) {
     drop_haze(soft);
 }
 
-static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE || i->kind == RIBBON ? (uint32_t)i->q : i->kind == THUMB ? PICTURES + (uint32_t)i->q : UINT32_MAX; }
+static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE || i->kind == RIBBON ? (uint32_t)i->q : i->kind == BODY && i->p[2] > 0.0f ? (uint32_t)i->p[3] : i->kind == THUMB ? PICTURES + (uint32_t)i->q : UINT32_MAX; }
 
 static GLuint picture_of(uint32_t shown) { return shown < g.pictures_len ? g.pictures[shown].id : shown >= PICTURES && shown < PICTURES + THUMBS ? t.all[shown - PICTURES].skin.id : 0; }
 

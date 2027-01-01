@@ -198,6 +198,9 @@ Mac and takes the blood from `host/host_mac.m`.
   blue, and the drum holds as much blood as you have health. In catch you hold a dish: drops splash into it, it fills up during a
   combo and pours out at the end
 - skins from `.osk` files, and a list of skins with a search in the settings
+- slider bodies of a skin's own, which osu! does not have: `sliderbody.png`, a strip 1 pixel wide with the middle of the slider at
+  the top and its edge at the bottom. It takes the combo colour or `SliderTrackOverride`, and keeps its transparency. In a skin
+  with this file the fourth number of `SliderBorder` and `SliderTrackOverride` is their opacity, from 0 to 255
 - the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map
 - search with the filters of osu!lazer, all its ways to sort, sorts and groups by your accuracy, a star range, and a random song that does not repeat

@@ -447,7 +447,14 @@ fn Play.draw_slider(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
     let slipped = fate.done && s.snake_out && fate.head.landed()
     let body = alpha * (1.0 - gone) * (1.0 - gone) * (if slipped { 1.0 - part_of(at, fate.done_at, SLIP) } else { 1.0 })
     let rim = if bare { tint } else if l.circle.is_empty() { WHITE } else { l.border ?? WHITE }
-    if l.circle.is_empty() { c.tube(path, r, if bare { 0 } else { faded(mixed(tint, 0xFF000000, 0.72), 0.86) }, rim, r * 0.1, body) } else { c.tube(path, r * 0.92, if bare { 0 } else { faded(l.track ?? tint, 0.7) }, rim, r * 0.11, body) }
+    if l.circle.is_empty() {
+        c.tube(path, r, if bare { 0 } else { faded(mixed(tint, 0xFF000000, 0.72), 0.86) }, rim, r * 0.1, body)
+    } else if l.flesh.is_empty() || bare {
+        c.tube(path, r * 0.92, if bare { 0 } else { faded(l.track ?? tint, 0.7) }, rim, r * 0.11, body)
+    } else {
+        c.tube(path, r * 0.92, faded(l.track ?? tint, l.track_part), faded(rim, l.border_part), r * 0.11, body)
+        c.lined(l.flesh[0])
+    }
     if l.circle.is_empty() && !bare { c.vein(path, if at <= o.start { [] } else { [f.on(stance.put(q)) for q in o.curve.cut(from, if span > 0 { to } else { within.max(from) })] }, r, tint, body) }
     if !l.circle.is_empty() && grown >= 1.0 && !bare {
         let special = !l.tail.is_empty()

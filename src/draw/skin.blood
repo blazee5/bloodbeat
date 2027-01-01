@@ -15,6 +15,7 @@ pub struct Look {
     arrow: Vec<Pic> = []
     tick: Vec<Pic> = []
     path: Vec<Pic> = []
+    flesh: Vec<Pic> = []
     cursor: Vec<Pic> = []
     middle: Vec<Pic> = []
     trail: Vec<Pic> = []
@@ -52,6 +53,8 @@ pub struct Look {
     combo_lap: f32 = 0.0
     border: Option<u32> = .None
     track: Option<u32> = .None
+    border_part: f32 = 1.0
+    track_part: f32 = 1.0
     colours: Vec<u32> = []
     tint_ball: bool = false
     over_number: bool = true
@@ -134,6 +137,11 @@ fn colour_of(text: str) -> Option<u32> {
     .Some(out)
 }
 
+fn sheer(text: str) -> f32 {
+    let cells = text.split(",")
+    if cells.len() > 3 { ((real(cells[3].trim()) ?? 255.0) / 255.0).clamp(0.0, 1.0).to_f32() } else { 1.0 }
+}
+
 fn Look.read(mut k: Look, text: str) {
     let combos: Vec<(str, u32)> = []
     for line in text.lines() {
@@ -147,8 +155,14 @@ fn Look.read(mut k: Look, text: str) {
             "hitcircleoverlap" => { k.digits_lap = (real(value) ?? -2.0).to_f32() }
             "scoreoverlap" => { k.score_lap = (real(value) ?? 0.0).to_f32() }
             "combooverlap" => { k.combo_lap = (real(value) ?? 0.0).to_f32() }
-            "sliderborder" => { k.border = colour_of(value) }
-            "slidertrackoverride" => { k.track = colour_of(value) }
+            "sliderborder" => {
+                k.border = colour_of(value)
+                k.border_part = sheer(value)
+            }
+            "slidertrackoverride" => {
+                k.track = colour_of(value)
+                k.track_part = sheer(value)
+            }
             "allowsliderballtint" => { k.tint_ball = on }
             "hitcircleoverlayabovenumber" | "hitcircleoverlayabovenumer" => { k.over_number = on }
             "cursorexpand" => { k.grows = on }
@@ -191,6 +205,7 @@ fn Look.dress_from(mut k: Look, mut s: Shelf) needs { Mac } {
     k.arrow = s.one("reversearrow", MIDDLE)
     k.tick = s.one("sliderscorepoint", SMALL)
     k.path = s.reel("followpoint", "-", SMALL)
+    k.flesh = s.one("sliderbody", LARGE)
     k.cursor = s.one("cursor", MIDDLE)
     k.middle = s.one("cursormiddle", MIDDLE)
     k.trail = s.one("cursortrail", SMALL)
@@ -260,6 +275,7 @@ pub fn Look.under(k: Look, top: Look) -> Look {
     out.follow = either(top.follow, k.follow)
     out.tick = either(top.tick, k.tick)
     out.path = either(top.path, k.path)
+    out.flesh = either(top.flesh, k.flesh)
     out.trail = either(top.trail, k.trail)
     out.miss = either(top.miss, k.miss)
     out.meh = either(top.meh, k.meh)
