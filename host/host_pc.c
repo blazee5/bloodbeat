@@ -317,13 +317,13 @@ static const char *const SETTLE =
 "}\n";
 
 static const uint8_t REGULAR[] = {
-#embed "pc/inter-regular.ttf"
+#embed "pc/montserrat-regular.ttf"
 };
 static const uint8_t SEMIBOLD[] = {
-#embed "pc/inter-semibold.ttf"
+#embed "pc/montserrat-semibold.ttf"
 };
 static const uint8_t HEAVY[] = {
-#embed "pc/nunito-heavy.ttf"
+#embed "pc/montserrat-heavy.ttf"
 };
 static const uint8_t ICONS[] = {
 #embed "pc/icons.ttf"

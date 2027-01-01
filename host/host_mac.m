@@ -33,6 +33,15 @@ enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 
 enum { EMPTY, WANTED, BUSY, SHOWN, BROKEN };
 static const double WIDE = 1280.0, TALL = 800.0;
 
+static const uint8_t REGULAR[] = {
+#embed "pc/montserrat-regular.ttf"
+};
+static const uint8_t SEMIBOLD[] = {
+#embed "pc/montserrat-semibold.ttf"
+};
+static const uint8_t HEAVY[] = {
+#embed "pc/montserrat-heavy.ttf"
+};
 static const uint8_t ICONS[] = {
 #embed "pc/icons.ttf"
 };
@@ -1084,19 +1093,15 @@ static CTFontRef font_of(uint32_t weight, double px) {
     const void *key = (const void *)(uintptr_t)(((uint64_t)(px * 4.0) << 8) | weight | 0x80);
     CTFontRef kept = CFDictionaryGetValue(fonts, key);
     if (kept) return kept;
-    if (weight == 3) {
-        static CTFontDescriptorRef icons;
-        if (!icons) icons = CTFontManagerCreateFontDescriptorFromData((__bridge CFDataRef)[NSData dataWithBytesNoCopy:(void *)ICONS length:sizeof ICONS freeWhenDone:NO]);
-        CTFontRef made = CTFontCreateWithFontDescriptor(icons, px, NULL);
-        CFDictionarySetValue(fonts, key, made);
-        CFRelease(made);
-        return made;
-    }
-    NSFontWeight table[] = { NSFontWeightRegular, NSFontWeightSemibold, NSFontWeightHeavy };
-    NSFont *f = [NSFont monospacedDigitSystemFontOfSize:px weight:table[MIN(weight, 2)]];
-    if (weight == 2) f = [NSFont fontWithDescriptor:[f.fontDescriptor fontDescriptorWithDesign:NSFontDescriptorSystemDesignRounded] size:px] ?: f;
-    CFDictionarySetValue(fonts, key, (__bridge CTFontRef)f);
-    return CFDictionaryGetValue(fonts, key);
+    static CTFontDescriptorRef own[4];
+    const void *files[] = { REGULAR, SEMIBOLD, HEAVY, ICONS };
+    const size_t sizes[] = { sizeof REGULAR, sizeof SEMIBOLD, sizeof HEAVY, sizeof ICONS };
+    uint32_t i = MIN(weight, 3);
+    if (!own[i]) own[i] = CTFontManagerCreateFontDescriptorFromData((__bridge CFDataRef)[NSData dataWithBytesNoCopy:(void *)files[i] length:sizes[i] freeWhenDone:NO]);
+    CTFontRef made = CTFontCreateWithFontDescriptor(own[i], px, NULL);
+    CFDictionarySetValue(fonts, key, made);
+    CFRelease(made);
+    return made;
 }
 
 static Slot carve_glyph(uint32_t code, uint32_t weight, float px) {
