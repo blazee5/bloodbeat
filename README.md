@@ -110,7 +110,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - unstable rate, and frames per second with the delay from a press to the screen
 - volume with the mouse wheel, in the look of osu!stable on its three circles
 - screenshots with F12
-- updates by a click: a new version is downloaded in the background, one click restarts the game with it
+- updates by a click: a new version is downloaded in the background, and a click at the bottom of the menu restarts the game with it
 - raw mouse input with sensitivity, taken from osu!lazer on the first start
 
 ## Keys

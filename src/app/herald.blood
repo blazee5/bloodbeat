@@ -140,32 +140,38 @@ fn App.upgrade(mut a: App) needs { Mac, std.sys.Fs, std.sys.Process } {
     a.say("Bloosu cannot update itself here. Click the version at the bottom to get ${a.herald.newer}.")
 }
 
+fn App.notice(a: App) -> str {
+    match a.herald.errand {
+        .Parcel => "Downloading Bloosu ${a.herald.newer}, ${(a.herald.got.to_f64() / a.herald.parcel.size.to_f64().max(1.0) * 100.0).clamp(0.0, 100.0).to_u64()}%",
+        .Ready => "Bloosu ${a.herald.newer} is ready. Click here to restart!",
+        _ => "",
+    }
+}
+
 fn App.notice_area(a: App, r: Room) -> Area {
+    let long = a.notice().len().to_f32()
     if a.retro() {
         let s = r.sheet()
-        return s.area(s.w - 340.0, s.h - BAND - 76.0, 328.0, 64.0)
+        let wide = long * 9.0 + 24.0
+        return s.area((s.w - wide) / 2.0, s.h - 46.0, wide, 32.0)
     }
-    Area { x: r.w - 318.0, y: r.h - 82.0, w: 300.0, h: 64.0 }
+    let wide = long * 7.8 + 40.0
+    Area { x: (r.w - wide) / 2.0, y: r.h - 52.0, w: wide, h: 36.0 }
 }
 
 fn App.draw_notice(a: App, mut c: Paint) needs { Mac } {
+    let text = a.notice()
+    if text.is_empty() { return }
     let ready = a.herald.errand is .Ready
-    if !ready && !(a.herald.errand is .Parcel) { return }
     let spot = a.notice_area(c.room)
-    let k = spot.h / 64.0
     let over = if ready { a.warm[SPOT_RELEASE] } else { 0.0 }
-    if a.retro() { c.frame(spot, 4.0 * k, mixed(0xE6000000, 0xE6303030, over), if ready { 0xFF8BC34A } else { AMBER }, 2.0 * k) } else { c.plate(spot, 10.0, mixed(0xF0202026, 0xF034343C, over)) }
-    let x = spot.x + 18.0 * k
-    let title = if ready { "Bloosu ${a.herald.newer} is ready" } else { "Downloading Bloosu ${a.herald.newer}" }
-    c.write(title, P { x, y: spot.y + 22.0 * k }, 15.0 * k, .Bold, WHITE, 0.0)
-    if ready {
-        c.write("Click to restart and update", P { x, y: spot.y + 43.0 * k }, 13.0 * k, .Plain, faded(WHITE, 0.75), 0.0)
+    let at = P { x: spot.x + spot.w / 2.0, y: spot.y + spot.h / 2.0 }
+    if a.retro() {
+        c.write(text, at, c.room.sheet().letter(18.0), if ready { .Bold } else { .Plain }, if ready { mixed(AMBER, WHITE, over) } else { WHITE }, 0.5)
         return
     }
-    let wide = spot.w - 36.0 * k
-    let part = (a.herald.got.to_f32() / a.herald.parcel.size.to_f32().max(1.0)).clamp(0.0, 1.0)
-    c.plate(Area { x, y: spot.y + 41.0 * k, w: wide, h: 5.0 * k }, 2.5 * k, faded(WHITE, 0.2))
-    c.plate(Area { x, y: spot.y + 41.0 * k, w: wide * part, h: 5.0 * k }, 2.5 * k, if a.retro() { AMBER } else { WHITE })
+    c.plate(spot, spot.h / 2.0, if ready { mixed(RED, WHITE, 0.15 * over) } else { 0xE8202026 })
+    c.write(text, at, 14.0, .Bold, WHITE, 0.5)
 }
 
 fn App.release_spots(a: App, r: Room) -> Vec<Button> {
