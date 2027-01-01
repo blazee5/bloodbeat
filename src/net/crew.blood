@@ -3,6 +3,7 @@ namespace bloosu
 const SWIFT: u64 = 3
 const HEAVY: u64 = 2
 const CROWDED: u64 = 900
+const QUEUES: u64 = 5
 
 pub struct Errand { id: u64, title: str, file: str }
 
@@ -28,6 +29,7 @@ pub enum News {
     Brought(u64, Vec<Song>, str)
     Spoiled(u64, Snag)
     Ready(u64)
+    Heard(u64)
     Welcome(u64, Member)
     Shut(u64, Snag)
     Climbed(Quest, u64, Ladder)
@@ -43,6 +45,8 @@ pub struct Wire {
     larder: str
     mirror: str = MIRROR
     site: str = SITE
+    usher: str = USHER
+    pace: u64 = 150
 }
 
 pub fn Wire.new(home: str, larder: str) -> Wire { Wire { stop: std.sync.Atomic.new(false), turn: std.sync.Atomic.new(0u64), home: home.clone(), larder: larder.clone() } }
@@ -101,9 +105,27 @@ fn Wire.ask_player(w: Wire, p: Pass) -> Player needs { std.sys.Process } fails {
     read_player(text) catch { std.json.Bad { .. } => fail .Damaged }
 }
 
-fn Wire.trade_for(w: Wire, p: Pass, fields: Vec<(str, str)>) -> Pass needs { std.sys.Clock, std.sys.Process } fails { Snag } {
-    let text = send(envelope([Letter { url: "${w.site}/oauth/token", fields: fields.clone() }], PATIENCE), w.stop)?
-    read_pass(p, text, now_in_seconds()) catch { std.json.Bad { .. } => fail .Damaged }
+fn Wire.trade_for(w: Wire, turn: u64, p: Pass, fields: Vec<(str, str)>) -> Pass needs { std.sys.Clock, std.sys.Process, std.tasks.Tasks } fails { Snag } {
+    let url = if p.shared() { "${w.usher}/token" } else { "${w.site}/oauth/token" }
+    let ask = envelope([Letter { url, fields: fields.clone() }], PATIENCE)
+    for i in 1..=QUEUES {
+        let text = send(ask, w.stop) catch {
+            Snag.Busy if i < QUEUES => {
+                w.stand(turn)?
+                continue
+            }
+            e => fail e
+        }
+        return read_pass(p, text, now_in_seconds()) catch { std.json.Bad { .. } => fail .Damaged }
+    }
+    fail .Busy
+}
+
+fn Wire.stand(w: Wire, turn: u64) needs { std.tasks.Tasks } fails { Snag } {
+    for _ in 0..w.pace {
+        if w.stop.load(.Acquire) || w.turn.load(.Acquire) != turn { fail .Stopped }
+        nap()
+    }
 }
 
 fn now_in_seconds() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1000000000 }
@@ -114,25 +136,27 @@ fn Wire.remember(w: Wire, turn: u64, m: Member) -> News needs { std.sys.Fs } {
     .Welcome(turn, m.clone())
 }
 
-fn Wire.enter(w: Wire, turn: u64, pass: Pass, state: str, news: std.sync.Channel<News>) -> Member needs { std.sys.Clock, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Snag } {
+fn Wire.enter(w: Wire, turn: u64, pass: Pass, proof: str, news: std.sync.Channel<News>) -> Member needs { std.sys.Clock, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Snag } {
     let door = wait_door(PORT)?
     let _ = news.try_send(.Ready(turn))
-    let code = try answer_door(door, state) { !w.stop.load(.Acquire) && w.turn.load(.Acquire) == turn }
+    let code = try answer_door(door, sealed(proof)) { !w.stop.load(.Acquire) && w.turn.load(.Acquire) == turn }
     std.sys.Net.close_quiet(move door)
     let fields = trade(pass, "authorization_code", "code", code?)
     fields.push(("redirect_uri", callback()))
-    let mine = w.trade_for(pass, fields)?
+    fields.push(("code_verifier", proof.clone()))
+    let _ = news.try_send(.Heard(turn))
+    let mine = w.trade_for(turn, pass, fields)?
     let player = w.ask_player(mine)?
     Member { pass: mine, player }
 }
 
-fn Wire.renewed(w: Wire, turn: u64, m: Member) -> Member needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Snag } {
-    let next = Member { pass: w.trade_for(m.pass, trade(m.pass, "refresh_token", "refresh_token", m.pass.renew))?, player: m.player.clone() }
+fn Wire.renewed(w: Wire, turn: u64, m: Member) -> Member needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { Snag } {
+    let next = Member { pass: w.trade_for(turn, m.pass, trade(m.pass, "refresh_token", "refresh_token", m.pass.renew))?, player: m.player.clone() }
     if w.turn.load(.Acquire) == turn { keep_member(w.home, next) catch { std.sys.IoError { .. } => fail .Disk } }
     next
 }
 
-fn Wire.greet(w: Wire, turn: u64, m: Member) -> Member needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Snag } {
+fn Wire.greet(w: Wire, turn: u64, m: Member) -> Member needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { Snag } {
     let mine = m.clone()
     let fresh = mine.pass.until - now_in_seconds() < SOON
     if fresh { mine = w.renewed(turn, mine)? }
@@ -183,8 +207,8 @@ fn Wire.do(w: Wire, ask: Chore, news: std.sync.Channel<News>) -> News needs { st
             let (songs, dir) = w.fetch(e) catch { s => return .Spoiled(e.id, s) }
             .Brought(e.id, songs, dir)
         }
-        .Enter(turn, pass, state) => {
-            let m = w.enter(turn, pass, state, news) catch { s => return .Shut(turn, s) }
+        .Enter(turn, pass, proof) => {
+            let m = w.enter(turn, pass, proof, news) catch { s => return .Shut(turn, s) }
             w.remember(turn, m)
         }
         .Greet(turn, m) => {

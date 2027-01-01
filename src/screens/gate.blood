@@ -8,6 +8,7 @@ const GATE_ENTER: u64 = 7104
 const GATE_STOP: u64 = 7105
 const GATE_PAGE: u64 = 7106
 const GATE_LEAVE: u64 = 7107
+const GATE_OWN: u64 = 7108
 const GATE_WIDE: f32 = 380.0
 const LONGEST_ID: u64 = 12
 const LONGEST_SECRET: u64 = 128
@@ -15,10 +16,12 @@ const LONGEST_SECRET: u64 = 128
 pub struct Gate {
     id: str = ""
     secret: str = ""
+    own: bool = false
     second: bool = false
-    state: str = ""
+    proof: str = ""
     turn: u64 = 0
     waits: bool = false
+    heard: bool = false
     greets: bool = false
     snag: Option<Snag> = .None
     member: Option<Member> = .None
@@ -35,7 +38,7 @@ fn App.face_area(a: App, r: Room) -> Area {
 fn App.my_name(a: App) -> str { if a.gate.member is .Some(m) { m.player.name.clone() } else { GUEST } }
 
 fn App.gate_area(a: App, r: Room) -> Area {
-    let h: f32 = if a.gate.member is .Some(_) { 268.0 } else if a.gate.waits { 168.0 } else { 396.0 }
+    let h: f32 = if a.gate.member is .Some(_) { 268.0 } else if a.gate.waits { 168.0 } else if a.gate.own { 396.0 } else if a.gate.snag is .Some(_) { 222.0 } else { 196.0 }
     if a.retro() { return Area { x: 12.0, y: BAND * r.sheet().k + 8.0, w: GATE_WIDE, h } }
     Area { x: (r.w - GATE_WIDE - 12.0).max(0.0), y: SHELF + 8.0, w: GATE_WIDE, h }
 }
@@ -47,7 +50,9 @@ fn App.gate_spots(a: App, r: Room) -> Vec<Button> {
     let part = (w - 10.0) / 2.0
     if a.gate.member is .Some(_) { return [Button { id: GATE_PAGE, area: Area { x, y: foot, w: part, h: 36.0 }, lean: false }, Button { id: GATE_LEAVE, area: Area { x: x + part + 10.0, y: foot, w: part, h: 36.0 }, lean: false }] }
     if a.gate.waits { return [Button { id: GATE_STOP, area: Area { x, y: foot, w, h: 36.0 }, lean: false }] }
+    if !a.gate.own { return [Button { id: GATE_ENTER, area: Area { x, y: box.y + 90.0, w, h: 40.0 }, lean: false }, Button { id: GATE_OWN, area: Area { x, y: box.y + box.h - 52.0, w, h: 34.0 }, lean: false }] }
     [
+        Button { id: GATE_OWN, area: Area { x: x + w - 70.0, y: box.y + 14.0, w: 70.0, h: 28.0 }, lean: false }
         Button { id: GATE_SITE, area: Area { x, y: box.y + 88.0, w, h: 34.0 }, lean: false }
         Button { id: GATE_COPY, area: Area { x, y: box.y + 158.0, w, h: 34.0 }, lean: false }
         Button { id: GATE_ID, area: Area { x, y: box.y + 228.0, w, h: 34.0 }, lean: false }
@@ -62,8 +67,11 @@ fn App.gate_at(a: App, r: Room) -> u64 {
 }
 
 fn App.remember_me(mut a: App, m: Member) {
-    a.gate.id = m.pass.id.clone()
-    a.gate.secret = m.pass.secret.clone()
+    if !m.pass.shared() {
+        a.gate.own = true
+        a.gate.id = m.pass.id.clone()
+        a.gate.secret = m.pass.secret.clone()
+    }
     if m.pass.token.is_empty() { return }
     a.gate.member = .Some(m.clone())
     a.greet(m)
@@ -75,19 +83,22 @@ fn App.greet(mut a: App, m: Member) {
     a.asks.push(.Greet(a.gate.turn, m.clone()))
 }
 
+fn App.app_pass(a: App) -> Pass { if a.gate.own { Pass { id: a.gate.id.clone(), secret: a.gate.secret.clone() } } else { Pass { id: OURS.clone() } } }
+
 fn App.knock(mut a: App) {
-    if a.gate.id.is_empty() || a.gate.secret.is_empty() {
+    if a.gate.own && (a.gate.id.is_empty() || a.gate.secret.is_empty()) {
         a.gate.second = !a.gate.id.is_empty()
         return
     }
-    if a.gate.state.is_empty() {
+    if a.gate.proof.is_empty() {
         a.gate.snag = .Some(.Stopped)
         return
     }
     a.gate.turn += 1
     a.gate.waits = true
+    a.gate.heard = false
     a.gate.snag = .None
-    a.asks.push(.Enter(a.gate.turn, Pass { id: a.gate.id.clone(), secret: a.gate.secret.clone() }, a.gate.state.clone()))
+    a.asks.push(.Enter(a.gate.turn, a.app_pass(), a.gate.proof.clone()))
 }
 
 fn App.sign_out(mut a: App) needs { std.sys.Fs } {
@@ -108,9 +119,13 @@ fn App.do_gate(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
         }
         GATE_ID | GATE_SECRET => { a.gate.second = id == GATE_SECRET }
         GATE_ENTER => a.knock(),
+        GATE_OWN => {
+            a.gate.own = !a.gate.own
+            a.gate.snag = .None
+        }
         GATE_STOP => {
             a.gate.turn += 1
-            a.gate.state = ""
+            a.gate.proof = ""
             a.gate.waits = false
         }
         GATE_PAGE => { if a.gate.member is .Some(m) { Mac.visit("$SITE/users/${m.player.id}") } }
@@ -128,15 +143,16 @@ fn App.type_gate(mut a: App, code: u32) {
 
 fn App.touch_gate(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let fills = !a.gate.waits && a.gate.member is .None
+    let types = fills && a.gate.own
     if t.kind == RELEASED { a.mute = false }
-    if t.kind == TYPED && !a.mute && fills { a.type_gate(t.code) }
+    if t.kind == TYPED && !a.mute && types { a.type_gate(t.code) }
     if t.kind != PRESSED { return }
     a.mute = false
     match t.code {
         ESCAPE => a.toggle_panel(.None),
         TAB | UP | DOWN => { a.gate.second = !a.gate.second }
         ENTER | KEYPAD_ENTER => { if fills { a.knock() } }
-        BACKSPACE => if fills { if a.gate.second { a.gate.secret = shorter(a.gate.secret) } else { a.gate.id = shorter(a.gate.id) } },
+        BACKSPACE => if types { if a.gate.second { a.gate.secret = shorter(a.gate.secret) } else { a.gate.id = shorter(a.gate.id) } },
         MOUSE => {
             let id = a.gate_at(r)
             if id != NOWHERE { a.do_gate(id) } else if !a.gate_area(r).holds(a.pointer) { a.toggle_panel(.None) }
@@ -147,11 +163,12 @@ fn App.touch_gate(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 
 fn App.hear_gate(mut a: App, news: News) needs { Mac, std.sys.Fs } {
     match news {
-        .Ready(turn) => { if turn == a.gate.turn && a.gate.waits { Mac.visit(door_url(SITE, a.gate.id, a.gate.state)) } }
+        .Ready(turn) => { if turn == a.gate.turn && a.gate.waits { Mac.visit(door_url(SITE, a.app_pass().id, a.gate.proof)) } }
+        .Heard(turn) => { if turn == a.gate.turn { a.gate.heard = true } }
         .Welcome(turn, m) => {
             if turn != a.gate.turn { return }
             if a.gate.waits { a.say("signed in as ${m.player.name}") }
-            a.gate.state = ""
+            a.gate.proof = ""
             a.gate.waits = false
             a.gate.greets = false
             a.gate.snag = .None
@@ -162,7 +179,7 @@ fn App.hear_gate(mut a: App, news: News) needs { Mac, std.sys.Fs } {
             if turn != a.gate.turn { return }
             a.gate.waits = false
             a.gate.greets = false
-            a.gate.state = ""
+            a.gate.proof = ""
             a.gate.snag = .Some(snag)
             if snag is .Refused { a.gate.member = .None }
         }
@@ -236,11 +253,16 @@ fn App.draw_form(a: App, mut c: Paint, box: Area) needs { Mac } {
     let x = box.x + 20.0
     let soft = faded(WHITE, 0.75)
     c.write("account", P { x, y: box.y + 28.0 }, 22.0, .Plain, WHITE, 0.0)
+    if a.gate.snag is .Some(s) { c.write(fitted("Cannot sign in: ${s.told()}", 12.5, .Bold, box.w - 40.0), P { x, y: box.y + if a.gate.own { 322.0 } else { 150.0 } }, 12.5, .Bold, BAD, 0.0) }
+    if !a.gate.own {
+        c.write("You sign in on the osu! site, not here.", P { x, y: box.y + 54.0 }, 12.5, .Plain, soft, 0.0)
+        c.write("Bloosu never sees your password.", P { x, y: box.y + 71.0 }, 12.5, .Plain, soft, 0.0)
+        return
+    }
     c.write("You sign in on the osu! site, not here. It takes", P { x, y: box.y + 54.0 }, 12.5, .Plain, soft, 0.0)
     c.write("an OAuth application of your own, made once:", P { x, y: box.y + 71.0 }, 12.5, .Plain, soft, 0.0)
     c.write("Its Application Callback URL has to be", P { x, y: box.y + 143.0 }, 12.5, .Plain, soft, 0.0)
     c.write("Then copy these two from it", P { x, y: box.y + 213.0 }, 12.5, .Plain, soft, 0.0)
-    if a.gate.snag is .Some(s) { c.write(fitted("Cannot sign in: ${s.told()}", 12.5, .Bold, box.w - 40.0), P { x, y: box.y + 322.0 }, 12.5, .Bold, BAD, 0.0) }
 }
 
 fn App.draw_blank(a: App, mut c: Paint, area: Area, tone: u32, edge: u32, secret: bool) needs { Mac } {
@@ -274,8 +296,8 @@ fn App.draw_gate(a: App, mut c: Paint) needs { Mac } {
     c.frame(box, round, base, if old { d.line } else { base }, 2.0)
     if a.gate.member is .Some(m) { a.draw_card_of_me(mut c, box, m) } else if a.gate.waits {
         c.wait_sign(P { x: box.x + 38.0, y: box.y + 48.0 }, 13.0, a.now, WHITE)
-        c.write("Waiting for the osu! site", P { x: box.x + 66.0, y: box.y + 38.0 }, 16.0, .Bold, WHITE, 0.0)
-        c.write("Press Authorize on the page in the browser", P { x: box.x + 66.0, y: box.y + 60.0 }, 12.5, .Plain, faded(WHITE, 0.75), 0.0)
+        c.write(if a.gate.heard { "Signing in" } else { "Waiting for the osu! site" }, P { x: box.x + 66.0, y: box.y + 38.0 }, 16.0, .Bold, WHITE, 0.0)
+        c.write(if a.gate.heard { "This takes up to a minute when many sign in" } else { "Press Authorize on the page in the browser" }, P { x: box.x + 66.0, y: box.y + 60.0 }, 12.5, .Plain, faded(WHITE, 0.75), 0.0)
     } else { a.draw_form(mut c, box) }
     for s in a.gate_spots(r) {
         let h = a.heat(s.id)
@@ -284,7 +306,7 @@ fn App.draw_gate(a: App, mut c: Paint) needs { Mac } {
             a.draw_blank(mut c, s.area, field, hot, s.id == GATE_SECRET)
             continue
         }
-        let ready = s.id == GATE_ENTER && !a.gate.id.is_empty() && !a.gate.secret.is_empty()
+        let ready = s.id == GATE_ENTER && (!a.gate.own || !a.gate.id.is_empty() && !a.gate.secret.is_empty())
         c.plate(s.area, round.min(8.0), mixed(lit(if ready { mixed(hot, 0xFF000000, 0.2) } else { key }, h.warm), WHITE, 0.4 * h.flash))
         let word = match s.id {
             GATE_SITE => "open the osu! settings, New OAuth Application",
@@ -292,6 +314,7 @@ fn App.draw_gate(a: App, mut c: Paint) needs { Mac } {
             GATE_ENTER => "sign in",
             GATE_STOP => "cancel",
             GATE_PAGE => "my page",
+            GATE_OWN => if a.gate.own { "back" } else { "use an OAuth application of my own" },
             _ => "sign out",
         }
         c.write(word, P { x, y }, 13.5, .Bold, WHITE, 0.5)

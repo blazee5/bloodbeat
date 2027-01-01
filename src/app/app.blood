@@ -1035,7 +1035,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
             while Mac.event(mut t) != 0 { a.touch(t, c.room) }
             if flags & TICKED != 0 { a.tick(mut c, Mac.now(), Mac.due()) }
             if a.moved.take() is .Some(path) { a.move_library(roots, path) }
-            if a.gate.state.is_empty() { a.gate.state = fresh_state() }
+            if a.gate.proof.is_empty() { a.gate.proof = fresh_proof() }
             w.turn.store(a.gate.turn, .Release)
             a.pass_on(swift, heavy, news)
         }

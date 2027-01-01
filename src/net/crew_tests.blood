@@ -32,6 +32,9 @@ fn faked(ask: str, map: Vec<u8>) -> (str, Vec<u8>) {
     if path == "/api/d/7" { return ("429 Too Many Requests", []) }
     if path == "/oauth/token" && ask.starts_with("POST ") && secret && ask.contains("grant_type=authorization_code") && ask.contains("code=the+code") { return ("200 OK", std.bytes.of_str("{\"access_token\":\"fresh\",\"refresh_token\":\"r1\",\"expires_in\":86400}")) }
     if path == "/oauth/token" && ask.starts_with("POST ") && secret && ask.contains("grant_type=refresh_token&refresh_token=r1") { return ("200 OK", std.bytes.of_str("{\"access_token\":\"fresh2\",\"refresh_token\":\"r2\",\"expires_in\":86400}")) }
+    if path == "/token" && ask.starts_with("POST ") && !ask.contains("client_") && ask.contains("grant_type=authorization_code&code=shared") && ask.contains("code_verifier=proof") { return ("200 OK", std.bytes.of_str("{\"access_token\":\"fresh\",\"refresh_token\":\"r3\",\"expires_in\":86400}")) }
+    if path == "/token" && ask.starts_with("POST ") && !ask.contains("client_") && ask.contains("grant_type=refresh_token&refresh_token=r3") { return ("200 OK", std.bytes.of_str("{\"access_token\":\"fresh4\",\"refresh_token\":\"r4\",\"expires_in\":86400}")) }
+    if path == "/token" && ask.contains("refresh_token=crowd") { return ("429 Too Many Requests", []) }
     if path == "/api/v2/me" && bearer { return ("200 OK", std.bytes.of_str(ME)) }
     if path == "/api/v2/oauth/tokens/current" && ask.starts_with("DELETE ") && bearer { return ("204 No Content", []) }
     if path == "/api/v2/beatmaps/lookup?checksum=good" && bearer { return ("200 OK", std.bytes.of_str("{\"id\":75,\"ranked\":1}")) }
@@ -45,6 +48,7 @@ fn play_server(stop: std.sync.Atomic<bool>, map: Vec<u8>) needs { std.sys.Net, s
     let door = std.sys.Net.listen(local(FAKE_PORT), std.sys.ListenOptions { reuse_addr: true, reuse_port: false, backlog: 16, v6_only: .None })?
     defer { std.sys.Net.close_quiet(move door) }
     std.sys.Net.set_nonblocking(door, true)?
+    let crowded = true
     while !stop.load(.Acquire) {
         let guest = std.sys.Net.accept_nonblocking(door) catch {
             std.sys.IoError { .. } => {
@@ -54,7 +58,10 @@ fn play_server(stop: std.sync.Atomic<bool>, map: Vec<u8>) needs { std.sys.Net, s
         }
         defer { std.sys.Net.close_quiet(move guest) }
         std.sys.Net.set_nonblocking(guest, false)?
-        let (status, body) = faked(read_all(guest)?, map)
+        let ask = read_all(guest)?
+        let first = crowded && ask.starts_with("POST /token ")
+        if first { crowded = false }
+        let (status, body): (str, Vec<u8>) = if first { ("429 Too Many Requests", []) } else { faked(ask, map) }
         std.sys.Net.send(guest, std.bytes.of_str("HTTP/1.1 $status\r\nContent-Length: ${body.len()}\r\nConnection: close\r\n\r\n"))?
         std.sys.Net.send(guest, body)?
     }
@@ -81,11 +88,12 @@ fn stroll(w: Wire, swift: std.sync.Channel<Chore>, heavy: std.sync.Channel<Chore
     if !(news.recv()? is .Spoiled(7, .Busy)) { return "busy mirror" }
 
     w.turn.store(9, .Release)
-    let _ = swift.try_send(.Enter(9, Pass { id: "77", secret: "s&\"e" }, "state"))
+    let _ = swift.try_send(.Enter(9, Pass { id: "77", secret: "s&\"e" }, "proof"))
     if !(news.recv()? is .Ready(9)) { return "door" }
     if !browse("/favicon.ico")?.starts_with("HTTP/1.1 404") { return "other page" }
     if !browse("/?code=stolen&state=wrong")?.starts_with("HTTP/1.1 400") { return "stranger" }
-    if !browse("/?code=the%20code&state=state")?.starts_with("HTTP/1.1 200") { return "knock" }
+    if !browse("/?code=the%20code&state=${sealed("proof")}")?.starts_with("HTTP/1.1 200") { return "knock" }
+    if !(news.recv()? is .Heard(9)) { return "heard" }
     if !(news.recv()? is .Welcome(9, _)) { return "welcome" }
     let m = read_member(w.home)?
     if m.pass.token != "fresh" || m.player.name != "cookie\"zi" { return "kept account" }
@@ -98,10 +106,26 @@ fn stroll(w: Wire, swift: std.sync.Channel<Chore>, heavy: std.sync.Channel<Chore
     let _ = swift.try_send(.Greet(9, Member { pass: Pass { id: "77", secret: "no", token: "old", renew: "r1", until: std.i64.MAX } }))
     if !(news.recv()? is .Shut(9, .Refused)) { return "old account" }
 
-    let _ = swift.try_send(.Enter(9, Pass { id: "77", secret: "s" }, "state"))
+    let _ = swift.try_send(.Enter(9, Pass { id: "77", secret: "s" }, "proof"))
     if !(news.recv()? is .Ready(9)) { return "second door" }
     w.turn.store(10, .Release)
     if !(news.recv()? is .Shut(9, .Stopped)) { return "cancelled door" }
+
+    w.turn.store(11, .Release)
+    let _ = swift.try_send(.Enter(11, Pass { id: "1" }, "proof"))
+    if !(news.recv()? is .Ready(11)) { return "door of the shared app" }
+    if !browse("/?code=shared&state=${sealed("proof")}")?.starts_with("HTTP/1.1 200") { return "knock of the shared app" }
+    if !(news.recv()? is .Heard(11)) { return "heard by the shared app" }
+    if !(news.recv()? is .Welcome(11, _)) { return "welcome after a queue" }
+    let ours = read_member(w.home)?
+    if ours.pass.id != "1" || !ours.pass.shared() || ours.pass.renew != "r3" { return "kept account of the shared app" }
+    ours.pass.until = 0
+    let _ = swift.try_send(.Greet(11, ours))
+    if !(news.recv()? is .Welcome(11, _)) { return "renewed by the shared app" }
+    if read_member(w.home)?.pass.token != "fresh4" { return "renewed token of the shared app" }
+    let _ = swift.try_send(.Greet(11, Member { pass: Pass { id: "1", token: "fresh", renew: "crowd" } }))
+    if !(news.recv()? is .Shut(11, .Busy)) { return "endless queue" }
+    if read_member(w.home)?.pass.token != "fresh4" { return "account after an endless queue" }
 
     let pass = Pass { token: "fresh" }
     let _ = swift.try_send(.Climb(pass.clone(), Quest { chart: "good", me: 3 }))
@@ -131,6 +155,8 @@ test "search, download, sign in, renew and sign out work against a server" {
         let w = Wire.new("${dir.path()}/home", "${dir.path()}/larder")
         w.mirror = FAKE
         w.site = FAKE
+        w.usher = FAKE
+        w.pace = 1
         let (swift, heavy, news) = (std.sync.Channel.new<Chore>(0), std.sync.Channel.new<Chore>(0), std.sync.Channel.new<News>(0))
         let stop = std.sync.Atomic.new(false)
         let failed = "not run"

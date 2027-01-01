@@ -1,6 +1,8 @@
 namespace bloosu
 
 const SITE: str = "https://osu.ppy.sh"
+const USHER: str = "https://bloosu-login.blazee5.workers.dev"
+const OURS: str = "0"
 const PORT: u16 = 42870
 const SOON: i64 = 3600
 const BOOKS: [str; 2] = ["osu", "mania"]
@@ -15,17 +17,26 @@ const BOOKS: [str; 2] = ["osu", "mania"]
 
 pub fn callback() -> str { "http://localhost:$PORT" }
 
-pub fn door_url(site: str, id: str, state: str) -> str {
+pub fn Pass.shared(p: Pass) -> bool { p.secret.is_empty() }
+
+fn sealed(proof: str) -> str { std.enc.base64_str(std.crypto.sha256(std.bytes.of_str(proof)), .UrlNoPad) }
+
+pub fn door_url(site: str, id: str, proof: str) -> str {
     let out = "$site/oauth/authorize?client_id="
     std.url.encode_component(mut out, id)
     out.push("&redirect_uri=")
     std.url.encode_component(mut out, callback())
-    out.push("&response_type=code&scope=public%20identify&state=")
-    std.url.encode_component(mut out, state)
+    let seal = sealed(proof)
+    out.push("&response_type=code&scope=public%20identify&state=$seal&code_challenge=$seal&code_challenge_method=S256")
     out
 }
 
-fn trade(p: Pass, kind: str, name: str, value: str) -> Vec<(str, str)> { [("client_id", p.id.clone()), ("client_secret", p.secret.clone()), ("grant_type", kind.clone()), (name.clone(), value.clone())] }
+fn trade(p: Pass, kind: str, name: str, value: str) -> Vec<(str, str)> {
+    let out = if p.shared() { [] } else { [("client_id", p.id.clone()), ("client_secret", p.secret.clone())] }
+    out.push(("grant_type", kind.clone()))
+    out.push((name.clone(), value.clone()))
+    out
+}
 
 pub fn read_pass(p: Pass, text: str, now: i64) -> Pass fails { std.json.Bad } {
     let c = std.json.Cursor.new(std.bytes.of_str(text))

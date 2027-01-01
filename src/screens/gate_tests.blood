@@ -4,7 +4,7 @@ fn at_gate() -> App {
     let a = three_songs()
     a.screen = .Menu
     a.panel = .Gate
-    a.gate.state = "s"
+    a.gate.proof = "s"
     a
 }
 
@@ -22,32 +22,72 @@ test "the two fields take only what osu! gives" {
     assert shorter("aё") == "a" && shorter("") == ""
 }
 
-test "signing in starts only with both fields and a random state" {
+test "one button signs in through the app all players share" {
+    provide { std.sys.MemFs, Mac } {
+        let a = at_gate()
+        a.do_gate(GATE_ENTER)
+        let .Enter(turn, pass, proof) = a.asks[0] else { return assert false }
+        assert a.gate.waits && turn == a.gate.turn && pass.id == OURS && pass.shared() && proof == "s"
+        a.hear_gate(.Heard(turn + 1))
+        assert !a.gate.heard
+        a.hear_gate(.Heard(turn))
+        assert a.gate.heard
+        a.do_gate(GATE_STOP)
+        a.gate.proof = "s2"
+        a.knock()
+        assert a.gate.waits && !a.gate.heard
+    }
+}
+
+test "the fields of an own app are typed in only where they are seen" {
+    provide { std.sys.MemFs, Mac } {
+        let a = at_gate()
+        let key = Touch { kind: TYPED, code: '7' }
+        a.touch_gate(key, Room { w: 1280.0, h: 720.0 })
+        assert a.gate.id.is_empty()
+        a.do_gate(GATE_OWN)
+        a.touch_gate(key, Room { w: 1280.0, h: 720.0 })
+        assert a.gate.id == "7"
+    }
+}
+
+test "a player with an own app keeps it, one with the shared app has nothing to fill in" {
     let a = at_gate()
+    a.remember_me(someone())
+    assert a.gate.own && a.app_pass().secret == "abc"
+    let b = at_gate()
+    let m = someone()
+    m.pass.id = OURS.clone()
+    m.pass.secret = ""
+    b.remember_me(m)
+    assert !b.gate.own && b.gate.id.is_empty() && b.my_name() == "Someone"
+}
+
+test "signing in with an own app starts only with both fields and a random proof" {
+    let a = at_gate()
+    a.gate.own = true
     a.knock()
     a.gate.id = "12"
     a.knock()
     assert a.asks.is_empty() && !a.gate.waits && a.gate.second
     a.gate.secret = "abc"
-    a.gate.state = ""
+    a.gate.proof = ""
     a.knock()
     assert a.asks.is_empty() && !a.gate.waits
-    a.gate.state = "s"
+    a.gate.proof = "s"
     a.knock()
     assert a.gate.waits && a.asks.len() == 1
-    let .Enter(turn, pass, state) = a.asks[0] else { return assert false }
-    assert turn == a.gate.turn && pass.id == "12" && pass.secret == "abc" && pass.token.is_empty() && state == "s"
+    let .Enter(turn, pass, proof) = a.asks[0] else { return assert false }
+    assert turn == a.gate.turn && pass.id == "12" && pass.secret == "abc" && pass.token.is_empty() && proof == "s"
 }
 
 test "a cancelled sign-in lets nobody in later" {
     provide { std.sys.MemFs, Mac } {
         let a = at_gate()
-        a.gate.id = "12"
-        a.gate.secret = "abc"
         a.knock()
         let old = a.gate.turn
         a.do_gate(GATE_STOP)
-        assert !a.gate.waits && a.gate.state.is_empty()
+        assert !a.gate.waits && a.gate.proof.is_empty()
         a.hear_gate(.Welcome(old, someone()))
         assert a.gate.member is .None
         a.hear_gate(.Shut(old, .Stopped))

@@ -34,8 +34,8 @@ pub fn read_knock(head: str, state: str) -> Knock {
     if code.is_empty() { .Lost } else { .Code(code) }
 }
 
-fn fresh_state() -> str needs { std.sys.Random } {
-    let raw = std.sys.Random.bytes(16) catch { std.os.Errno { .. } => return "" }
+fn fresh_proof() -> str needs { std.sys.Random } {
+    let raw = std.sys.Random.bytes(32) catch { std.os.Errno { .. } => return "" }
     std.enc.hex_str(raw)
 }
 

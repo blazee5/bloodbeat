@@ -41,6 +41,6 @@ fn App.hear(mut a: App, news: News) needs { Mac, std.sys.Fs } {
             a.say("cannot download $title: ${snag.told()}")
         }
         .Climbed(_, _, _) | .Slipped(_, _) | .Seen(_) => a.hear_ranks(news),
-        .Ready(_) | .Welcome(_, _) | .Shut(_, _) | .Faced | .Bare => a.hear_gate(news),
+        .Ready(_) | .Heard(_) | .Welcome(_, _) | .Shut(_, _) | .Faced | .Bare => a.hear_gate(news),
     }
 }
