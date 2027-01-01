@@ -46,7 +46,7 @@ static const double LONGEST = 120.0;
 enum { NOTHING = 7, FILED = 48 };
 static const double STALE = 0.25;
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
-enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
+enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6, GAINED = 7 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
 enum { BACKSPACE = 51, LEFT_ARROW = 123, UNNAMED = 200 };
 enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
@@ -312,7 +312,7 @@ static struct {
     char *still;
     _Atomic uint32_t stilled;
     Uint32 picked;
-    bool aiming, grabbed, quiet;
+    bool aiming, grabbed, quiet, veiled;
     float sense, spot_x, spot_y;
     Texture pictures[PICTURES];
     uint32_t pictures_len;
@@ -372,7 +372,8 @@ static struct {
     _Atomic uint32_t seq;
     double mark_host, mark_ms, mark_speed;
     bool mark_rolling;
-    _Atomic float music;
+    _Atomic float music, master, haste;
+    float mastered;
     float music_now;
     float *samples[SAMPLES];
     SDL_SpinLock shelf;
@@ -436,7 +437,7 @@ static void put_pointer(void) { SDL_WarpMouseInWindow(g.window, g.spot_x / reach
 
 static void let_go(void) {
     if (g.aiming) {
-        SDL_ShowCursor();
+        if (!g.veiled) SDL_ShowCursor();
         SDL_StartTextInput(g.window);
     }
     g.aiming = false;
@@ -674,6 +675,18 @@ void bc_aim(uint32_t on, float sense) {
     g.grabbed = SDL_SetWindowRelativeMouseMode(g.window, true);
 }
 
+void bc_veil(uint32_t on) {
+    if (g.veiled == (on != 0)) return;
+    g.veiled = on;
+    if (g.aiming) return;
+    if (on) SDL_HideCursor();
+    else SDL_ShowCursor();
+}
+
+uint32_t bc_hovers(void) { return g.window && SDL_GetMouseFocus() == g.window; }
+
+void bc_confine(uint32_t on) { SDL_SetWindowMouseGrab(g.window, on != 0); }
+
 static void bring(char *path) {
     if (g.brought_len < BROUGHT) g.brought[g.brought_len++] = path;
     else SDL_free(path);
@@ -709,6 +722,10 @@ static void take(const SDL_Event *e) {
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             let_go();
             t.kind = LOST;
+            push(t);
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            t.kind = GAINED;
             push(t);
             break;
         case SDL_EVENT_DROP_FILE:
@@ -1599,7 +1616,11 @@ static void render(float *out, uint32_t n, double host) {
         sound(out, n, host);
         SDL_UnlockSpinlock(&a.shelf);
     }
-    for (uint32_t i = 0; i < n * 2; i++) out[i] = fmaxf(-1.0f, fminf(1.0f, out[i]));
+    float goal = atomic_load_explicit(&a.master, memory_order_relaxed), haste = atomic_load_explicit(&a.haste, memory_order_relaxed);
+    for (uint32_t i = 0; i < n * 2; i++) {
+        if (i % 2 == 0) a.mastered += (goal - a.mastered) * haste;
+        out[i] = fmaxf(-1.0f, fminf(1.0f, out[i] * a.mastered));
+    }
 }
 
 static void SDLCALL feed(void *ctx, SDL_AudioStream *stream, int more, int total) {
@@ -1625,6 +1646,9 @@ static void measure_device(void) {
 }
 
 uint32_t bc_audio_open(void) {
+    atomic_store(&a.haste, 1.0f);
+    atomic_store(&a.master, 1.0f);
+    a.mastered = 1.0f;
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "256");
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE, "Game");
     SDL_AudioSpec spec = { SDL_AUDIO_F32, 2, 48000 };
@@ -2016,6 +2040,11 @@ void bc_song_wave(float *out, size_t n) {
 }
 
 void bc_song_volume(float v) { atomic_store(&a.music, v); }
+
+void bc_master(float v, float seconds) {
+    atomic_store(&a.haste, (float)MIN(1.0, 1.0 / (MAX(0.001, seconds) * a.rate)));
+    atomic_store(&a.master, v);
+}
 
 void bc_sample(uint32_t id, const float *data, size_t n) {
     if (id >= FILED || a.samples[id]) return;

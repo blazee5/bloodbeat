@@ -96,7 +96,7 @@ fn App.drop_song(mut a: App) needs { Mac, std.sys.Fs } {
     let gone: Vec<str> = []
     for s in a.library.songs { if s.folder == song.folder { for c in s.charts { gone.push(c.md5.clone()) } } }
     a.part_with(gone)
-    a.say("deleted ${song.title}")
+    a.say("deleted ${song.named(a.settings.native)}")
 }
 
 fn App.clear_scores(mut a: App) needs { Mac, std.sys.Fs } {
@@ -133,7 +133,7 @@ fn App.do_deed(mut a: App, d: Deed) needs { Mac, std.sys.Fs } {
         .Song => if is_ours(a.home, a.library.songs[a.song].folder) { a.ask_sure(.Song) } else {
             a.panel = .None
             let song = a.library.songs[a.song].clone()
-            a.hide_maps([c.md5.clone() for c in song.charts], "${song.title} is hidden, its files stay in osu!")
+            a.hide_maps([c.md5.clone() for c in song.charts], "${song.named(a.settings.native)} is hidden, its files stay in osu!")
         },
         .Level => {
             a.panel = .None

@@ -77,7 +77,7 @@ fn App.draw_old_gem(a: App, mut c: Paint, s: Sheet, g: Gem, at: f64) needs { Mac
         .Rivals => a.draw_rivals(mut c, s),
         .Progress => a.draw_pie(mut c, s.at(a.share_left(s) - PIE, low), s.k, at),
         .Total => {
-            let text = padded(p.total_seen.round().to_u64(), if a.retro() { 8 } else { 6 })
+            let text = padded(a.scored(p.total_seen.round().to_u64(), p.game.map.objects.len()), if a.retro() { 8 } else { 6 })
             if l.score.is_empty() { c.words(s, text, right, 4.0 + tall / 2.0, 47.0, .Bold, WHITE, 1.0) } else { c.figures(l.score, text, l.score_lap, s.at(right, 4.0 + tall / 2.0), s.k * 0.96, 1.0, WHITE) }
         }
         .Share => {
@@ -170,7 +170,7 @@ fn App.draw_rivals(a: App, mut c: Paint, s: Sheet) needs { Mac } {
         let (total, best, name) = if mine { (a.play.total_seen.round().to_u64(), a.play.game.score.best, a.rider()) } else { (past.total, past.best, past.player()) }
         c.plate(s.area(0.0, y, RIVAL.2, RIVAL.1 - 5.0), 0.0, faded(if mine { d.cards[0] } else { d.cards[4] }, if mine { 0.6 } else { 0.5 }))
         c.cut(s, name, 5.0, y + 15.0, 18.0, .Plain, WHITE, RIVAL.2 - 10.0)
-        c.words(s, grouped(total), 5.0, y + 38.0, 14.0, .Plain, WHITE, 0.0)
+        c.words(s, grouped(a.scored(total, a.play.game.map.objects.len())), 5.0, y + 38.0, 14.0, .Plain, WHITE, 0.0)
         c.words(s, "${best}x", RIVAL.2 - 5.0, y + 38.0, 14.0, .Plain, 0xFFA6DCF2, 1.0)
     }
 }

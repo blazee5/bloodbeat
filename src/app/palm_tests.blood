@@ -1,0 +1,51 @@
+namespace bloosu
+
+fn swept(steps: u64, to: P) -> Palm {
+    let h = Palm {}
+    h.touch(Touch { at: 0.0, kind: PRESSED, code: MOUSE }, P { x: 400.0, y: 400.0 }, true)
+    let now: f64 = 0.0
+    for i in 1..=steps {
+        now = i.to_f64() / 100.0
+        let k = (i.to_f32() / steps.to_f32() * 4.0).min(1.0)
+        let at = P { x: 400.0 + to.x * k, y: 400.0 + to.y * k }
+        h.touch(Touch { at: now, kind: MOVED }, at, true)
+        h.flow(now, at, 0.01)
+    }
+    h
+}
+
+test "the cursor of the menus turns only after a long drag, and stands straight again when it is let go" {
+    assert swept(40, P { x: 60.0 }).turn == 0.0
+    let down = swept(40, P { y: 150.0 })
+    assert (down.turn - HAND_LEANS).abs() < 0.05
+    let right = swept(40, P { x: 150.0 })
+    assert right.turn < -0.9 && right.turn > -1.3
+    let at = P { x: 550.0, y: 400.0 }
+    right.touch(Touch { at: 0.5, kind: RELEASED, code: MOUSE }, at, true)
+    right.flow(3.0, at, 0.01)
+    assert right.turn.abs() < 0.01 && !right.held && !right.spins
+}
+
+test "the cursor of the menus stays away from a play, and the mouse is kept in the window when it was asked" {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Select }
+    assert a.shows_hand() && !a.hem()
+    a.screen = .Play
+    assert !a.shows_hand() && a.hem()
+    a.settings.confine = 0
+    assert !a.hem()
+    a.settings.confine = 1
+    a.halt = .Menu
+    assert a.shows_hand() && !a.hem()
+    a.settings.confine = 2
+    a.settings.hand = 1
+    assert !a.shows_hand() && a.hem()
+}
+
+test "a pause that must be held comes after its time" {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Play }
+    assert a.held_for(10.0) == 0.0
+    a.holding = .Some((ESCAPE, 10.0))
+    assert a.held_for(10.1) == 0.5 && a.held_for(10.3) == 1.0
+    a.settings.hold_ms = 0.0
+    assert a.held_for(10.0) == 1.0
+}

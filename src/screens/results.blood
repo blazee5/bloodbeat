@@ -47,7 +47,7 @@ fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
     c.veil = k
     c.slide = P { y: (1.0 - k) * -30.0 }
     c.print(if failed { "failed" } else if a.drill is .Some(_) { "practice" } else { "paused" }, P { x: r.w / 2.0, y: top - 106.0 }, 40.0, .Bold, if failed { 0xFFFF7088 } else { WHITE }, 0.5)
-    c.print(fitted("${song.artist} – ${song.title}", 16.0, .Plain, r.w * 0.7), P { x: r.w / 2.0, y: top - 64.0 }, 16.0, .Plain, faded(WHITE, 0.75), 0.5)
+    c.print(fitted("${song.singer(a.settings.native)} – ${song.named(a.settings.native)}", 16.0, .Plain, r.w * 0.7), P { x: r.w / 2.0, y: top - 64.0 }, 16.0, .Plain, faded(WHITE, 0.75), 0.5)
     c.print(song.charts[a.chart].title(), P { x: r.w / 2.0, y: top - 40.0 }, 14.0, .Bold, faded(WHITE, 0.75), 0.5)
     for i in 0..orders.len() {
         let h = a.warm[SPOT_HALT + i]
@@ -242,15 +242,16 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     let x = r.w / 2.0 - 90.0
     let wide: f32 = 640.0
     c.come(arrives(gone, 0.05, 0.6))
-    c.print(fitted(song.title, 32.0, .Bold, wide), P { x: x + 22.0, y: y + 22.0 }, 32.0, .Bold, WHITE, 0.0)
-    c.print(fitted(song.artist, 17.0, .Plain, wide), P { x: x + 16.0, y: y + 54.0 }, 17.0, .Plain, faded(WHITE, 0.85), 0.0)
+    c.print(fitted(song.named(a.settings.native), 32.0, .Bold, wide), P { x: x + 22.0, y: y + 22.0 }, 32.0, .Bold, WHITE, 0.0)
+    c.print(fitted(song.singer(a.settings.native), 17.0, .Plain, wide), P { x: x + 16.0, y: y + 54.0 }, 17.0, .Plain, faded(WHITE, 0.85), 0.0)
     let tag = c.stars_tag(P { x: x + 10.0, y: y + 86.0 }, p.strength.stars, 13.0)
     let name = fitted(chart.title(), 15.0, .Bold, wide * 0.6)
     c.print(name, P { x: x + 20.0 + tag, y: y + 86.0 }, 15.0, .Bold, WHITE, 0.0)
     c.print(fitted("mapped by ${song.mapper}", 13.0, .Plain, 200.0), P { x: x + 32.0 + tag + measure(name, 15.0, .Bold), y: y + 86.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.0)
     c.come(arrives(gone, 0.1, 0.6))
-    c.print(grouped((p.game.total().to_f64() * grown).round().to_u64()), P { x: x - 2.0, y: y + 148.0 }, 64.0, .Bold, WHITE, 0.0)
-    let after = x + 22.0 + measure(grouped(p.game.total()), 64.0, .Bold)
+    let total = a.scored(p.game.total(), p.game.map.objects.len())
+    c.print(grouped((total.to_f64() * grown).round().to_u64()), P { x: x - 2.0, y: y + 148.0 }, 64.0, .Bold, WHITE, 0.0)
+    let after = x + 22.0 + measure(grouped(total), 64.0, .Bold)
     if mods.bits != 0 {
         let label = mods.names()
         c.slab(Area { x: after, y: y + 128.0, w: measure(label, 15.0, .Bold) + 28.0, h: 30.0 }, 7.0, 0xFFB2FF66)

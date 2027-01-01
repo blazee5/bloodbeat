@@ -54,4 +54,10 @@ fn App.goal_shift(a: App) -> Option<f64> { if a.advised_here() && a.advice is .S
 
 fn App.may_fit(a: App) -> bool { if a.goal_shift() is .Some(v) { (v - a.shift).abs() >= SAME_SHIFT } else { false } }
 
+fn App.shift_itself(mut a: App) needs { Mac, std.sys.Fs } {
+    if !a.settings.self_shift || !a.may_fit() { return }
+    a.shift_map(a.goal_shift() ?? a.shift)
+    a.say("Beatmap offset was adjusted to ${fixed(a.shift, 1)} ms.")
+}
+
 fn App.ahead(a: App) -> f64 { a.shift + (if a.watches() { 0.0 } else { a.settings.offset * a.rate() }) }

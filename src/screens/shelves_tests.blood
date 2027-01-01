@@ -167,3 +167,40 @@ test "collection.db is read, a cut one is refused" {
     assert piles.len() == 2 && piles[0].name == "Streams" && piles[0].maps[1] == "two" && piles[1].maps.is_empty()
     assert (try read_piles(b.view_of()[..20])) is .Err(_)
 }
+
+test "a random map does not come twice before all of them came, if that was chosen" {
+    let a = three_songs()
+    a.seed = 99
+    a.sift()
+    for _ in 0..4u32 {
+        let came: Set<u64> = Set.new()
+        a.drawn_lots.clear()
+        for _ in 0..2u32 {
+            let .Some((i, n)) = a.lot_of() else { assert false; return }
+            a.song = a.shelves[i].entries[n].song
+            a.drawn_lots.insert(a.library.songs[a.song].charts[0].hash.clone())
+            assert came.insert(a.song)
+        }
+    }
+    a.settings.lottery = 1
+    let same: u64 = 0
+    for _ in 0..60u32 {
+        let .Some((i, n)) = a.lot_of() else { assert false; return }
+        if a.shelves[i].entries[n].song == a.song { same += 1 }
+    }
+    assert same > 5
+}
+
+test "names can be shown in the language of the song" {
+    let s = Song { title: "Koi", artist: "Hoshino Gen", mapper: "", back: "", own_title: "恋" }
+    assert s.named(true) == "恋" && s.named(false) == "Koi" && s.singer(true) == "Hoshino Gen"
+}
+
+test "the classic score grows with the square of the notes, and mania has no such score" {
+    let a = three_songs()
+    assert a.scored(1000000, 500) == 1000000
+    a.settings.old_score = 1
+    assert a.scored(1000000, 500) == 8242500 && a.scored(500000, 500) == 4121250 && a.scored(700000, 0) == 700000
+    a.settings.mode = 1
+    assert a.scored(1000000, 500) == 1000000
+}

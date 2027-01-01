@@ -286,3 +286,20 @@ test "mods of mania stay in mania" {
     for i in 0..MODS.len() { assert MODS[i].id.fits(true) || MODS[i].id.fits(false) }
     for one in [Mod.NoRelease, .ConstantSpeed, .HoldOff] { assert Mods {}.toggled(one).lanes_worth() == 0.9 }
 }
+
+test "notes take the colour of their part of the beat only when it was asked" {
+    let g = falling("0,192,1000,1,0\n0,192,1250,1,0\n0,192,1375,1,0\n0,192,2166,128,0,2500:0:0:0:0:", Mods {})?
+    let p = Play.new(g.map.clone())
+    let s = Settings {}
+    assert p.note_tone(1, false, BONE, s) == BONE
+    s.snapped = true
+    assert [p.note_tone(i, false, BONE, s) for i in 0..4u64] == [WHITE, 0xFFED1121u32, 0xFF66CCFF, 0xFF8866EE] && p.note_tone(3, true, BONE, s) == WHITE
+}
+
+test "health can be hidden when one cannot fail" {
+    let s = Settings {}
+    let safe = Mods {}.toggled(.NoFail)
+    assert s.shows_health(safe)
+    s.safe_health = false
+    assert !s.shows_health(safe) && s.shows_health(Mods {})
+}

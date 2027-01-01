@@ -6,6 +6,10 @@ const HIGH: f32 = 100.0
 const WIDEN: f32 = 0.3
 const ROCK: f32 = 0.14
 const SHELF: f32 = 40.0
+const TIP_WAITS: f64 = 0.6
+const TIP_COMES: f64 = 0.8
+const TIP_LETTER: f64 = 0.08
+const TIP_TONE: u32 = 0xFFFF99C7
 const KEY_P: u32 = 35
 const KEY_O: u32 = 31
 const KEY_Q: u32 = 12
@@ -195,6 +199,27 @@ fn App.draw_shelf(a: App, mut c: Paint) needs { Mac } {
     c.write("running ${gone / 3600}:${two(gone / 60 % 60)}:${two(gone % 60)}", P { x: r.w - 16.0, y: 29.0 }, 9.5, .Plain, faded(WHITE, 0.6), 1.0)
 }
 
+fn App.draw_tip(a: App, mut c: Paint) needs { Mac } {
+    if !a.settings.tips || a.library.songs.is_empty() { return }
+    let tip = TIPS[(a.since * 1000.0).max(0.0).to_u64() % TIPS.len()]
+    let gone = a.now - a.since - TIP_WAITS
+    let stays = TIP_COMES + 1.0 + TIP_LETTER * tip.len().to_f64()
+    let shown = arrives(gone, 0.0, TIP_COMES) * (1.0 - arrives(gone, stays, 2.0))
+    if gone <= 0.0 || shown <= 0.01 { return }
+    let r = c.room
+    let size: f32 = 16.0
+    let box = Area { x: r.w / 2.0 - measure(tip, size, .Plain) / 2.0 - 14.0, y: r.h - 104.0, w: measure(tip, size, .Plain) + 28.0, h: 58.0 }
+    let veil = c.veil
+    c.veil = veil * shown
+    let grown = 0.9 + 0.1 * arrives(gone, 0.0, 0.5)
+    c.warp = .Some(Stance { at: P { x: r.w / 2.0, y: box.y + box.h / 2.0 }, x: grown, y: grown })
+    c.plate(box, 10.0, 0xBF171A1C)
+    c.write("A tip for you", P { x: r.w / 2.0, y: box.y + 18.0 }, size, .Bold, TIP_TONE, 0.5)
+    c.write(tip, P { x: r.w / 2.0, y: box.y + 40.0 }, size, .Plain, WHITE, 0.5)
+    c.warp = .None
+    c.veil = veil
+}
+
 fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
     if a.retro() {
         a.draw_foyer(mut c)
@@ -204,6 +229,7 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
     c.veil = a.flow.menu
     a.draw_strip(mut c)
     a.draw_shelf(mut c)
+    a.draw_tip(mut c)
     c.print(a.signature(), P { x: r.w / 2.0, y: r.h - 23.0 }, 12.0, if a.herald.newer.is_empty() { .Plain } else { .Bold }, faded(WHITE, if a.herald.newer.is_empty() { 0.62 } else { 0.85 + 0.15 * a.warm[SPOT_RELEASE] }), 0.5)
     if a.library.songs.is_empty() {
         let y = menu_middle(r) + (if a.opened { 170.0 } else { 270.0 })
@@ -213,8 +239,8 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
     } else {
         let song = a.library.songs[a.song]
         let fresh = rushed(((a.now - a.swapped) / 0.6).clamp(0.0, 1.0).to_f32())
-        c.print(fitted(song.title, 21.0, .Bold, r.w * 0.4), P { x: r.w - 18.0 + 40.0 * (1.0 - fresh), y: 67.0 }, 21.0, .Bold, faded(WHITE, fresh), 1.0)
-        c.print(fitted(song.artist, 14.0, .Plain, r.w * 0.4), P { x: r.w - 18.0 + 70.0 * (1.0 - fresh), y: 90.0 }, 14.0, .Plain, faded(WHITE, 0.85 * fresh), 1.0)
+        c.print(fitted(song.named(a.settings.native), 21.0, .Bold, r.w * 0.4), P { x: r.w - 18.0 + 40.0 * (1.0 - fresh), y: 67.0 }, 21.0, .Bold, faded(WHITE, fresh), 1.0)
+        c.print(fitted(song.singer(a.settings.native), 14.0, .Plain, r.w * 0.4), P { x: r.w - 18.0 + 70.0 * (1.0 - fresh), y: 90.0 }, 14.0, .Plain, faded(WHITE, 0.85 * fresh), 1.0)
         for i in 0..3u64 {
             let spot = control_area(r, i)
             let icon = if i == 0 { ICON_BACK } else if i == 2 { ICON_NEXT } else if a.held { ICON_PLAY } else { ICON_PAUSE }

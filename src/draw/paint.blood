@@ -46,6 +46,9 @@ extern service Mac {
     fn alert(text: [u8]) = "bc_alert";
     fn size(mut out: Room) = "bc_size";
     fn aim(on: u32, sense: f32) = "bc_aim";
+    fn veil(on: u32) = "bc_veil";
+    fn hovers() -> u32 = "bc_hovers";
+    fn confine(on: u32) = "bc_confine";
     fn wait() -> u32 = "bc_wait";
     fn event(mut out: Touch) -> u32 = "bc_event";
     fn due() -> f64 = "bc_due";
@@ -81,6 +84,7 @@ extern service Mac {
     fn song_over() -> u32 = "bc_song_over";
     fn song_at(host: f64) -> f64 = "bc_song_at";
     fn song_volume(v: f32) = "bc_song_volume";
+    fn master(v: f32, seconds: f32) = "bc_master";
     fn song_wave(mut out: [f32]) = "bc_song_wave";
     fn sample(id: u32, data: [f32]) = "bc_sample";
     fn sample_file(path: [u8]) -> u32 = "bc_sample_file";

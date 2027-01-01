@@ -134,6 +134,11 @@ pub fn Score.total(s: Score, full: Score, worth: f64) -> u64 {
     (plain * worth).round_ties_even().to_u64()
 }
 
+pub fn classic_total(total: u64, notes: u64) -> u64 {
+    let n = notes.to_f64()
+    ((n * n * 32.57 + 100000.0) * total.to_f64() / 1000000.0).round().to_u64()
+}
+
 pub fn Score.grade(s: Score) -> str {
     let a = s.accuracy()
     if s.lanes && a >= 0.95 { return if s.tally.good + s.tally.ok + s.tally.meh + s.tally.miss == 0 { "SS" } else { "S" } }

@@ -4,6 +4,7 @@ pub struct Stage {
     turns: Vec<Stretch> = []
     falls: Vec<(f64, f64)> = []
     bars: Vec<f64> = []
+    snaps: Vec<(u32, u32)> = []
     held: u64 = 0
     lit: Vec<f64> = []
     pool: Pool = Pool {}
@@ -56,8 +57,9 @@ pub fn Stage.of(m: Beatmap) -> Stage {
     let turns = m.stretches()
     let falls = [(depth_of(turns, o.start), depth_of(turns, o.end)) for o in m.objects]
     let bars = [depth_of(turns, at) for at in m.bars()]
+    let snaps = [(m.snap_tone(o.start), m.snap_tone(o.end)) for o in m.objects]
     let quiet: Vec<f64> = Vec.filled(m.lanes, LONG_SINCE)
-    Stage { turns, falls, bars, lit: quiet.clone(), struck: quiet.clone(), prior: quiet.clone(), gripped: quiet.clone(), loosed: quiet, marks: Vec.filled(m.lanes, Verdict.None), pool: Pool.of(m.lanes) }
+    Stage { turns, falls, bars, snaps, lit: quiet.clone(), struck: quiet.clone(), prior: quiet.clone(), gripped: quiet.clone(), loosed: quiet, marks: Vec.filled(m.lanes, Verdict.None), pool: Pool.of(m.lanes) }
 }
 
 fn lane_tone(k: u64, lanes: u64) -> u32 {
@@ -68,6 +70,8 @@ fn lane_tone(k: u64, lanes: u64) -> u32 {
         _ => HONEY,
     }
 }
+
+fn Play.note_tone(p: Play, i: u64, end: bool, plain: u32, s: Settings) -> u32 { if !s.snapped { plain } else if end { p.stage.snaps[i].1 } else { p.stage.snaps[i].0 } }
 
 fn Verdict.tone(v: Verdict) -> u32 {
     match v {
@@ -200,7 +204,7 @@ fn Play.deck(p: Play, r: Room, s: Settings) -> Deck { if p.album.rig.on { p.albu
 
 fn Play.warmth(p: Play, k: u64, at: f64) -> f32 { if p.game.held & (1 << k) != 0 { 1.0 } else { 1.0 - soften(part_of(at, p.stage.lit[k], DARKENS)) } }
 
-fn Play.draw_hold(p: Play, mut c: Paint, d: Deck, i: u64, now: f64, at: f64) {
+fn Play.draw_hold(p: Play, mut c: Paint, d: Deck, s: Settings, i: u64, now: f64, at: f64) {
     let o = p.game.map.objects[i]
     let fate = p.game.fates[i]
     let lost = !fate.tracking && (fate.broken || fate.head is .Miss)
@@ -213,7 +217,7 @@ fn Play.draw_hold(p: Play, mut c: Paint, d: Deck, i: u64, now: f64, at: f64) {
     let low = if pinned || (fate.head.landed() && !lost) { head.max(0.0) } else { head }
     let high = d.far(p.stage.falls[i].1 - now).max(low)
     c.block(d.cell(o.lane, low, high), faded(mixed(GROUND, tone, if pinned { 0.78 } else { 0.42 }), alpha))
-    if !pinned { c.block(d.cell(o.lane, low, low + d.tall), faded(tone, alpha)) }
+    if !pinned { c.block(d.cell(o.lane, low, low + d.tall), faded(if lost { tone } else { p.note_tone(i, false, tone, s) }, alpha)) }
 }
 
 fn Play.falling(p: Play, d: Deck, k: u64, now: f64, at: f64) -> Vec<u64> {
@@ -253,21 +257,21 @@ fn Play.tip(p: Play, mut c: Paint, d: Deck, i: u64, x: f32, now: f64, veil: f32)
     c.veil = veil * (1.0 - 1.6 * p.fall).max(0.0)
 }
 
-fn Play.draw_notes(p: Play, mut c: Paint, d: Deck, at: f64) {
+fn Play.draw_notes(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) {
     let now = depth_of(p.stage.turns, at)
     let (veil, slide) = (c.veil, c.slide)
     for k in 0..p.game.map.lanes {
         for i in p.falling(d, k, now, at) {
             p.tip(mut c, d, i, d.left(k) + d.lane / 2.0, now, veil)
             if p.game.map.objects[i].kind is .Hold {
-                p.draw_hold(mut c, d, i, now, at)
+                p.draw_hold(mut c, d, s, i, now, at)
                 continue
             }
             let fate = p.game.fates[i]
             if fate.done && !(fate.head is .Miss) { continue }
             let alpha = if fate.done { 1.0 - part_of(at, fate.done_at, MISSED_FOR) } else { 1.0 }
             let low = d.far(p.stage.falls[i].0 - now)
-            c.block(d.cell(k, low, low + d.tall), faded(if fate.done { ASHEN } else { lane_tone(k, p.game.map.lanes) }, alpha))
+            c.block(d.cell(k, low, low + d.tall), faded(if fate.done { ASHEN } else { p.note_tone(i, false, lane_tone(k, p.game.map.lanes), s) }, alpha))
         }
     }
     c.warp = .None
@@ -340,7 +344,7 @@ fn Play.draw_slips(p: Play, mut c: Paint, s: Settings, at: f64) {
 }
 
 fn Play.brim(p: Play, d: Deck, s: Settings) -> f32 {
-    let full = if s.health_bar { p.life.clamp(0.0, 1.0) } else { 1.0 }
+    let full = if s.shows_health(p.game.map.mods) { p.life.clamp(0.0, 1.0) } else { 1.0 }
     (full * soften(p.stage.open * 1.5 - 0.5) - 1.0) * (d.deep - BRIM * d.unit) - BRIM * d.unit
 }
 
@@ -402,7 +406,7 @@ fn Play.draw_pads(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs { 
         c.plate(d.span(d.left(k), d.lane, 0.0, d.tall * (0.3 + 1.5 * left) * p.stage.marks[k].force()), 0.0, faded(WHITE, 0.25 + 0.75 * left))
     }
     c.plate(d.span(d.x, d.w, -line, 0.0), 0.0, WHITE)
-    if !s.health_bar { return }
+    if !s.shows_health(p.game.map.mods) { return }
     let full = d.h * p.life.clamp(0.0, 1.0) * shown
     c.plate(Area { x: d.x + d.w + 2.0 * d.unit, y: d.h - full, w: 4.0 * d.unit, h: full }, 0.0, BLOOD)
 }
@@ -414,7 +418,7 @@ fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
     let m = p.game.map.mods.mist(p.game.score.combo, d)
     let hides = m.far > m.near
     if !hides { p.draw_combo(mut c, d, s, at) }
-    p.draw_notes(mut c, d, at)
+    p.draw_notes(mut c, d, s, at)
     if hides {
         c.shroud(d, m)
         p.draw_combo(mut c, d, s, at)

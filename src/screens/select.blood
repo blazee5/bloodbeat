@@ -17,6 +17,8 @@ const FEET: [(u32, str, u32); 3] = [(ICON_MODS, "mods", 0xFFB2FF66), (ICON_RANDO
 
 pub struct Facts { circles: u64 = 0, sliders: u64 = 0, spinners: u64 = 0, combo: u64 = 0, crowd: Vec<f32> = [] }
 
+pub fn Facts.notes(f: Facts) -> u64 { f.circles + f.sliders + f.spinners }
+
 fn wing(r: Room) -> f32 { 592.0 + (r.w - 1280.0) * 0.3 }
 
 fn shelf(r: Room) -> f32 { r.w - 580.0 - (r.w - 1280.0) * 0.3 }
@@ -452,8 +454,8 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     let low: f32 = if r.pad > 0.0 { 6.0 } else { 0.0 }
     let room = wide - 72.0
     let fresh = rushed(((a.now - a.swapped) / 0.4).clamp(0.0, 1.0).to_f32())
-    c.print(fitted(song.title, 27.0, .Bold, room), P { x: 26.0 - 22.0 * (1.0 - fresh), y: 38.0 + low }, 27.0, .Bold, faded(WHITE, fresh), 0.0)
-    c.print(fitted(song.artist, 16.0, .Plain, room), P { x: 26.0 - 38.0 * (1.0 - fresh), y: 65.0 + low }, 16.0, .Plain, faded(WHITE, 0.85 * fresh), 0.0)
+    c.print(fitted(song.named(a.settings.native), 27.0, .Bold, room), P { x: 26.0 - 22.0 * (1.0 - fresh), y: 38.0 + low }, 27.0, .Bold, faded(WHITE, fresh), 0.0)
+    c.print(fitted(song.singer(a.settings.native), 16.0, .Plain, room), P { x: 26.0 - 38.0 * (1.0 - fresh), y: 65.0 + low }, 16.0, .Plain, faded(WHITE, 0.85 * fresh), 0.0)
     let count = a.plays()
     let plays = "${grouped(count)} ${if count == 1 { "play" } else { "plays" }}"
     let pill = measure(plays, 14.0, .Bold) + 48.0
@@ -553,7 +555,7 @@ fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
         }
         c.write("ACCURACY", P { x: end - 220.0, y: y - 9.0 }, 10.0, .Plain, faded(WHITE, 0.6), 1.0)
         c.write("${fixed(past.accuracy * 100.0, 2)}%", P { x: end - 220.0, y: y + 7.0 }, 13.0, .Bold, WHITE, 1.0)
-        c.write(grouped(past.total), P { x: end - 64.0, y }, 19.0, .Bold, WHITE, 1.0)
+        c.write(grouped(a.scored(past.total, a.facts.notes())), P { x: end - 64.0, y }, 19.0, .Bold, WHITE, 1.0)
         c.print(past.grade, P { x: end - 23.0, y }, 21.0, .Round, WHITE, 0.5)
         if h.flash > 0.0 { c.slab(area, 10.0, faded(WHITE, 0.3 * h.flash)) }
     }
@@ -665,8 +667,8 @@ fn App.draw_song(a: App, mut c: Paint, area: Area, e: Seat, open: bool, h: Heat)
     c.ramp(Area { x: art.x - 1.0, y: art.y, w: split + 1.0, h: art.h }, 0.0, base, faded(base, 0.72), true, 0.0)
     c.ramp(Area { x: art.x + split, y: art.y, w: art.w - split, h: art.h }, 0.0, faded(base, 0.72), faded(base, 0.2), true, 0.0)
     let (x, room) = (left + 15.0, whole.w - 50.0)
-    c.print(fitted(song.title, 18.0, .Bold, room), P { x, y: area.y + 19.0 }, 18.0, .Bold, WHITE, 0.0)
-    c.print(fitted(song.artist, 13.0, .Plain, room), P { x, y: area.y + 38.0 }, 13.0, .Plain, faded(WHITE, 0.88), 0.0)
+    c.print(fitted(song.named(a.settings.native), 18.0, .Bold, room), P { x, y: area.y + 19.0 }, 18.0, .Bold, WHITE, 0.0)
+    c.print(fitted(song.singer(a.settings.native), 13.0, .Plain, room), P { x, y: area.y + 38.0 }, 13.0, .Plain, faded(WHITE, 0.88), 0.0)
     if e.solo {
         let at = x
         if a.top_of(chart) is .Some(n) { at += c.badge(P { x, y: area.y + 57.0 }, a.library.pasts[n].grade, 1.0) + 7.0 }

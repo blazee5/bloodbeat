@@ -93,7 +93,7 @@ fn App.draw_asks(a: App, mut c: Paint) needs { Mac } {
             .Doom => if is_ours(a.home, song.folder) { "What do you want to delete?" } else { "This beatmap belongs to osu!, bloosu can only hide it." },
             _ => "What do you want to do with this beatmap?",
         }
-        c.heading(s, ["${song.artist} - ${song.title}${if a.sure is .Clear { " [${song.charts[a.chart].name}]" } else { "" }}", asked])
+        c.heading(s, ["${song.singer(a.settings.native)} - ${song.named(a.settings.native)}${if a.sure is .Clear { " [${song.charts[a.chart].name}]" } else { "" }}", asked])
     }
     let all = a.asks()
     for i in 0..all.len() {

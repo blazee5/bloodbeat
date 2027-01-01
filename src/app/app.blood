@@ -167,6 +167,9 @@ pub struct App {
     tuneful: bool = false
     brisk: Option<f64> = .None
     draws: Vec<(u64, u64)> = []
+    drawn_lots: Set<str> = Set.new()
+    palm: Palm = Palm {}
+    holding: Option<(u32, f64)> = .None
 }
 
 const TICKED: u32 = 1
@@ -177,6 +180,7 @@ const PRESSED: u32 = 2
 const RELEASED: u32 = 3
 const SCROLLED: u32 = 4
 const LOST: u32 = 5
+const GAINED: u32 = 7
 const TYPED: u32 = 6
 const MOUSE: u32 = 1000
 const ESCAPE: u32 = 53
@@ -294,6 +298,8 @@ fn App.adjust(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
     true
 }
 
+fn App.scored(a: App, total: u64, notes: u64) -> u64 { if a.settings.old_score == 1 && !a.falls() && notes > 0 { classic_total(total, notes) } else { total } }
+
 fn App.worth(a: App) -> f64 { if a.falls() { a.mods.lanes_worth() } else { a.mods.worth(if a.map is .Some(m) { m.own } else { Level {} }) } }
 
 fn App.rate(a: App) -> f64 { a.play.game.rate }
@@ -360,6 +366,7 @@ fn App.skin_files(a: App) -> Map<str, str> {
 fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     if a.wears_at.is_finite() { a.wear() }
     a.advise()
+    a.shift_itself()
     a.shift = a.shift_kept()
     a.suit.close()
     a.suit.rest()
@@ -595,6 +602,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.start()
         return
     }
+    if a.touch_hold(t, r) { return }
     if (order && (t.code == ESCAPE || t.code == a.settings.pause)) || (t.kind == LOST && !a.watches()) {
         a.stop(.Menu)
         return
@@ -654,6 +662,9 @@ pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn App.take_touch(mut a: App, given: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let was = a.pointer.x
     if given.points() { a.pointer = P { x: given.x, y: given.y } }
+    a.palm.touch(given, a.pointer, a.settings.hand_turns)
+    if given.kind == LOST { Mac.master(a.settings.faint.to_f32(), 0.8) }
+    if given.kind == GAINED { Mac.master(1.0, 0.08) }
     let t = a.told_as(given)
     if t.kind == PRESSED && t.code == F12 && a.waiting is .None {
         a.take_still()
@@ -726,6 +737,8 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         }
     }
     if a.halt is .None && a.drill is .Some(d) { c.write("practice, ${clock(d.starts[d.from])} – ${clock(d.close())}", P { x: c.room.w / 2.0, y: 54.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5) }
+    a.tick_hold()
+    a.draw_hold(mut c)
     if a.sorting { a.draw_sorting(mut c) } else { a.draw_halt(mut c) }
     if a.retro() && !a.sorting { a.draw_tray(mut c) }
     if a.halt is .None && a.drill is .Some(_) {
@@ -735,6 +748,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     if a.halt is .None && ended && live >= a.play.board.end {
         if !a.watches() { a.store() }
         a.go(.Results)
+        a.shift_itself()
     }
 }
 
@@ -828,6 +842,8 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     }
     a.draw_meters(mut c)
     if a.settings.fps { a.draw_meter(mut c, now, gone) }
+    a.move_hand()
+    a.draw_hand(mut c)
     Mac.draw(c.items, INK)
 }
 
@@ -970,7 +986,7 @@ fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
     }
     let song = songs[0].clone()
     let known = a.library.chart_of(song.charts[0].hash)
-    let (title, at) = (song.title.clone(), if known is .Some(k) { k.0 } else { a.library.add(songs) })
+    let (title, at) = (song.named(a.settings.native), if known is .Some(k) { k.0 } else { a.library.add(songs) })
     if known is .Some(k) && a.library.songs[k.0].folder != dir { a.discard(dir) }
     a.list_bare()
     a.heard = .None

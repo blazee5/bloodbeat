@@ -44,7 +44,7 @@ test "a slider starts inside its range" {
         all += 1
         if low <= v && v <= high && step > 0.0 && step < high - low { good += 1 }
     }
-    assert all == 15 && good == all
+    assert all == 18 && good == all
 }
 
 test "two actions never share a key" {

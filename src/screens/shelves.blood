@@ -425,19 +425,28 @@ fn App.move_chart(mut a: App, down: bool) needs { Mac, std.sys.Fs } {
     a.land(song, chart, .Some(to))
 }
 
+fn App.lot_of(mut a: App) -> Option<(u64, u64)> {
+    let all: Vec<(u64, u64)> = []
+    for i in 0..a.shelves.len() { for n in 0..a.shelves[i].entries.len() { all.push((i, n)) } }
+    if a.settings.lottery == 0 {
+        let fresh = [spot for spot in all if !a.was_drawn(spot)]
+        if fresh.is_empty() { a.drawn_lots.clear() } else { all = fresh }
+    }
+    if all.is_empty() { return .None }
+    .Some(all[a.draw_lot() % all.len()])
+}
+
+fn App.was_drawn(a: App, spot: (u64, u64)) -> bool {
+    let song = a.shelves[spot.0].entries[spot.1].song
+    song == a.song || a.drawn_lots.contains(a.library.songs[song].charts[0].hash)
+}
+
 fn App.surprise(mut a: App) needs { Mac, std.sys.Fs } {
     a.sift_now()
-    let all: u64 = 0
-    for s in a.shelves { all += s.entries.len() }
-    if all == 0 { return }
-    let n = a.draw_lot() % all
-    let i: u64 = 0
-    while n >= a.shelves[i].entries.len() {
-        n -= a.shelves[i].entries.len()
-        i += 1
-    }
+    let (i, n) = a.lot_of() ?? return
     let lot = a.draw_lot()
     let e = a.shelves[i].entries[n]
+    a.drawn_lots.insert(a.library.songs[e.song].charts[0].hash.clone())
     let (song, chart) = (e.song, e.charts[lot % e.charts.len()])
     a.draws.push((a.song, a.chart))
     a.land(song, chart, .Some((i, n)))

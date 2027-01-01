@@ -1,0 +1,171 @@
+namespace bloosu
+
+pub struct Palm { held: bool = false, at: f64 = -10.0, from: P = P {}, spins: bool = false, turn: f32 = 0.0, left: f32 = 0.0, veil: f32 = 0.0, stirred: f64 = 0.0, wake: Vec<(P, f64)> = [], hides: bool = false, hemmed: bool = false }
+
+const HAND_LEANS: f32 = 0.424
+const HAND_SPINS: f32 = 80.0
+const HAND_FLOATS: f32 = 60.0
+const HAND_IDLE: f64 = 6.0
+const HAND_SLOW: f64 = 16.755
+const HAND_EDGE: [(f32, f32); 3] = [(0.0, 3.8), (-4.2, 15.4), (4.2, 15.4)]
+const HAND_ROUND: f32 = 3.2
+const HAND_TONE: u32 = 0xFFB3336F
+const HAND_LIT: u32 = 0xFFFF66AB
+const HOLD_WIDE: f32 = 60.0
+const HOLD_EDGE: f32 = 10.0
+const HOLD_NEAR: f32 = 100.0
+
+fn bounced(t: f64, quarter: bool) -> f32 {
+    let k = t.clamp(0.0, 1.0)
+    let wave = std.f64.TAU / 0.3
+    let pace = if quarter { 0.25 } else { 1.0 }
+    let over = if quarter { (-10.0f64).exp2() * ((0.25 - 0.075) * wave).sin() } else { 0.0 }
+    ((-10.0 * k).exp2() * ((pace * k - 0.075) * wave).sin() + 1.0 - over * k).to_f32()
+}
+
+pub fn App.plays_now(a: App) -> bool { a.screen is .Play && !a.watches() && !a.sorting && a.halt is .None | .Aim | .Falling }
+
+fn App.shows_hand(a: App) -> bool { a.settings.hand == 0 && !a.plays_now() && !(a.screen is .Intro) }
+
+pub fn App.hem(a: App) -> bool {
+    match a.settings.confine {
+        0 => false,
+        1 => a.plays_now(),
+        _ => true,
+    }
+}
+
+pub fn Palm.touch(mut h: Palm, t: Touch, at: P, turns: bool) {
+    if t.kind == LOST { h.held = false }
+    h.stirred = t.at
+    if t.kind == PRESSED && (t.code == MOUSE || t.code == CLICK_RIGHT) {
+        h.held = true
+        h.at = t.at
+        if turns && !h.spins { h.from = at }
+    }
+    if t.kind == RELEASED && h.held && (t.code == MOUSE || t.code == CLICK_RIGHT) {
+        h.held = false
+        h.at = t.at
+        h.left = h.turn
+        h.spins = false
+    }
+    if t.kind == MOVED && h.held && turns && at.far(h.from) > HAND_SPINS { h.spins = true }
+}
+
+pub fn Palm.flow(mut h: Palm, now: f64, at: P, passed: f64) {
+    if h.held {
+        let way = at.minus(h.from)
+        let far = at.far(h.from)
+        if h.spins && far > 0.0 {
+            let goal = (-way.x).atan2(way.y) + HAND_LEANS
+            let off = (goal - h.turn) % std.f32.TAU
+            if off < -std.f32.PI { off += std.f32.TAU }
+            if off > std.f32.PI { off -= std.f32.TAU }
+            h.turn = glide(h.turn, h.turn + off, passed, 0.03)
+        }
+        if far > HAND_FLOATS { h.from = P { x: glide(h.from.x, at.x, passed, 1.6), y: glide(h.from.y, at.y, passed, 1.6) } }
+    } else { h.turn = h.left * (1.0 - bounced((now - h.at) / (0.4 * (0.5 + h.left.abs().to_f64() / HAND_SLOW)), true)) }
+    while !h.wake.is_empty() && now - h.wake[0].1 > TRAIL / 1000.0 { h.wake = h.wake.slice(1, h.wake.len()) }
+    h.wake.push((at, now))
+}
+
+fn App.move_hand(mut a: App) needs { Mac } {
+    let (shows, hemmed) = (a.shows_hand(), a.hem())
+    if shows != a.palm.hides {
+        a.palm.hides = shows
+        Mac.veil(if shows { 1 } else { 0 })
+    }
+    if hemmed != a.palm.hemmed {
+        a.palm.hemmed = hemmed
+        Mac.confine(if hemmed { 1 } else { 0 })
+    }
+    a.palm.flow(a.now, a.pointer, a.passed)
+    let seen = shows && Mac.hovers() != 0 && (a.retro() || a.now - a.palm.stirred < HAND_IDLE)
+    a.palm.veil = if Mac.hovers() == 0 { 0.0 } else { glide(a.palm.veil, on(seen), a.passed, 0.05) }
+}
+
+fn Palm.size(h: Palm, now: f64) -> f32 { if h.held { 1.0 - 0.1 * rushed(((now - h.at) / 0.8).clamp(0.0, 1.0).to_f32()) } else { 0.9 + 0.1 * bounced((now - h.at) / 0.5, false) } }
+
+fn Palm.lit(h: Palm, now: f64) -> f32 { if h.held { rushed(((now - h.at) / 0.8).clamp(0.0, 1.0).to_f32()) } else { 1.0 - rushed(((now - h.at) / 0.5).clamp(0.0, 1.0).to_f32()) } }
+
+fn App.draw_hand(a: App, mut c: Paint) {
+    let h = a.palm
+    if h.veil <= 0.01 { return }
+    c.veil = h.veil
+    if a.retro() { a.draw_old_hand(mut c) } else {
+        let k = a.settings.hand_size.to_f32() * h.size(a.now) * (0.6 + 0.4 * h.veil)
+        let turn = h.turn - HAND_LEANS
+        let edge = [a.pointer.plus(P { x: x * k, y: y * k }.rotated(turn)) for (x, y) in [HAND_EDGE[0], HAND_EDGE[1], HAND_EDGE[2], HAND_EDGE[0]]]
+        c.tube(edge, HAND_ROUND * k, mixed(HAND_TONE, HAND_LIT, h.lit(a.now)), WHITE, 1.4 * k, 1.0)
+    }
+    c.veil = 1.0
+}
+
+fn App.draw_old_hand(a: App, mut c: Paint) {
+    let h = a.palm
+    let size = a.settings.cursor.to_f32()
+    let k = 0.625 * Field.of(c.room).k * size
+    let trail = a.worn("cursortrail")
+    if a.settings.trail {
+        for (at, when) in h.wake {
+            let left = (1.0 - (a.now - when) / (TRAIL / 1000.0)).clamp(0.0, 1.0).to_f32()
+            if trail is .Some(p) { c.picture(p, at, k, 0.0, faded(WHITE, left), a.worn("cursormiddle") is .Some(_)) } else if a.worn("cursor") is .None { c.disc(at, 5.0 * size * (0.3 + 0.7 * left), faded(WHITE, 0.22 * left)) }
+        }
+    }
+    let grown = if !a.look.grows { 1.0 } else if h.held { 1.0 + 0.2 * ((a.now - h.at) / 0.1).clamp(0.0, 1.0).to_f32() } else { 1.2 - 0.2 * ((a.now - h.at) / 0.1).clamp(0.0, 1.0).to_f32() }
+    if a.worn("cursor") is .Some(p) {
+        c.picture(p, a.pointer, k * grown, if a.look.turns { ((a.now / 10.0).fract() * std.f64.TAU).to_f32() } else { 0.0 }, WHITE, false)
+        if a.worn("cursormiddle") is .Some(m) { c.picture(m, a.pointer, k, 0.0, WHITE, false) }
+        return
+    }
+    let r = 9.5 * size * grown
+    c.glow(a.pointer, r, r, faded(WHITE, 0.3))
+    c.frame(Area { x: a.pointer.x - r, y: a.pointer.y - r, w: r * 2.0, h: r * 2.0 }, r, 0x90000000, WHITE, 2.5 * size)
+    c.disc(a.pointer, 3.5 * size, WHITE)
+}
+
+pub fn App.hold_hub(a: App, r: Room) -> P { P { x: r.w - HOLD_EDGE - HOLD_WIDE / 2.0, y: r.h - HOLD_EDGE - HOLD_WIDE / 2.0 } }
+
+fn App.over_hold(a: App, r: Room, at: P) -> bool { a.settings.hold_button && at.far(a.hold_hub(r)) < HOLD_WIDE / 2.0 }
+
+pub fn App.touch_hold(mut a: App, t: Touch, r: Room) -> bool needs { Mac } {
+    if a.watches() || !(a.halt is .None | .Aim) { return false }
+    let key = t.code == ESCAPE || t.code == a.settings.pause
+    let hand = t.code == MOUSE && a.over_hold(r, P { x: t.x, y: t.y })
+    if t.kind == RELEASED && a.holding is .Some((code, _)) && code == t.code {
+        a.holding = .None
+        return true
+    }
+    if t.kind != PRESSED || !((key && a.settings.hold_pause) || hand) { return false }
+    a.holding = .Some((t.code, t.at))
+    true
+}
+
+fn App.held_for(a: App, now: f64) -> f32 {
+    let .Some((_, at)) = a.holding else { return 0.0 }
+    if a.settings.hold_ms <= 0.0 { 1.0 } else { ((now - at) * 1000.0 / a.settings.hold_ms).clamp(0.0, 1.0).to_f32() }
+}
+
+fn App.tick_hold(mut a: App) needs { Mac } {
+    if a.holding is .None { return }
+    if !(a.halt is .None | .Aim) { a.holding = .None } else if a.held_for(a.now) >= 1.0 {
+        a.holding = .None
+        a.stop(.Menu)
+    }
+}
+
+fn App.draw_hold(a: App, mut c: Paint) needs { Mac } {
+    let part = a.held_for(a.now)
+    let hub = a.hold_hub(c.room)
+    let over = a.over_hold(c.room, a.pointer)
+    let near = if over || part > 0.0 { 1.0 } else if a.settings.hold_button { (1.0 - a.pointer.far(hub) / HOLD_NEAR).clamp(0.0, 1.0) } else { 0.0 }
+    if near <= 0.01 || a.watches() || !(a.halt is .None | .Aim) { return }
+    let veil = c.veil
+    c.veil = near
+    c.disc(hub, HOLD_WIDE / 2.0, 0x80333333)
+    if part > 0.0 { c.arc(hub, HOLD_WIDE / 2.0 - 2.0, 4.0, 0.0, part, WHITE) }
+    c.disc(hub, HOLD_WIDE * 0.45, 0xFF333333)
+    c.icon(ICON_CLOSE, hub, 15.0 * (1.0 + 0.2 * part), WHITE)
+    if over || part > 0.0 { c.write(if a.settings.hold_ms > 0.0 { "hold for menu" } else { "press for menu" }, P { x: hub.x - HOLD_WIDE / 2.0 - 20.0, y: hub.y }, 16.0, .Bold, WHITE, 1.0) }
+    c.veil = veil
+}

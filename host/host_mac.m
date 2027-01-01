@@ -26,7 +26,13 @@ enum { HANGS, HUNG, TORN };
 static const double LONGEST = 120.0;
 enum { NOTHING = 7, FILED = 48 };
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
-enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
+@interface NSWindow (Confined)
+@property(nonatomic) NSRect mouseConfinementRect;
+@end
+
+static const double LIGHTS_WIDE = 80.0, LIGHTS_TALL = 28.0;
+
+enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6, GAINED = 7 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
 enum { ALT = 1, CTRL = 2, SHIFT = 4 };
 enum { BACKSPACE = 51 };
@@ -198,7 +204,8 @@ static struct {
     double due, tap;
     char *still;
     _Atomic uint32_t stilled;
-    bool aiming, grabbed;
+    bool aiming, grabbed, veiled, confined;
+    NSCursor *unseen;
     float sense;
     NSPoint spot;
     double raw_at;
@@ -256,7 +263,8 @@ static struct {
     _Atomic uint32_t seq;
     double mark_host, mark_ms, mark_speed;
     bool mark_rolling;
-    _Atomic float music;
+    _Atomic float music, master, haste;
+    float mastered;
     float music_now;
     float *samples[SAMPLES];
     os_unfair_lock shelf;
@@ -309,6 +317,23 @@ static void hear_mice(void) {
 
 static NSPoint pointer_spot(void) { return [g.view convertPoint:[g.window convertPointFromScreen:NSEvent.mouseLocation] fromView:nil]; }
 
+static bool on_lights(NSPoint p) { return (g.window.styleMask & NSWindowStyleMaskFullScreen) == 0 && p.y < LIGHTS_TALL && p.x < LIGHTS_WIDE; }
+
+static void hem_in(void) {
+    if ([g.window respondsToSelector:@selector(setMouseConfinementRect:)]) g.window.mouseConfinementRect = g.confined ? [g.view convertRect:g.view.bounds toView:nil] : NSZeroRect;
+}
+
+static NSCursor *unseen(void) {
+    if (!g.unseen) {
+        NSBitmapImageRep *bits = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:16 pixelsHigh:16 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:64 bitsPerPixel:32];
+        memset(bits.bitmapData, 0, 16 * 64);
+        NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(16, 16)];
+        [image addRepresentation:bits];
+        g.unseen = [[NSCursor alloc] initWithImage:image hotSpot:NSZeroPoint];
+    }
+    return g.unseen;
+}
+
 static void put_pointer(NSPoint spot) {
     NSPoint p = [g.window convertPointToScreen:[g.view convertPoint:spot toView:nil]];
     CGWarpMouseCursorPosition(CGPointMake(p.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y));
@@ -340,6 +365,15 @@ static void forget_glyphs(void) {
     g.zoom = MAX(0.25, floor(MIN(size.width / WIDE, size.height / TALL) * g.small * 64.0) / 64.0);
     if (g.scale != (float)(points * g.zoom)) forget_glyphs();
     g.scale = (float)(points * g.zoom);
+    hem_in();
+}
+- (void)resetCursorRects {
+    if (!g.veiled) return;
+    bool whole = g.window.styleMask & NSWindowStyleMaskFullScreen;
+    NSRect all = self.bounds;
+    double high = whole ? 0.0 : LIGHTS_TALL;
+    [self addCursorRect:NSMakeRect(0, high, all.size.width, all.size.height - high) cursor:unseen()];
+    if (!whole) [self addCursorRect:NSMakeRect(LIGHTS_WIDE, 0, all.size.width - LIGHTS_WIDE, high) cursor:unseen()];
 }
 - (void)setFrameSize:(NSSize)size {
     [super setFrameSize:size];
@@ -385,6 +419,10 @@ static void forget_glyphs(void) {
     g.buttons = 0;
     let_go();
     push((Touch){ .at = bc_now(), .kind = LOST });
+    poke();
+}
+- (void)windowDidBecomeKey:(NSNotification *)n {
+    push((Touch){ .at = bc_now(), .kind = GAINED });
     poke();
 }
 @end
@@ -552,6 +590,22 @@ void bc_aim(uint32_t on, float sense) {
 }
 
 
+void bc_veil(uint32_t on) {
+    if (g.veiled == (on != 0)) return;
+    g.veiled = on;
+    [g.window invalidateCursorRectsForView:g.view];
+}
+
+uint32_t bc_hovers(void) {
+    NSPoint p = pointer_spot();
+    return g.window.isKeyWindow && NSPointInRect(p, NSInsetRect(g.view.bounds, 1, 1)) && !on_lights(p);
+}
+
+void bc_confine(uint32_t on) {
+    g.confined = on;
+    hem_in();
+}
+
 static uint32_t held_with(NSEvent *e) {
     NSEventModifierFlags f = e.modifierFlags;
     return (f & NSEventModifierFlagOption ? ALT : 0u) | (f & NSEventModifierFlagControl ? CTRL : 0u) | (f & NSEventModifierFlagShift ? SHIFT : 0u);
@@ -604,7 +658,7 @@ static void take(NSEvent *e) {
         bool up = type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseUp || type == NSEventTypeOtherMouseUp;
         bool right = type == NSEventTypeRightMouseDown || type == NSEventTypeRightMouseUp;
         bool other = type == NSEventTypeOtherMouseDown || type == NSEventTypeOtherMouseUp;
-        bool inside = g.grabbed || (NSPointInRect(p, NSInsetRect(g.view.bounds, 3, 3)) && !((g.window.styleMask & NSWindowStyleMaskFullScreen) == 0 && p.y < 28 && p.x < 80));
+        bool inside = g.grabbed || (NSPointInRect(p, NSInsetRect(g.view.bounds, 3, 3)) && !on_lights(p));
         if (type == NSEventTypeScrollWheel) {
             t.kind = SCROLLED;
             t.code = (uint32_t)e.hasPreciseScrollingDeltas | (e.modifierFlags & NSEventModifierFlagOption ? 2u : 0u);
@@ -1284,7 +1338,11 @@ static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const Audio
         sound(out, n, host);
         os_unfair_lock_unlock(&a.shelf);
     }
-    for (UInt32 i = 0; i < n * 2; i++) out[i] = fmaxf(-1.0f, fminf(1.0f, out[i]));
+    float goal = atomic_load_explicit(&a.master, memory_order_relaxed), haste = atomic_load_explicit(&a.haste, memory_order_relaxed);
+    for (UInt32 i = 0; i < n * 2; i++) {
+        if (i % 2 == 0) a.mastered += (goal - a.mastered) * haste;
+        out[i] = fmaxf(-1.0f, fminf(1.0f, out[i] * a.mastered));
+    }
     return noErr;
 }
 
@@ -1315,6 +1373,9 @@ static void measure_device(void) {
 }
 
 uint32_t bc_audio_open(void) {
+    atomic_store(&a.haste, 1.0f);
+    atomic_store(&a.master, 1.0f);
+    a.mastered = 1.0f;
     AudioComponentDescription want = { kAudioUnitType_Output, kAudioUnitSubType_DefaultOutput, kAudioUnitManufacturer_Apple, 0, 0 };
     AudioComponent found = AudioComponentFindNext(NULL, &want);
     if (!found || AudioComponentInstanceNew(found, &a.unit)) return 0;
@@ -1704,6 +1765,11 @@ void bc_song_wave(float *out, size_t n) {
 }
 
 void bc_song_volume(float v) { atomic_store(&a.music, v); }
+
+void bc_master(float v, float seconds) {
+    atomic_store(&a.haste, (float)MIN(1.0, 1.0 / (MAX(0.001, seconds) * a.rate)));
+    atomic_store(&a.master, v);
+}
 
 void bc_sample(uint32_t id, const float *data, size_t n) {
     if (id >= FILED || a.samples[id]) return;

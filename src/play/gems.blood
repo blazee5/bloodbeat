@@ -42,7 +42,7 @@ fn App.belongs(a: App, g: Gem) -> bool {
     let p = a.play
     let falls = p.game.map.lanes > 0
     match g {
-        .Health => !falls || p.album.rig.on,
+        .Health => (!falls || p.album.rig.on) && (a.settings.safe_health || !p.game.map.mods.has(.NoFail)),
         .Combo => !falls && (a.sorting || p.combo_seen >= 0.5),
         .Pp => p.game.map.whole is .None,
         .Keys | .Aim => !falls,
@@ -150,6 +150,10 @@ fn App.draw_gem(a: App, mut c: Paint, g: Gem, at: f64) needs { Mac } {
         .Bpm => draw_fact(mut c, a.gem_area(r, g), "${fixed(60000.0 / p.game.map.beat_of(at).length * p.game.rate, 0)}", "BPM", PALE_BLUE, true),
         .Pushes => draw_fact(mut c, a.gem_area(r, g), "${p.pushed(at)}", "clicks/sec", PALE_BLUE, true),
         .Longest => draw_fact(mut c, a.gem_area(r, g), "${p.game.score.best}x", "longest", PALE_BLUE, false),
+        .Total if !a.old_dash() => {
+            let box = a.gem_area(r, g)
+            c.write(grouped(a.scored(p.total_seen.round().to_u64(), p.game.map.objects.len())), P { x: box.x + box.w, y: box.y + box.h / 2.0 }, 32.0, .Bold, WHITE, 1.0)
+        }
         .Rank => p.draw_rank(mut c, a.gem_area(r, g)),
         .Aim => p.draw_aim(mut c, a.gem_area(r, g), at),
         .Tones => p.draw_tones(mut c, a.gem_area(r, g), at),
@@ -165,7 +169,6 @@ fn App.draw_gem(a: App, mut c: Paint, g: Gem, at: f64) needs { Mac } {
 fn Play.draw_new_gem(p: Play, mut c: Paint, g: Gem, box: Area, at: f64) needs { Mac } {
     let (right, y) = (box.x + box.w, box.y + box.h / 2.0)
     match g {
-        .Total => c.write(grouped(p.total_seen.round().to_u64()), P { x: right, y }, 32.0, .Bold, WHITE, 1.0),
         .Share => c.write("${fixed(p.share_seen * 100.0, 2)}%", P { x: right, y }, 17.0, .Bold, faded(WHITE, 0.6), 1.0),
         .Combo => c.write("${p.combo_seen.round().to_u64()}×", P { x: box.x, y }, 44.0 * (1.0 + 0.09 * (1.0 - soften(part_of(at, p.popped, 160.0)))), .Round, WHITE, 0.0),
         .Pp => c.write("${fixed(p.pp_seen, 0)} pp", P { x: right, y }, 15.0, .Bold, faded(WHITE, 0.6), 1.0),
@@ -304,7 +307,7 @@ fn App.draw_plaques(a: App, mut c: Paint, box: Area, at: f64) needs { Mac } {
         let (told, chain) = ("${fixed(share * 100.0, 2)}%", "${best}x")
         c.write(fitted(name, 14.0, .Bold, (to - from - 58.0).max(10.0)), P { x: from + 3.0, y: middle - 9.0 }, 14.0, .Bold, WHITE, 0.0)
         c.write(told, P { x: to + 3.0, y: middle - 9.0 }, 12.0, .Bold, faded(WHITE, 0.85), 1.0)
-        c.write(grouped(total), P { x: from, y: middle + 9.0 }, 14.0, .Plain, WHITE, 0.0)
+        c.write(grouped(a.scored(total, a.play.game.map.objects.len())), P { x: from, y: middle + 9.0 }, 14.0, .Plain, WHITE, 0.0)
         c.write(chain, P { x: to - 3.0, y: middle + 9.0 }, 12.0, .Plain, faded(WHITE, 0.85), 1.0)
         c.veil = veil
     }
