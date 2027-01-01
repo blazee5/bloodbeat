@@ -99,3 +99,7 @@ test "Blood is the skin to start with, also for those who chose it while it had 
     assert Settings {}.skin.is_empty() && Settings.told("{\"skin\":\"Blood (built in)\"}").skin.is_empty()
     assert Settings.told("{\"skin\":\"mine\"}").skin == "mine"
 }
+
+test "names of the settings leave room for their values" {
+    for k in KNOBS { assert k.name.len() <= 43 }
+}

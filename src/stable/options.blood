@@ -71,7 +71,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 100] = [
     (3, "Sounds", .Tone, "Interface sounds"),
     (3, "Sounds", .FirstBreak, "Always play the first combo break"),
     (3, "Sounds", .MenuMusic, "Music in the main menu"),
-    (3, "Sounds", .ModMusic, "Speed mods change the music in song select"),
+    (3, "Sounds", .ModMusic, "Speed mods work in song select"),
     (4, "Skin", .Skin, "Current skin"),
     (4, "Skin", .MapSkin, "Ignore all beatmap skins"),
     (4, "Skin", .MapColours, "Use beatmap combo colours"),
