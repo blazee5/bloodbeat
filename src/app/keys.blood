@@ -28,7 +28,7 @@ fn App.told_as(a: App, t: Touch) -> Touch {
     let code = match t.code {
         MOUSE_BACK => ESCAPE,
         MOUSE_FORWARD => if playing && a.settings.skip != NO_KEY { a.settings.skip } else { t.code },
-        MOUSE_MIDDLE => if playing && a.watches() { SPACE } else if playing { ESCAPE } else { t.code },
+        MOUSE_MIDDLE => if playing && !a.watches() { ESCAPE } else { t.code },
         _ => t.code,
     }
     if code == t.code || !(t.kind == PRESSED || t.kind == RELEASED) { return t }

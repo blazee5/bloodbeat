@@ -72,18 +72,30 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - the whole interface in the layout of osu!stable, from the main menu and the options to the score and the pause during
   play, with the pictures of your skin or two flat colour sets: Settings → Menus
 - an intro when the game starts, as in osu!: triangles in the lazer look, the welcome screen in the stable look; any key or
-  click goes on to the menu, and Settings → Audio → Interface voices turns the voice off
+  click goes on to the menu, Settings → Menus → Intro picks one of them for both looks, and Settings → Audio → Interface
+  voices turns the voice off
+- star fountains in the menu where the chorus of a song begins, and snow if you turn it on
+- now playing, as in osu!: the song, its place, the list of songs with a search, and shuffle; in the look of osu!stable it is
+  the Jump to list
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 75 settings with a search and a way back to the default for each one
+- 105 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
 - all 46 mods of osu!lazer for standard with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
   Barrel Roll; the settings are kept with each score
 - the mods of osu!lazer for mania, with Invert, Hold Off, No Release, Constant Speed, Cover and Fade In
+- presets of mods with a name and a description: yours, and the ones you have in osu!lazer
+- mods as coloured badges in the lazer look, with the speed beside them when you changed it
+- the interface in play of osu!lazer: a leaderboard, and counters of hits, clicks per second, BPM, longest combo, rank and aim;
+  every part of it can be moved, resized, shown and hidden, in both looks
+- the score of osu!lazer, or its classic kind for standard maps
 - health and failing
+- a pause that needs the key to be held, and no second pause within a second of the last one
+- in the look of osu!stable, the countdown before a map and the combo bursts of your skin
+- hit lighting, smoke, star fountains, and the spinner with its speed and bonus
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
 - storyboards with their animations, triggers and sounds
 - maps from osu!lazer, osu!stable and `.osz` files; maps you get in osu! while Bloosu is open appear by themselves
@@ -93,8 +105,10 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - skins from `.osk` files, and a list of skins with a search in the settings
 - the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map
-- search with the filters of osu!lazer, sorting, a star range and a random song
-- songs in groups: by artist, mapper, stars, BPM, length, rank, last play, collection and more
+- search with the filters of osu!lazer, all its ways to sort, a star range, and a random song that does not repeat
+- songs in groups: by artist, mapper, stars, BPM, length, rank, last play, source, ranked status, collection and more
+- the source, the dates and the tags of a map, a mark on the difficulties you have played, and titles in the original language
+  if you want them
 - your collections from osu!, and your own: make, rename and delete them, add and remove maps
 - star rating and pp counted as in osu!lazer, with the mods you chose, in song select, in the game and in the results
 - a count of plays for each map, from the moment it starts
@@ -103,12 +117,15 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
   again by the rules of osu!lazer
 - your own scores with their replays, kept apart from osu!
 - replays from `.osr` files, and any replay saved as one that osu!lazer opens
-- pause, speed and going back in a replay
+- pause, speed and going back in a replay, and its analysis: clicks, frames, the way of the cursor, or no cursor at all
+- statistics of a play: the parts of its pp, where the hits landed, the average error and the unstable rate
 - a button to skip an intro or the rest of a storyboard, and the time that is left in a break
-- an audio offset for each map, with advice after a play
+- an audio offset for each map, with advice after a play, or set by itself
 - the visual settings beside a map that is loading or paused
 - unstable rate, and frames per second with the delay from a press to the screen
-- volume with the mouse wheel, in the look of osu!stable on its three circles
+- volume with the mouse wheel, in the look of osu!stable on its three circles; it goes down while the window is not active
+- a cursor in the menus as in osu!, or the one of your system, and the mouse kept in the window while you play
+- tips in the menu
 - screenshots with F12
 - a word in the menu when a new version is out
 - raw mouse input with sensitivity, taken from osu!lazer on the first start
@@ -119,7 +136,10 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 |---|---|
 | click the circle, Enter, Space or P | open the menu, then play |
 | O | settings |
-| ← and → | previous and next song |
+| ← and →, or F1 and F5 | previous and next song |
+| F3 | stop the music or let it go on |
+| F6 | now playing and the list of songs |
+| in the look of osu!stable: Z X C V B, J | the buttons of the player at the top right, Jump to |
 | mouse wheel | volume |
 | Esc | close the menu, then ask to quit |
 
@@ -127,15 +147,20 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 |---|---|
 | typing | search; `stars>4`, `ar<9`, `length>2m`, `artist=name` and the other filters of osu!lazer work too |
 | arrows, Enter | choose a map and play |
+| Ctrl+Enter | watch the map played by Autoplay |
+| Ctrl+↑ and Ctrl+↓ | faster or slower by 0.05x, with the mods that do it |
+| Shift+← and Shift+→, Shift+Enter | previous and next group, open or close the group |
 | Tab or F1 | mods |
-| F2 | random song |
+| F2, or Shift+F2 | random song, or back to the one before it |
 | F3 | what to do with the map: collections, hide or delete it, clear its scores |
 | F4 | settings |
-| F5 | standard or mania maps |
+| F5, or Ctrl+1 and Ctrl+4 | standard or mania maps |
+| F6 | now playing and the list of songs |
 | click + or − at a collection | add or remove the chosen difficulty |
 | right click there | add or remove the whole song |
 | click a score | see its results, and watch the replay from there |
-| right click on Mods | turn all mods off |
+| right click on a map or a score | what can be done with it |
+| right click on Mods, on Random | turn all mods off, go back to the song before |
 | drag a list or its bar | scroll; a list let go in motion rolls on |
 | hold the right button on the songs | go straight to that place of the list |
 | F11, on Mac ⌃⌘F | full screen |
@@ -144,6 +169,13 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 |---|---|
 | Alt and the mouse wheel | volume, also over a list |
 | F12 | save a screenshot |
+| Ctrl+O | settings |
+| Ctrl+Shift+R | a random skin |
+| Ctrl+Shift+E and Ctrl+Shift+T | previous and next skin |
+| Ctrl+F4 | no sound, and back |
+| F10 | mouse buttons hit notes or not |
+| Alt+Home | the main menu |
+| back and forward buttons of the mouse | Esc, and skip in play |
 
 | On the mod screen | |
 |---|---|
@@ -151,6 +183,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | A S D F G H J K L | from Hard Rock to Blinds, in order |
 | Z X C V B | from Autoplay to Spun Out, in order |
 | arrows, Enter | choose any mod |
+| 1 to 9 and 0 | your presets; right click on one changes it (lazer look) |
 | customise | the settings of the mods that are on |
 | Backspace | turn all mods off |
 
@@ -160,18 +193,27 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | D F J K | hit in mania with 4 keys; with 7 keys it is S D F Space J K L |
 | F3 and F4 | slower or faster notes in mania |
 | Space | skip the intro, or the rest of a storyboard after the last note |
-| Esc | pause |
-| ` | restart |
-| Tab | show the interface always, in breaks or never |
+| C | smoke |
+| Esc or the middle mouse button | pause |
+| ` or Ctrl+R | restart |
+| Ctrl+` | leave the map |
+| Tab | show or hide the leaderboard |
+| Shift+Tab | show the interface always, in breaks or never |
+| Ctrl, held | look at a hidden interface |
+| Ctrl+Shift+S | move and resize the interface: drag, wheel, right click to hide, R to put back |
 | − and = | the audio offset of this map, by 1 ms; in the look of osu!stable by 5 ms, or by 1 ms with Alt |
 | mouse wheel | volume; Settings → Input turns it off while you play |
 | , and . | music volume |
 | in a replay: ← and →, or drag the bar at the top | go back or forward |
 | in a replay: Space, then , and . | pause, then one frame back or forward; the speed is in the panel on the right |
 | in a replay, in the look of osu!stable: F, 5, 6 to 9 | next speed, pause, speed from 1x to 4x |
+| in a replay: Shift, held | twice as fast |
+| in a replay: Ctrl+H | show or hide the panel on the right |
+| on the results: Enter, or a click on the card | the statistics of the play, in the lazer look |
+| on the results: ` or Space | play again |
 | on the results: F2 | save the replay as an `.osr` file |
 
-The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
+The keys for hitting, smoke, the intro, pause, restart and the leaderboard can be changed in the settings, and hitting can have
 two keys on each side. Mania has its own keys for 4 to 10 lanes, in Settings → Mania. The mod screen can use the keys of osu!stable instead.
 
 Settings, scores, replays, skins and maps you added, and the `exports` and `screenshots` folders are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and

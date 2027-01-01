@@ -9,12 +9,12 @@ test "modifiers come with keys and never with the mouse" {
     assert (Touch { kind: PRESSED, code: MOUSE, x: 640.0 }).with() == 0 && (Touch { kind: MOVED, x: 6.0 }).with() == 0
 }
 
-test "the middle button pauses, in a replay it stops the time, and elsewhere it does nothing" {
+test "the middle button pauses, in a replay it is told apart from the key that skips, and elsewhere it does nothing" {
     let a = player()
     let middle = Touch { kind: PRESSED, code: MOUSE_MIDDLE, x: 500.0, y: 300.0 }
     assert a.told_as(middle).code == ESCAPE && a.told_as(middle).with() == 0
     a.play.reel = .Some(Reel { frames: [] })
-    assert a.told_as(middle).code == SPACE
+    assert a.told_as(middle).code == MOUSE_MIDDLE && a.settings.skip == SPACE
     a.halt = .Menu
     assert a.told_as(middle).code == MOUSE_MIDDLE
     a.screen = .Select
