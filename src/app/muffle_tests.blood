@@ -1,0 +1,25 @@
+namespace bloosu
+
+fn heard_as(a: (f64, f64), low: f64, high: f64) -> bool { (a.0 - low).abs() < 0.1 && (a.1 - high).abs() < 0.1 }
+
+test "a song goes dull while its map loads, as in osu!lazer" {
+    let m = (Muffle {}).turned(true, 10.0)
+    assert heard_as(m.now(10.0), OPEN_EAR, 300.0)
+    let (low, high) = m.now(10.325)
+    assert low > 1600.0 && low < 1720.0 && (high - 222.0).abs() < 0.1
+    assert heard_as(m.now(10.65), 1000.0, 144.0)
+    assert heard_as(m.now(11.25), 1000.0, 0.0) && heard_as(m.now(60.0), 1000.0, 0.0)
+}
+
+test "a song clears up when the map starts or is left, from where it was" {
+    let idle = Muffle {}
+    assert idle.now(0.0) == (OPEN_EAR, 0.0) && idle.turned(false, 5.0).now(5.0) == (OPEN_EAR, 0.0)
+    let left = idle.turned(true, 10.0).turned(false, 10.65)
+    assert heard_as(left.now(10.65), 1000.0, 144.0)
+    assert heard_as(left.now(10.8), 11524.5, 72.0) && heard_as(left.now(10.96), OPEN_EAR, 0.0)
+}
+
+test "the song fades out before the map and not at any other time" {
+    assert parted(.None, 3.0) == 1.0 && parted(.Some(3.0), 3.0) == 1.0
+    assert (parted(.Some(3.0), 3.15) - 0.125).abs() < 0.001 && parted(.Some(3.0), 3.3) < 0.000001 && parted(.Some(3.0), 9.0) == 0.0
+}

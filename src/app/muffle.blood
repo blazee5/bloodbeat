@@ -1,0 +1,36 @@
+namespace bloosu
+
+const FADES_OUT: f64 = 0.3
+const OPEN_EAR: f64 = 22049.0
+const DULL: f64 = 1000.0
+const THIN: f64 = 300.0
+const DULLS: f64 = 0.65
+const THICKENS: f64 = 1.25
+
+@derive(Copy) struct Muffle { on: bool = false, at: f64 = NEVER, low: f64 = OPEN_EAR, high: f64 = 0.0 }
+
+fn Muffle.now(m: Muffle, now: f64) -> (f64, f64) {
+    let gone = now - m.at
+    if m.on { return (OPEN_EAR + (DULL - OPEN_EAR) * rushed((gone / DULLS).to_f32()).to_f64(), THIN * (1.0 - gone / THICKENS).clamp(0.0, 1.0)) }
+    let k = (gone / FADES_OUT).clamp(0.0, 1.0)
+    (m.low + (OPEN_EAR - m.low) * k, m.high * (1.0 - k))
+}
+
+fn Muffle.turned(m: Muffle, on: bool, now: f64) -> Muffle {
+    if m.on == on { return m }
+    let (low, high) = m.now(now)
+    Muffle { on, at: now, low, high }
+}
+
+fn parted(since: Option<f64>, now: f64) -> f64 {
+    let .Some(from) = since else { return 1.0 }
+    let left = 1.0 - ((now - from) / FADES_OUT).clamp(0.0, 1.0)
+    left * left * left
+}
+
+fn App.muffle(mut a: App) needs { Mac } {
+    a.muffled = a.muffled.turned(a.screen is .Load && a.parting is .None, a.now)
+    let (low, high) = a.muffled.now(a.now)
+    Mac.song_veil(low, high)
+    if a.parting is .Some(_) { Mac.song_volume(a.loudness()) }
+}

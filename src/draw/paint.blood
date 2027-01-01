@@ -85,6 +85,7 @@ extern service Mac {
     fn song_over() -> u32 = "bc_song_over";
     fn song_at(host: f64) -> f64 = "bc_song_at";
     fn song_volume(v: f32) = "bc_song_volume";
+    fn song_veil(low: f64, high: f64) = "bc_song_veil";
     fn master(v: f32, seconds: f32) = "bc_master";
     fn song_wave(mut out: [f32]) = "bc_song_wave";
     fn sample(id: u32, data: [f32]) = "bc_sample";

@@ -150,6 +150,8 @@ pub struct App {
     flow: Flow = Flow {}
     pulse: Pulse = Pulse {}
     intro: Intro = Intro {}
+    muffled: Muffle = Muffle {}
+    parting: Option<f64> = .None
     said: str = ""
     said_at: f64 = -100.0
     rates: Map<str, Rate> = Map.new()
@@ -257,6 +259,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     }
     if a.screen is .Play && (screen is .Play || a.play.board.covers || !a.play.game.map.film.is_empty()) { a.dark = Mac.now() }
     a.screen = screen
+    a.parting = .None
     a.panel = .None
     a.dragged = .None
     a.grip = .None
@@ -438,6 +441,8 @@ fn App.launch(mut a: App) needs { Mac, std.sys.Fs } {
     }
     a.gather_rivals()
     a.play_song(from, a.play.game.map.mods, a.rate())
+    a.parting = .None
+    Mac.song_volume(a.loudness())
     a.go(.Play)
 }
 
@@ -831,7 +836,9 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     if a.suit.look() { a.stir(now) }
     if a.screen is .Load | .Play { a.play.album.read(now + (gone / 2.0).clamp(READING, 0.2)) }
     if a.screen is .Load && a.lingers(c.room, now) { a.since = a.since.max(now - LOADING + PARTING) }
-    if a.screen is .Load && now - a.since > LOADING && a.play.album.waits.is_empty() { a.launch() }
+    if a.screen is .Load && a.parting is .None && now - a.since > LOADING - FADES_OUT && a.play.album.waits.is_empty() { a.parting = .Some(now) }
+    a.muffle()
+    if a.parting is .Some(from) && now - from >= FADES_OUT { a.launch() }
     a.listen()
     a.carry_mark(c.room)
     a.warm_up(c.room)

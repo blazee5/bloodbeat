@@ -285,6 +285,7 @@ static struct {
 } t = { .lock = OS_UNFAIR_LOCK_INIT };
 
 typedef struct { uint32_t id; float gain, pan; double at; uint32_t scene; double rate; } Shot;
+typedef struct { float cut; double z[2][2]; } Sieve;
 typedef struct { const float *data; uint32_t len; double at; float left, right; uint32_t scene; double rate; } Voice;
 typedef struct { _Atomic uint32_t id; _Atomic float gain, pan; uint32_t now, at; float level; } Loop;
 typedef struct { float *in, *tail, *jolt; size_t have, room, felt; int64_t base, hop, lap, seek, spare; double song, slow, fast; bool warm; } Stretch;
@@ -314,6 +315,8 @@ static struct {
     _Atomic float music, master, haste;
     float mastered;
     float music_now;
+    _Atomic float veil_low, veil_high;
+    Sieve low, high;
     float *samples[SAMPLES];
     os_unfair_lock shelf;
     uint32_t lengths[SAMPLES], samples_len;
@@ -323,7 +326,7 @@ static struct {
     Voice voices[VOICES];
     _Atomic uint32_t stalls, heard;
     _Atomic uint64_t heard_us;
-} a = { .lock = OS_UNFAIR_LOCK_INIT, .shelf = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
+} a = { .lock = OS_UNFAIR_LOCK_INIT, .shelf = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .veil_low = 22049.0f, .low = { .cut = 22049.0f }, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
 
 double bc_now(void) { return CACurrentMediaTime(); }
 
@@ -1268,6 +1271,28 @@ static void mark(double host, bool rolling) {
     atomic_fetch_add_explicit(&a.seq, 1, memory_order_acq_rel);
 }
 
+static void sieve(Sieve *s, float goal, float rest, float *out, uint32_t n) {
+    if (goal == rest && fabsf(s->cut - rest) < 1.0f) {
+        *s = (Sieve){ .cut = rest };
+        return;
+    }
+    double g = 0.0, k = 1.4, a1 = 1.0;
+    for (uint32_t i = 0; i < n; i++) {
+        if (i % 16 == 0) {
+            s->cut += (goal - s->cut) * 0.05f;
+            g = tan(3.141592653589793 * MIN(s->cut, a.rate * 0.49) / a.rate);
+            a1 = 1.0 / (1.0 + g * (g + k));
+        }
+        for (int c = 0; c < 2; c++) {
+            double *z = s->z[c], x = out[i * 2 + c], left = x - z[1];
+            double band = a1 * (z[0] + g * left), deep = z[1] + g * band;
+            z[0] = 2.0 * band - z[0];
+            z[1] = 2.0 * deep - z[1];
+            out[i * 2 + c] = (float)(rest > 0.0f ? deep : x - k * band - deep);
+        }
+    }
+}
+
 static void sink(float *out, UInt32 n) {
     uint64_t read = atomic_load_explicit(&a.read, memory_order_relaxed), have = atomic_load_explicit(&a.wrote, memory_order_acquire) - read;
     float loud = atomic_load_explicit(&a.music, memory_order_relaxed);
@@ -1380,6 +1405,8 @@ static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const Audio
         }
         os_unfair_lock_unlock(&a.lock);
     }
+    sieve(&a.low, atomic_load_explicit(&a.veil_low, memory_order_relaxed), 22049.0f, out, n);
+    sieve(&a.high, atomic_load_explicit(&a.veil_high, memory_order_relaxed), 0.0f, out, n);
     if (os_unfair_lock_trylock(&a.shelf)) {
         sound(out, n, host);
         os_unfair_lock_unlock(&a.shelf);
@@ -1811,6 +1838,11 @@ void bc_song_wave(float *out, size_t n) {
 }
 
 void bc_song_volume(float v) { atomic_store(&a.music, v); }
+
+void bc_song_veil(double low, double high) {
+    atomic_store(&a.veil_low, (float)low);
+    atomic_store(&a.veil_high, (float)high);
+}
 
 void bc_master(float v, float seconds) {
     atomic_store(&a.haste, (float)MIN(1.0, 1.0 / (MAX(0.001, seconds) * a.rate)));

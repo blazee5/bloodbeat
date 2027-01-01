@@ -47,7 +47,7 @@ pub fn swelled(since: f64, now: f64) -> f64 {
     k * k * k
 }
 
-fn App.loudness(a: App) -> f32 { a.settings.loud() * swelled(a.intro.swell, a.now).to_f32() }
+fn App.loudness(a: App) -> f32 { a.settings.loud() * (swelled(a.intro.swell, a.now) * parted(a.parting, a.now)).to_f32() }
 
 fn App.swell(mut a: App) needs { Mac } {
     if a.intro.swell == BOTTOMLESS { return }
