@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy, Eq) pub enum Deed { Piles, Pile, Doom, Clear, Settings, Play, Edit, Song, Level, Restore, Mark, Wear, Watch, Drop, Yes, Cancel }
+@derive(Copy, Eq) pub enum Deed { Piles, Pile, Doom, Clear, Settings, Play, Practice, Edit, Song, Level, Restore, Mark, Wear, Watch, Drop, Yes, Cancel }
 
 pub fn read_hidden(home: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let path = "${folder(home)}/hidden.json"
@@ -51,11 +51,11 @@ fn App.deeds(a: App) -> Vec<Deed> {
     if a.panel is .Deeds && a.of_past is .Some(i) { return a.past_deeds(a.library.pasts[i]) }
     let out: Vec<Deed> = []
     match a.panel {
-        .Deeds if a.pinned is .Some(_) && !a.retro() => { out = [.Play, .Edit, .Piles, .Mark, .Clear, .Level, .Song] }
-        .Deeds => if a.retro() { out = [.Piles, .Doom, .Mark, .Pile, .Clear, .Edit, .Settings, .Cancel] } else {
+        .Deeds if a.pinned is .Some(_) && !a.retro() => { out = [.Play, .Practice, .Edit, .Piles, .Mark, .Clear, .Level, .Song] }
+        .Deeds => if a.retro() { out = [.Piles, .Doom, .Mark, .Pile, .Clear, .Practice, .Edit, .Settings, .Cancel] } else {
             out = [.Piles, .Settings]
             if !a.hidden.is_empty() { out.push(.Restore) }
-            for d in [Deed.Song, .Play, .Edit, .Mark, .Clear, .Level] { out.push(d) }
+            for d in [Deed.Song, .Play, .Practice, .Edit, .Mark, .Clear, .Level] { out.push(d) }
         },
         .Doom => {
             out = [.Song, .Level]
@@ -198,6 +198,10 @@ fn App.do_deed(mut a: App, d: Deed) needs { Mac, std.sys.Fs } {
             a.panel = .None
             a.crafting = false
             a.start_chosen()
+        }
+        .Practice => {
+            a.panel = .None
+            a.practise_chosen()
         }
         .Edit => {
             a.panel = .None

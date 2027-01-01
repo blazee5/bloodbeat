@@ -71,6 +71,7 @@ pub struct Play {
     paid_at: f64 = -1000000.0
     spun_at: f64 = -1000000.0
     aims: Vec<Shot> = []
+    blots: Vec<Blot> = []
 }
 
 const COLOURS: [u32; 4] = [0xFFC000, 0x00CA00, 0x127CFF, 0xF21839]
@@ -254,6 +255,7 @@ pub fn Play.drain(mut p: Play, k: Kit, level: f32, tapped: f64) needs { Mac } {
             p.streak = 0
         }
     }
+    for b in stains(p.game.events) { p.blots.push(b) }
     p.game.events.clear()
     p.board.live(p.game.now, p.game.health.level)
 }

@@ -150,8 +150,10 @@ Mac and takes the blood from `host/host_mac.m`.
   the Jump to list
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down; the screens of a play melt into each other
-- practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 119 settings with a search and a way back to the default for each one
+- practice: play one part of a map in a loop, from song select, from the pause menu, from the place where you failed or from any place
+  of a replay; at its own speed, with checkpoints, from the start again after a miss if you want, and with red marks where you
+  missed last time
+- 120 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, and up to 18 on two stages, with its own hit windows, long notes, health, stars, pp and scroll
   speed; notes can fall down or go up
@@ -242,6 +244,7 @@ Mac and takes the blood from `host/host_mac.m`.
 | typing | search; `stars>4`, `ar<9`, `length>2m`, `artist=name` and the other filters of osu!lazer work too |
 | arrows, Enter | choose a map and play |
 | Ctrl+Enter | watch the map played by Autoplay |
+| Ctrl+P | practice the map |
 | Ctrl+↑ and Ctrl+↓ | faster or slower by 0.05x, with the mods that do it |
 | Shift+← and Shift+→, Shift+Enter | previous and next group, open or close the group |
 | Tab or F1 | mods |
@@ -312,6 +315,9 @@ select ← and → without Ctrl or Alt still choose maps.
 | Esc or the middle mouse button | pause |
 | ` or Ctrl+R | restart |
 | Ctrl+` | leave the map |
+| in practice: B | a checkpoint: the part starts again from the last new combo |
+| in practice: Shift+B | take the last checkpoint back |
+| in practice: Ctrl+↑ and Ctrl+↓ | the part again, faster or slower by 0.05x |
 | Tab | show or hide the leaderboard |
 | Shift+Tab | show the interface always, in breaks or never |
 | Ctrl, held | look at a hidden interface |
@@ -365,7 +371,7 @@ select ← and → without Ctrl or Alt still choose maps.
 | design: J and K, Ctrl+arrows | move it one step in time, or by one pixel |
 | Esc | let go of the tool and of the notes, then leave |
 
-The keys for hitting, smoke, the intro, pause, restart and the leaderboard can be changed in the settings, and hitting can have
+The keys for hitting, smoke, the intro, pause, restart, checkpoints and the leaderboard can be changed in the settings, and hitting can have
 two keys on each side. Mania has its own keys for 4 to 10 lanes and for two stages of 4 to 10 lanes, in Settings → Mania, and the keys of taiko and catch are in Settings → Input. The mod screen can use the keys of osu!stable instead.
 
 Settings, scores, replays, skins and maps you added, and the `exports` and `screenshots` folders are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and

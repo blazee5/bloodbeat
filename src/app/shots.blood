@@ -90,6 +90,13 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.move_on()
     a.draw_halt(mut c)
     shoot(c, "$out/pause.png")?
+    a.practise()
+    a.halt = .Menu
+    c.start()
+    a.play.draw(mut c, a.play.album.look, a.settings, a.play.game.map.objects[0].start)
+    a.draw_halt(mut c)
+    shoot(c, "$out/practice.png")?
+    a.drill = .None
     a.play.reach(std.f64.INFINITY)
     a.play.drain(a.kit, 0.0, 0.0)
     a.play.earn(a.play.game.map.objects.len())

@@ -1,7 +1,7 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 112] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 113] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Updates", .News, "Download new versions of Bloosu"),
     (0, "Song select", .Lottery, "Random algorithm"),
@@ -98,6 +98,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 112] = [
     (5, "Keyboard", .HoldMs, "Hold-to-confirm activation time"),
     (5, "Keyboard", .Hide, "Toggle scoreboard, with Shift interface"),
     (5, "Keyboard", .Smoke, "Smoke"),
+    (5, "Keyboard", .Post, "Checkpoint in practice"),
     (5, "osu!taiko layout", .DrumKeys, "Rim, centre, centre, rim"),
     (5, "osu!catch layout", .PlateKeys, "Left, right, dash"),
     (5, "osu!mania layout", .Four, "4K"),

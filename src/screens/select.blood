@@ -438,6 +438,7 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         F3 => a.show_deeds(),
         F4 => a.toggle_panel(.Options),
         F5 => a.flip_mode(),
+        KEY_P if t.with() == CTRL => a.practise_chosen(),
         MOUSE => if a.roll_at(r) is .Some(roll) { a.grab(r, roll, t) } else { a.click(r) },
         CLICK_RIGHT => {
             let id = a.spot_at(r) ?? WARMS

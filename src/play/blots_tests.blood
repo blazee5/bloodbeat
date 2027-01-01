@@ -1,0 +1,20 @@
+namespace bloosu
+
+test "the hits that were lost are known with their times before the replay is watched" {
+    let map = long_map(Mods {})?
+    let frames = map.perform().frames
+    let spared = [f for f in frames if f.at < 9900.0 || f.at > 10300.0]
+    let blots = long_map(Mods {})?.blots(Reel { frames: spared, exact: true })
+    assert blots.len() == 1 && blots[0].verdict is .Miss && (blots[0].at - 10000.0).abs() < 200.0
+    assert map.blots(Reel { frames }).is_empty()
+}
+
+test "a play remembers what it lost, and a clean one nothing" {
+    provide { Mac } {
+        let p = Play.new(long_map(Mods {})?)
+        p.reach(3000.0)
+        p.drain(Kit {}, 0.0, 0.0)
+        assert p.blots.len() == p.game.score.tally.miss && p.blots.len() == 3
+        for b in p.blots { assert b.verdict.slips_up() }
+    }
+}

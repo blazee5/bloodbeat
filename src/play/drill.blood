@@ -1,6 +1,8 @@
 namespace bloosu
 
-pub struct Drill { mods: Mods, starts: Vec<f64>, fresh: Vec<bool>, end: f64, from: u64, to: u64, moved: bool = false }
+pub struct Drill { mods: Mods, starts: Vec<f64>, fresh: Vec<bool>, end: f64, from: u64, to: u64, moved: bool = false, posts: Vec<u64> = [], blots: Vec<Blot> = [] }
+
+@derive(Copy, Eq) enum Crank { Slower, Faster, Stern }
 
 @derive(Copy, Eq) enum Order { Continue, Again, Practice, Whole, Watch, Play, Quit }
 
@@ -10,6 +12,12 @@ const BEFORE: f64 = 4000.0
 const LAP: f64 = 500.0
 const HILLS: u64 = 120
 const HILL_TALL: f32 = 40.0
+const CRANKS: [Crank; 3] = [.Slower, .Faster, .Stern]
+const CRANK_TALL: f32 = 28.0
+const CRANK_EDGE: f32 = 16.0
+const PACE_WIDE: f32 = 64.0
+const STERN_WIDE: f32 = 168.0
+const CRANKS_APART: f32 = 1060.0
 
 fn Beatmap.starts_at(m: Beatmap, i: u64) -> bool { if m.mode == 0 || m.mode == CATCH { m.objects[i].fresh } else { i == 0 || m.objects[i - 1].start < m.objects[i].start } }
 
@@ -44,16 +52,111 @@ fn Drill.pull(mut d: Drill, last: bool, part: f64) {
     if last {
         d.to = std.num.max(i, d.from)
         while d.to + 1 < d.starts.len() && d.starts[d.to + 1] == d.starts[d.to] { d.to += 1 }
-    } else { d.from = std.num.min(i, d.to) }
+    } else {
+        d.from = std.num.min(i, d.to)
+        d.posts = []
+    }
     if was != (d.from, d.to) { d.moved = true }
 }
 
 fn drill_area(r: Room) -> Area { Area { x: r.w * 0.15, y: r.h - 96.0, w: r.w * 0.7, h: HILL_TALL } }
 
+fn Drill.post(mut d: Drill, at: f64) -> bool {
+    let best = d.from
+    for i in d.from..=d.to { if d.fresh[i] && d.starts[i] <= at { best = i } }
+    if best == d.from { return false }
+    d.posts.push(d.from)
+    d.from = best
+    true
+}
+
+fn Drill.unpost(mut d: Drill) -> bool {
+    d.from = d.posts.pop() ?? return false
+    true
+}
+
+pub fn Mods.stern(m: Mods) -> bool { m.has(.SuddenDeath) || m.has(.Perfect) }
+
+fn Mods.turned_stern(m: Mods) -> Mods {
+    if !m.stern() { return m.toggled(.SuddenDeath) }
+    m.toggled(if m.has(.Perfect) { .Perfect } else { .SuddenDeath })
+}
+
 fn App.practise(mut a: App) needs { Mac, std.sys.Fs } {
-    a.drill = .Some(a.play.game.map.drill(a.play.game.now))
+    let d = a.play.game.map.drill(a.play.game.now)
+    d.mods = d.mods.lasting()
+    d.blots = a.play.blots.clone()
+    a.drill = .Some(move d)
+    a.watching = .None
+    a.watched = Mods {}
+    a.player = ""
+    a.old = 0
     a.start()
     a.say("pause to choose the part")
+}
+
+fn App.practise_chosen(mut a: App) needs { Mac, std.sys.Fs } {
+    a.sift_now()
+    a.crafting = false
+    let asked = a.mods
+    a.mods = asked.lasting()
+    let ready = a.prepare()
+    a.mods = asked
+    if !ready { return }
+    let d = a.play.game.map.drill(-std.f64.INFINITY)
+    d.moved = true
+    d.blots = a.last_blots()
+    a.drill = .Some(move d)
+    a.launch()
+    a.stop(.Menu)
+}
+
+fn App.put_post(mut a: App, back: bool) needs { Mac } {
+    let .Some(was) = a.drill else { return }
+    let d = was.clone()
+    let done = if back { d.unpost() } else { d.post(a.play.game.now) }
+    a.say(if done { if back { "back to ${clock(d.starts[d.from])}" } else { "checkpoint at ${clock(d.starts[d.from])}" } } else if back { "there are no checkpoints" } else { "no new combo since the start of the part" })
+    a.drill = .Some(move d)
+}
+
+fn App.turn_crank(mut a: App, crank: Crank) needs { Mac } {
+    let .Some(was) = a.drill else { return }
+    let d = was.clone()
+    d.mods = if crank is .Stern { d.mods.turned_stern() } else { d.mods.hastened(if crank is .Faster { TEMPO_STEP } else { -TEMPO_STEP }, a.tuneful) }
+    if d.mods == was.mods {
+        a.say("the speed cannot change like this with these mods")
+        return
+    }
+    d.moved = true
+    a.drill = .Some(move d)
+}
+
+fn App.hasten_part(mut a: App, up: bool) needs { Mac, std.sys.Fs } {
+    a.turn_crank(if up { .Faster } else { .Slower })
+    if !(a.drill is .Some(d) && d.moved) { return }
+    a.start()
+    a.say("speed ${fixed(a.rate(), 2)}×")
+}
+
+fn crank_area(r: Room, crank: Crank) -> Area {
+    let strip = drill_area(r)
+    let edge = if r.w > CRANKS_APART { strip.x } else { CRANK_EDGE }
+    let y = strip.y + strip.h + 12.0
+    match crank {
+        .Slower => Area { x: edge, y, w: CRANK_TALL, h: CRANK_TALL },
+        .Faster => Area { x: edge + CRANK_TALL + PACE_WIDE, y, w: CRANK_TALL, h: CRANK_TALL },
+        .Stern => Area { x: r.w - edge - STERN_WIDE, y, w: STERN_WIDE, h: CRANK_TALL },
+    }
+}
+
+fn App.drills(a: App) -> bool { a.halt is .Menu && a.drill is .Some(_) }
+
+fn App.crank_spots(a: App, r: Room) -> Vec<Button> { if a.drills() { [Button { id: SPOT_CRANK + i, area: crank_area(r, CRANKS[i]), lean: false } for i in 0..CRANKS.len()] } else { [] } }
+
+fn App.crank_at(a: App, r: Room) -> Option<u64> {
+    if !a.drills() { return .None }
+    for i in 0..CRANKS.len() { if crank_area(r, CRANKS[i]).holds(a.pointer) { return .Some(i) } }
+    .None
 }
 
 fn App.lap(mut a: App) needs { Mac, std.sys.Fs } {
@@ -95,7 +198,7 @@ fn App.orders(a: App) -> Vec<Order> {
 
 fn App.all_orders(a: App) -> Vec<Order> {
     if a.tries() { return [.Continue, .Again, .Quit] }
-    if a.watches() { return if a.halt is .Failed { [.Again, .Play, .Quit] } else { [.Continue, .Again, .Quit] } }
+    if a.watches() { return if a.halt is .Failed { [.Again, .Practice, .Play, .Quit] } else { [.Continue, .Again, .Practice, .Quit] } }
     if a.halt is .Failed { return [.Again, .Practice, .Watch, .Quit] }
     if a.drill is .Some(_) { [.Continue, .Again, .Whole, .Quit] } else { [.Continue, .Again, .Practice, .Quit] }
 }
@@ -134,5 +237,32 @@ fn App.draw_drill(a: App, mut c: Paint) needs { Mac } {
         c.plate(Area { x: x - 1.5, y: area.y - 6.0, w: 3.0, h: area.h + 6.0 }, 0.0, ROSE)
         c.disc(P { x, y: area.y - 8.0 }, if held { 9.0 } else { 7.0 }, ROSE)
     }
+    for b in d.blots {
+        if !b.verdict.slips_up() { continue }
+        let part = d.part(b.at)
+        c.plate(Area { x: area.x + area.w * part - 1.0, y: area.y + area.h + 2.0, w: 2.0, h: 5.0 }, 1.0, faded(BAD, if part >= low - 0.004 && part <= high + 0.004 { 1.0 } else { 0.5 }))
+    }
     c.write("${clock(d.starts[d.from])} – ${clock(d.close())}, ${d.to + 1 - d.from} objects. Drag the ends to choose the part", P { x: c.room.w / 2.0, y: area.y + area.h + 20.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.5)
+    if a.settings.post != NO_KEY { c.write("${key_name(a.settings.post)} in play puts a checkpoint, with Shift it takes one back", P { x: c.room.w / 2.0, y: area.y + area.h + 38.0 }, 12.0, .Plain, faded(WHITE, 0.55), 0.5) }
+    a.draw_cranks(mut c, d)
+}
+
+fn App.draw_cranks(a: App, mut c: Paint, d: Drill) needs { Mac } {
+    for i in 0..CRANKS.len() {
+        let box = crank_area(c.room, CRANKS[i])
+        let middle = box.middle()
+        c.plate(box, 8.0, mixed(RAISED, BRIGHT, a.warm[SPOT_CRANK + i]))
+        match CRANKS[i] {
+            .Slower => c.write("−", middle, 18.0, .Bold, WHITE, 0.5),
+            .Faster => c.write("+", middle, 18.0, .Bold, WHITE, 0.5),
+            .Stern => {
+                let on = d.mods.stern()
+                c.ring(P { x: box.x + 16.0, y: middle.y }, 6.5, 2.0, if on { ROSE } else { faded(WHITE, 0.6) })
+                if on { c.disc(P { x: box.x + 16.0, y: middle.y }, 3.5, ROSE) }
+                c.write("Again after a miss", P { x: box.x + 32.0, y: middle.y }, 13.0, .Bold, if on { WHITE } else { faded(WHITE, 0.75) }, 0.0)
+            }
+        }
+    }
+    let first = crank_area(c.room, .Slower)
+    c.write("${fixed(d.mods.rate(), 2)}×", P { x: first.x + first.w + PACE_WIDE / 2.0, y: first.y + first.h / 2.0 }, 15.0, .Bold, WHITE, 0.5)
 }

@@ -636,6 +636,10 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     }
     if a.halt is .Menu | .Failed {
         if a.touch_aside(t, r) { return }
+        if t.kind == PRESSED && t.code == MOUSE && a.crank_at(r) is .Some(i) {
+            a.turn_crank(CRANKS[i])
+            return
+        }
         if a.touch_drill(t, r) { return }
         let n = a.orders().len()
         if (t.kind == MOVED && at.far(a.rest) > 2.0) || (t.kind == PRESSED && t.code == MOUSE) { for i in 0..n { if a.over_halt(r, i, at) { a.row = i } } }
@@ -666,6 +670,16 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if order && (t.code == a.settings.retry || (t.with() == CTRL && t.code == KEY_R)) {
         a.start()
         return
+    }
+    if a.drill is .Some(_) && order {
+        if t.with() == CTRL && (t.code == UP || t.code == DOWN) {
+            a.hasten_part(t.code == UP)
+            return
+        }
+        if t.code == a.settings.post {
+            a.put_post(t.with() == SHIFT)
+            return
+        }
     }
     if a.touch_hold(t, r) { return }
     if (order && (t.code == ESCAPE || t.code == a.settings.pause)) || (t.kind == LOST && !a.watches()) {

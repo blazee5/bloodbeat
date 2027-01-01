@@ -1,0 +1,35 @@
+namespace bloosu
+
+@derive(Copy, Eq) pub struct Blot { at: f64, verdict: Verdict }
+
+pub fn Verdict.stains(v: Verdict) -> bool { v is .Ok | .Meh | .Miss | .TickMiss | .Break }
+
+pub fn Verdict.slips_up(v: Verdict) -> bool { v is .Miss | .TickMiss | .Break }
+
+pub fn Verdict.stain(v: Verdict) -> u32 { if v.slips_up() { BAD } else if v is .Meh { WARN } else { GOOD } }
+
+pub fn stains(events: [Event]) -> Vec<Blot> { [Blot { at: e.at, verdict: e.verdict } for e in events if e.verdict.stains()] }
+
+pub fn Beatmap.blots(move m: Beatmap, reel: Reel) -> Vec<Blot> {
+    let r = reel.timed(m.version)
+    let g = Game.new(move m)
+    g.follow(mut r, std.f64.INFINITY)
+    stains(g.events)
+}
+
+fn App.last_replay(a: App, c: Chart) -> Option<Past> {
+    let found: Option<Past> = .None
+    for p in a.library.pasts {
+        if p.replay.is_empty() || !p.on(c, a.mode_of(c)) { continue }
+        if found is .Some(f) && f.date >= p.date { continue }
+        found = .Some(p.clone())
+    }
+    found
+}
+
+fn App.last_blots(a: App) -> Vec<Blot> needs { std.sys.Fs } {
+    let .Some(past) = a.last_replay(a.library.songs[a.song].charts[a.chart]) else { return [] }
+    let (reel, mods) = a.fetch(past) catch { std.sys.IoError { .. } | BadReplay.Truncated | BadReplay.Malformed | Broken.NoReplay | Broken.NoMaps | Broken.NoScreen | Broken.NoPicture => return [] }
+    let map = a.read_map(mods) catch { std.sys.IoError { .. } | std.Malformed { .. } | BadMap.NotMap | BadMap.Line { .. } => return [] }
+    map.blots(reel)
+}
