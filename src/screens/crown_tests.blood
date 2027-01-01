@@ -82,3 +82,18 @@ test "every button of the bar but the clock and the player tells its name, what 
         assert title.is_empty() == (s.id == SPOT_CLOCK || s.id == SPOT_FACE) && about.is_empty() == title.is_empty() && key.is_empty() == title.is_empty()
     }
 }
+
+test "a mode button brings the scores and the map of its mode, on the same map too" {
+    provide { std.sys.MemFs, Mac } {
+        let a = three_songs()
+        a.library.pasts = [Past { chart: "Alpha 1", total: 1 }, Past { chart: "Alpha 1", total: 2, mode: TAIKO }, Past { chart: "Alpha 1", total: 3, mode: MANIA }]
+        a.rank()
+        a.sift()
+        a.choose(0, 0)
+        assert a.board == [0u64]
+        for (mode, board) in [(TAIKO, 1u64), (MANIA, 2), (CATCH, NOWHERE), (0, 0)] {
+            a.choose_rule(mode, WINDOWED)
+            assert a.mode() == mode && a.song == 0 && (if board == NOWHERE { a.board.is_empty() } else { a.board == [board] })
+        }
+    }
+}
