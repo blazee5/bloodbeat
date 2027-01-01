@@ -309,6 +309,8 @@ static struct {
     Face faces[FACES];
     uint32_t faces_len;
     double next, due, tap;
+    char *still;
+    _Atomic uint32_t stilled;
     Uint32 picked;
     bool aiming, grabbed, quiet;
     float sense, spot_x, spot_y;
@@ -525,7 +527,7 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloosu", "0.9.0", "io.github.blazee5.bloosu");
+    SDL_SetAppMetadata("Bloosu", "0.11.0", "io.github.blazee5.bloosu");
     return SDL_Init(SDL_INIT_VIDEO);
 }
 
@@ -780,7 +782,7 @@ static void take(const SDL_Event *e) {
         case SDL_EVENT_MOUSE_WHEEL:
             t.kind = SCROLLED;
             t.x = g.spot_x;
-            t.code = e->wheel.y != SDL_roundf(e->wheel.y);
+            t.code = (uint32_t)(e->wheel.y != SDL_roundf(e->wheel.y)) | (SDL_GetModState() & SDL_KMOD_ALT ? 2u : 0u);
             t.y = e->wheel.y * 72.0f;
             push(t);
             break;
@@ -888,6 +890,42 @@ static void wipe_mask(const Inst *body, int h) {
     gl.Disable(GL_SCISSOR_TEST);
 }
 
+static SDL_Surface *read_back(GLuint from, int w, int h) {
+    SDL_Surface *picture = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBX32);
+    if (!picture) return NULL;
+    gl.BindFramebuffer(GL_FRAMEBUFFER, from);
+    gl.PixelStorei(GL_PACK_ALIGNMENT, 4);
+    gl.ReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, picture->pixels);
+    return picture;
+}
+
+typedef struct { SDL_Surface *picture; char *path; } Snap;
+
+static int save_still(void *job) {
+    Snap *s = job;
+    bool ok = SDL_FlipSurface(s->picture, SDL_FLIP_VERTICAL) && SDL_SavePNG(s->picture, s->path);
+    SDL_DestroySurface(s->picture);
+    free(s->path);
+    free(s);
+    atomic_store(&g.stilled, ok ? 1 : 2);
+    return 0;
+}
+
+static void take_still(int w, int h) {
+    Snap *s = malloc(sizeof *s);
+    *s = (Snap){ read_back(0, w, h), g.still };
+    g.still = NULL;
+    SDL_Thread *worker = s->picture ? SDL_CreateThread(save_still, "still", s) : NULL;
+    if (worker) {
+        SDL_DetachThread(worker);
+        return;
+    }
+    SDL_DestroySurface(s->picture);
+    free(s->path);
+    free(s);
+    atomic_store(&g.stilled, 2);
+}
+
 void bc_draw(const Inst *items, size_t n, uint32_t clear) {
     double began = bc_now();
     int w = g.target.w, h = g.target.h;
@@ -967,6 +1005,7 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         g.clock_head++;
     }
     if (g.target.id) return;
+    if (g.still) take_still(w, h);
     SDL_GL_SwapWindow(g.window);
     g.fence = gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     double done = bc_now();
@@ -1438,19 +1477,27 @@ void bc_glyph(uint32_t code, uint32_t weight, float size, Slot *out) {
 }
 
 uint32_t bc_png(const uint8_t *path, size_t len) {
-    int w = g.target.w, h = g.target.h;
-    SDL_Surface *picture = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBX32);
-    if (!picture) return 0;
-    gl.BindFramebuffer(GL_FRAMEBUFFER, g.target_frame);
-    gl.PixelStorei(GL_PACK_ALIGNMENT, 4);
-    gl.ReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, picture->pixels);
-    SDL_FlipSurface(picture, SDL_FLIP_VERTICAL);
+    SDL_Surface *picture = read_back(g.target_frame, g.target.w, g.target.h);
+    if (picture) SDL_FlipSurface(picture, SDL_FLIP_VERTICAL);
     char *name = text_of(path, len);
-    bool ok = SDL_SavePNG(picture, name);
+    bool ok = picture && SDL_SavePNG(picture, name);
     free(name);
     SDL_DestroySurface(picture);
     return ok;
 }
+
+void bc_yield(void) {
+#ifdef _WIN32
+    AllowSetForegroundWindow(ASFW_ANY);
+#endif
+}
+
+void bc_shoot(const uint8_t *path, size_t len) {
+    free(g.still);
+    g.still = text_of(path, len);
+}
+
+uint32_t bc_shot(void) { return atomic_exchange(&g.stilled, 0); }
 
 static void mark(double host, bool rolling) {
     atomic_fetch_add_explicit(&a.seq, 1, memory_order_acq_rel);

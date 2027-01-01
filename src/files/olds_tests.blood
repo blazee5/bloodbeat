@@ -1,0 +1,97 @@
+namespace bloosu
+
+const OLD_MAP: str = "osu file format v14\n\n[General]\nMode: 0\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:7\nApproachRate:9\nSliderMultiplier:1.4\nSliderTickRate:2\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n100,100,1000,1,0\n200,100,1500,2,0,L|340:100,2,140\n300,200,3000,1,0\n256,192,3500,12,0,7500\n100,300,8000,2,0,L|380:300,1,280\n400,300,9500,1,0\n"
+const OLD_TICKS: u64 = 637_000_000_001_234_567
+const OLD_TAPE: str = "theirmap-132088768001234567.osr"
+
+@derive(Copy) struct Old { mode: u8 = 0, bits: u32 = 0, hits: [u16; 6] = [6, 0, 0, 0, 0, 0], total: u32 = 0, best: u16 = 0, ticks: u64 = OLD_TICKS }
+
+fn old_list(olds: Vec<Old>) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_u32_le(20_250_101)
+    b.push_u32_le(1)
+    put_text(mut b, "theirmap")
+    b.push_u32_le(olds.len().to_u32())
+    for o in olds {
+        b.push_byte(o.mode)
+        b.push_u32_le(20_250_101)
+        put_text(mut b, "theirmap")
+        put_text(mut b, "Someone")
+        put_text(mut b, "0123")
+        for n in o.hits { b.push_u16_le(n) }
+        b.push_u32_le(o.total)
+        b.push_u16_le(o.best)
+        b.push_byte(0)
+        b.push_u32_le(o.bits)
+        b.push_byte(0)
+        b.push_u64_le(o.ticks)
+        b.push_u32_le(std.u32.MAX)
+        b.push_u64_le(0)
+        if o.bits & (1 << 23) != 0 { b.push_u64_le(0) }
+    }
+    b.into_vec()
+}
+
+test "scores of osu!stable are read with the replays that are still there" {
+    let tapes: Set<str> = Set.new()
+    tapes.insert(OLD_TAPE.clone())
+    let bytes = old_list([Old { bits: 72, total: 2608, best: 9 }, Old { mode: 1 }, Old { bits: 1 << 23, ticks: 5 }, Old { mode: 3, hits: [10, 0, 0, 10, 0, 0], total: 980_000 }])
+    let pasts = read_olds(bytes, tapes, "/osu/Data/r")?
+    assert pasts.len() == 3 && pasts[2].mode == MANIA && pasts[1].replay.is_empty()
+    let p = pasts[0].clone()
+    assert p.by == "Someone" && p.chart == "theirmap" && p.old == 2608 && p.best == 9 && p.accuracy == 1.0 && p.grade == "SS"
+    assert p.date == 1_564_403_200 && p.replay == "/osu/Data/r/$OLD_TAPE" && !p.own && !p.is_brought()
+    assert p.played() == .Some(Mods {}.toggled(.Hidden).toggled(.DoubleTime).toggled(.Classic))
+    for n in [3u64, 60, bytes.len() - 1] { assert (try read_olds(bytes[..n], tapes, "")) is .Err(.Truncated) }
+}
+
+test "old totals become the ones lazer gives them" {
+    let m = Beatmap.modded(OLD_MAP, Mods {})?
+    let cases: Vec<(Old, u64)> = []
+    cases.push((Old { bits: 8, total: 3800, best: 14 }, 1_024_414))
+    cases.push((Old { bits: 1024, total: 3178, best: 9 }, 895_620))
+    cases.push((Old { bits: 72, total: 2608, best: 9 }, 954_731))
+    cases.push((Old { bits: 16, hits: [4, 2, 0, 0, 0, 0], total: 3067, best: 14 }, 570_326))
+    cases.push((Old { bits: 8, hits: [1, 3, 0, 0, 0, 2], total: 2178, best: 2 }, 67_032))
+    cases.push((Old { bits: 256, total: 2014 }, 270_875))
+    for c in cases {
+        let p = read_olds(old_list([c.0]), Set.new(), "")?[0].clone()
+        assert m.old_total().renewed(p.played() ?? Mods {}, m.own, p.old, p.best, p.accuracy, p.lost ?? 0) == c.1
+    }
+}
+
+test "scores already brought into lazer are listed once" {
+    let old = Past { chart: "md5", old: 500, best: 20, date: 1000 }
+    let lazer: Vec<Past> = [Past { chart: "sha", old: 500, best: 20, date: 1000 }, Past { chart: "sha", date: 1000 }]
+    let later = old.clone()
+    later.date = 1001
+    let both: Vec<Past> = [old, later]
+    let plain: Vec<Past> = [Past { chart: "sha", best: 20, date: 1000 }]
+    assert [p.date for p in unlike(both, lazer)] == [1001i64]
+    assert unlike(plain, lazer).len() == 1
+}
+
+test "old scores of a map get their place when the map is chosen" {
+    provide { std.sys.MemFs } {
+        put("/s/old.osu", OLD_MAP)?
+        let a = three_songs()
+        a.library.songs[0].charts[0].file = "/s/old.osu"
+        a.library.songs[0].charts[0].md5 = "theirmap"
+        a.library.pasts = read_olds(old_list([Old { bits: 72, total: 2608, best: 9 }, Old { bits: 8, total: 3800, best: 14 }]), Set.new(), "")?
+        a.library.pasts.push(Past { chart: a.library.songs[0].charts[0].hash.clone(), total: 980_000, own: true })
+        a.rank()
+        assert [a.library.pasts[i].total for i in a.board] == [1_024_414, 980_000, 954_731]
+        assert a.top_of(a.library.songs[0].charts[0]) == .Some(1)
+    }
+}
+
+test "a broken scores.db does not take the maps of osu!stable away" {
+    provide { std.sys.MemFs, std.sys.Env = std.sys.Env.Empty } {
+        put("/osu/Songs/1/old.osu", OLD_MAP)?
+        put("/osu/scores.db", "no")?
+        let l = read_stable("/osu")?
+        assert l.songs.len() == 1 && l.pasts.is_empty() && l.trouble == "cannot read /osu/scores.db"
+        std.sys.Fs.write("/osu/scores.db", old_list([Old { total: 5 }]))?
+        assert read_stable("/osu")?.pasts.len() == 1
+    }
+}

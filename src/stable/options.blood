@@ -1,8 +1,9 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 71] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 73] = [
     (0, "osu! folder", .Folder, "osu! folder"),
+    (0, "Updates", .News, "Download new versions of Bloosu"),
     (0, "Interface", .Style, "Look"),
     (1, "Renderer", .Frames, "Frame limiter"),
     (1, "Renderer", .Fps, "Show FPS counter"),
@@ -56,6 +57,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 71] = [
     (4, "Skin", .Trail, "Cursor trail"),
     (5, "Mouse", .Sense, "Sensitivity"),
     (5, "Mouse", .Raw, "Raw input"),
+    (5, "Mouse", .Wheel, "Disable mouse wheel in play mode"),
     (5, "Mouse", .Clicks, "Disable mouse buttons in play mode"),
     (5, "Mouse", .Ripples, "Cursor ripples"),
     (5, "Keyboard", .Left, "Left click"),
@@ -85,7 +87,7 @@ const HEADLINE: u32 = 0xFF62C8EF
 const TEAL: u32 = 0xFF1282A8
 const CHANGED: u32 = 0xFFFFD24A
 
-fn Tweak.turned(id: Tweak) -> bool { id is .MapSounds | .Breaks | .Clicks | .MapSkin }
+fn Tweak.turned(id: Tweak) -> bool { id is .MapSounds | .Breaks | .Wheel | .Clicks | .MapSkin }
 
 fn App.panel_wide(a: App) -> f32 { if a.retro() { OLD_PANEL * a.grow } else { PANEL } }
 

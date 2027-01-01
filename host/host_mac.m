@@ -195,6 +195,8 @@ static struct {
     CAMetalLayer *layer;
     CADisplayLink *link;
     double due, tap;
+    char *still;
+    _Atomic uint32_t stilled;
     bool aiming, grabbed;
     float sense;
     NSPoint spot;
@@ -593,7 +595,7 @@ static void take(NSEvent *e) {
         bool inside = g.grabbed || (NSPointInRect(p, NSInsetRect(g.view.bounds, 3, 3)) && !((g.window.styleMask & NSWindowStyleMaskFullScreen) == 0 && p.y < 28 && p.x < 80));
         if (type == NSEventTypeScrollWheel) {
             t.kind = SCROLLED;
-            t.code = e.hasPreciseScrollingDeltas;
+            t.code = (uint32_t)e.hasPreciseScrollingDeltas | (e.modifierFlags & NSEventModifierFlagOption ? 2u : 0u);
             t.y = (float)(e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 1.0 : 24.0) / g.zoom);
         }
         if (down && inside) t.kind = PRESSED;
@@ -634,11 +636,34 @@ static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE || i->kind =
 
 static id<MTLTexture> picture_of(uint32_t shown) { return shown < g.pictures_len ? g.pictures[shown] : shown >= PICTURES && shown < PICTURES + THUMBS ? (__bridge id<MTLTexture>)t.all[shown - PICTURES].skin : nil; }
 
+static bool write_png(id<MTLTexture> from, const char *path) {
+    size_t w = from.width, h = from.height;
+    uint8_t *bits = malloc(w * h * 4);
+    [from getBytes:bits bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0];
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(bits, w, h, 8, w * 4, space, kCGImageAlphaNoneSkipFirst | (CGBitmapInfo)kCGBitmapByteOrder32Little);
+    CGImageRef image = CGBitmapContextCreateImage(c);
+    CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:@(path)], CFSTR("public.png"), 1, NULL);
+    bool ok = false;
+    if (to) {
+        CGImageDestinationAddImage(to, image, NULL);
+        ok = CGImageDestinationFinalize(to);
+        CFRelease(to);
+    }
+    CGImageRelease(image);
+    CGContextRelease(c);
+    CGColorSpaceRelease(space);
+    free(bits);
+    return ok;
+}
+
 void bc_draw(const Inst *items, size_t n, uint32_t clear) {
     @autoreleasepool {
         t.frame++;
-        id<CAMetalDrawable> drawable = g.target ? nil : [g.layer nextDrawable];
-        id<MTLTexture> out = g.target ?: drawable.texture;
+        CGSize size = g.layer.drawableSize;
+        id<MTLTexture> still = g.still && !g.target ? flat_texture(MTLPixelFormatBGRA8Unorm, (NSUInteger)size.width, (NSUInteger)size.height, false, MTLTextureUsageRenderTarget, MTLStorageModeShared) : nil;
+        id<CAMetalDrawable> drawable = g.target || still ? nil : [g.layer nextDrawable];
+        id<MTLTexture> out = g.target ?: still ?: drawable.texture;
         if (!out) return;
         dispatch_semaphore_wait(g.flight, DISPATCH_TIME_FOREVER);
         g.turn = (g.turn + 1) % FLIGHT;
@@ -713,6 +738,16 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
                 os_unfair_lock_unlock(&g.lock);
             }];
             [cmd presentDrawable:drawable];
+        }
+        if (still) {
+            char *path = g.still;
+            g.still = NULL;
+            [cmd addCompletedHandler:^(id<MTLCommandBuffer> done) {
+                dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                    atomic_store(&g.stilled, write_png(still, path) ? 1 : 2);
+                    free(path);
+                });
+            }];
         }
         [cmd commit];
         if (g.target) [cmd waitUntilCompleted];
@@ -1108,26 +1143,20 @@ void bc_glyph(uint32_t code, uint32_t weight, float size, Slot *out) {
 }
 
 uint32_t bc_png(const uint8_t *path, size_t len) {
-    size_t w = g.target.width, h = g.target.height;
-    uint8_t *bits = malloc(w * h * 4);
-    [g.target getBytes:bits bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0];
-    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-    CGContextRef c = CGBitmapContextCreate(bits, w, h, 8, w * 4, space, kCGImageAlphaNoneSkipFirst | (CGBitmapInfo)kCGBitmapByteOrder32Little);
-    CGImageRef image = CGBitmapContextCreateImage(c);
-    NSString *name = [[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding];
-    CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:name], CFSTR("public.png"), 1, NULL);
-    bool ok = false;
-    if (to) {
-        CGImageDestinationAddImage(to, image, NULL);
-        ok = CGImageDestinationFinalize(to);
-        CFRelease(to);
-    }
-    CGImageRelease(image);
-    CGContextRelease(c);
-    CGColorSpaceRelease(space);
-    free(bits);
+    char *name = text_of(path, len);
+    bool ok = write_png(g.target, name);
+    free(name);
     return ok;
 }
+
+void bc_yield(void) {}
+
+void bc_shoot(const uint8_t *path, size_t len) {
+    free(g.still);
+    g.still = text_of(path, len);
+}
+
+uint32_t bc_shot(void) { return atomic_exchange(&g.stilled, 0); }
 
 static void mark(double host, bool rolling) {
     atomic_fetch_add_explicit(&a.seq, 1, memory_order_acq_rel);

@@ -1,0 +1,62 @@
+namespace bloosu
+
+@derive(Copy) pub struct Worth { hits: f64 = 0.0, chained: f64 = 0.0, bonus: f64 = 0.0, share: f64 = 0.0, best: f64 = 0.0 }
+
+fn spins(ms: f64) -> (f64, f64) {
+    let halves = (ms / 1000.0 * (477.0 / 60.0) * 2.0).to_u64()
+    let bar = (ms / 1000.0 * 3.0).to_u64() + 3
+    let (small, large): (f64, f64) = (0.0, 0.0)
+    for i in 2..=halves { if i > bar && (i - bar) % 2 == 0 { large += 1.0 } else if i % 2 == 0 { small += 1.0 } }
+    (small, large)
+}
+
+pub fn Beatmap.old_total(m: Beatmap) -> Worth {
+    let each = 12.0 * m.old_level()
+    let w = Worth {}
+    let (small, large): (f64, f64) = (0.0, 0.0)
+    for o in m.objects {
+        w.hits += 300.0
+        if o.kind is .Slider {
+            w.hits += 30.0
+            for p in o.parts { w.hits += if p.stop is .Tick { 10.0 } else { 30.0 } }
+            w.best += 1.0 + o.parts.len().to_f64()
+        }
+        w.chained += ((w.best - 1.0).max(0.0) * each).trunc()
+        if !(o.kind is .Slider) { w.best += 1.0 }
+        if o.kind is .Spinner {
+            let more = spins(o.end - o.start)
+            small += more.0
+            large += more.1
+        }
+    }
+    w.bonus = small * 100.0 + large * 1100.0
+    w.share = if w.bonus > 0.0 { (small * 10.0 + large * 50.0) / w.bonus } else { 0.0 }
+    w
+}
+
+fn Worth.chain(w: Worth, best: f64, accuracy: f64, miss: f64, part: f64) -> f64 {
+    let whole = w.best.pow(1.5)
+    let long = squared(best)
+    let all = (squared(w.best) * part / accuracy).max(long)
+    let times = (all / long).floor()
+    let by_score = times * best.pow(1.5) + (all - times * long).sqrt().pow(1.5)
+    let others = w.best - best - miss
+    let by_count = best.pow(1.5) + (if others > 0.0 { others * ((all - long) / others).sqrt() } else { 0.0 })
+    let (a, b) = (by_score.clamp(0.0, whole), by_count.clamp(0.0, whole))
+    (0.3 * a.min(b) + 0.7 * a.max(b)).min(0.6 * (a + b)) / whole
+}
+
+pub fn Worth.renewed(w: Worth, mods: Mods, own: Level, old: u64, best: u64, accuracy: f64, miss: u64) -> u64 {
+    let times = old_worth(mods)
+    let chained = (w.chained * times).round_ties_even()
+    let part = if chained + w.bonus > 0.0 { (old.to_f64() - w.hits * accuracy).max(0.0) / (chained + w.bonus) } else if times == 0.0 { 0.0 } else { 1.0 }
+    let more = ((old.to_f64() - w.hits - chained) * w.share).max(0.0)
+    let chain = if best == 0 || accuracy == 0.0 { 0.0 } else if chained + w.bonus == 0.0 { part } else { w.chain(best.to_f64(), accuracy, miss.to_f64(), part) * accuracy }
+    ((500000.0 * chain + 500000.0 * accuracy.pow(5.0) + more).round_ties_even() * mods.worth(own)).round_ties_even().to_u64()
+}
+
+pub fn renewed_lanes(mods: Mods, old: u64, accuracy: f64) -> u64 {
+    let most: f64 = 1000000.0
+    for one in [Mod.NoFail, .Easy, .HalfTime, .Daycore] { if mods.has(one) { most *= 0.5 } }
+    ((150000.0 * old.to_f64() / most + 850000.0 * accuracy.pow(2.0 + 2.0 * accuracy)).round_ties_even() * mods.lanes_worth()).round_ties_even().to_u64()
+}

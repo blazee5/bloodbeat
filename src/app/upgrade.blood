@@ -1,0 +1,150 @@
+namespace bloosu
+
+const RELEASE_KEY: str = "71cf541087a46b23f08cdf296ab00991bee802274c9684f74eb69b7c01d235b6"
+const SEAL: str = "signed "
+const NANOS: u64 = 1000000000
+const KEPT: [str; 6] = ["/nix/store/", "/usr/", "/app/", "/snap/", "/Volumes/", "/private/var/folders/"]
+
+pub struct Parcel { version: str = "", name: str = "", size: u64 = 0, hash: str = "" }
+
+fn upgrade_dir(home: str) -> str { "${folder(home)}/update" }
+
+fn list_file(home: str) -> str { "${upgrade_dir(home)}/update.txt" }
+
+fn parcel_file(home: str, p: Parcel) -> str { "${upgrade_dir(home)}/${p.name}" }
+
+fn ending_for(os: std.os.Os) -> str {
+    match os {
+        .MacOs => "macos-arm64.dmg",
+        .Windows => "windows-x64.zip",
+        _ => "linux-x64.tar.gz",
+    }
+}
+
+pub fn read_parcel(list: str, key: str, ending: str) -> Option<Parcel> {
+    let cut = (list.find("\n$SEAL") catch { NotFound => return .None }) + 1
+    let public: [u8; 32] = [0; 32]
+    let n = std.enc.hex_decode(key, mut public) catch { std.Malformed { .. } => return .None }
+    let seal = std.enc.hex_decode_vec(list[cut + SEAL.len()..].trim()) catch { std.Malformed { .. } => return .None }
+    if n != 32 || seal.len() != 64 { return .None }
+    if !(std.crypto.ed25519_verify_bytes(public, std.bytes.of_str(list[..cut]), seal) is .Valid) { return .None }
+    let lines = list[..cut].lines()
+    let first = lines[0].split(" ")
+    if first.len() != 2 || first[0] != "bloosu" || parts_of(first[1]).is_empty() { return .None }
+    for line in lines {
+        let cells = line.split(" ")
+        if cells.len() != 3 || cells[2] != "Bloosu-${first[1]}-$ending" { continue }
+        let size = std.num.parse_u64(cells[0]) catch { std.Malformed { .. } | std.Overflow => return .None }
+        return .Some(Parcel { version: first[1].clone(), name: cells[2].clone(), size, hash: cells[1].clone() })
+    }
+    .None
+}
+
+pub fn replaced_by(own: str, os: std.os.Os) -> Option<str> {
+    for place in KEPT { if own.starts_with(place) { return .None } }
+    if !(os is .MacOs) { return .Some(own.clone()) }
+    let end = own.find(".app/Contents/MacOS/") catch { NotFound => return .None }
+    .Some(own[..end + 4].clone())
+}
+
+pub fn beside(program: str, name: str) -> str { "${std.path.parent(program.replace("\\", "/")) ?? "."}/$name" }
+
+pub fn kept_args(args: Vec<str>) -> Vec<str> {
+    for i in 1..args.len() { if args[i - 1] == "--library" { return [args[i - 1].clone(), args[i].clone()] } }
+    []
+}
+
+fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) catch { std.sys.IoError { .. } => false } }
+
+fn swap_in(place: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if is_there(place) { std.sys.Fs.rename(place, "$place.old")? }
+    std.sys.Fs.rename("$place.new", place)?
+}
+
+fn put_back(place: str) needs { std.sys.Fs } {
+    if !is_there("$place.old") { return }
+    let _ = try std.sys.Fs.remove_tree(place)
+    let _ = try std.sys.Fs.rename("$place.old", place)
+}
+
+pub fn swap_all(places: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for i in 0..places.len() {
+        let done = try swap_in(places[i])
+        if done is .Ok(_) { continue }
+        for k in 0..=i { put_back(places[k]) }
+        done?
+    }
+}
+
+fn run_within(program: str, args: Vec<str>) needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let order = std.sys.command(program)
+    order.args = args.clone()
+    order.timeout_ns = 60 * NANOS
+    let _ = std.sys.Process.run(order)?
+}
+
+fn open_box(file: str, dir: str, target: str) -> Vec<(str, str)> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, zip.Error } {
+    let fresh = "$dir/fresh"
+    std.sys.Fs.remove_tree(fresh)?
+    std.sys.Fs.make_dir_all(fresh)?
+    match std.os.target() {
+        .MacOs => {
+            let mount = "$dir/mount"
+            std.sys.Fs.make_dir_all(mount)?
+            run_within("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-noautoopen", "-readonly", "-mountpoint", mount.clone(), file.clone()])?
+            defer { let _: Option<()> = try run_within("/usr/bin/hdiutil", ["detach", "-quiet", mount.clone()]) }
+            run_within("/bin/cp", ["-R", "$mount/Bloosu.app", fresh.clone()])?
+            run_within("$fresh/Bloosu.app/Contents/MacOS/bloosu", ["--version"])?
+            [("$fresh/Bloosu.app", target.clone())]
+        }
+        .Windows => {
+            let box = "${unpack(file, fresh)?}/bloosu-windows-x64"
+            run_within("$box/bloosu.exe", ["--version"])?
+            [("$box/${e.name}", if e.name == "bloosu.exe" { target.clone() } else { beside(target, e.name) }) for e in std.sys.Fs.list(box)?]
+        }
+        _ => {
+            run_within("tar", ["-xzf", file.clone(), "-C", fresh.clone()])?
+            run_within("$fresh/bloosu-linux-x64/bloosu", ["--version"])?
+            [("$fresh/bloosu-linux-x64/bloosu", target.clone())]
+        }
+    }
+}
+
+fn lay_beside(fresh: str, place: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    std.sys.Fs.remove_tree("$place.old")?
+    std.sys.Fs.remove_tree("$place.new")?
+    if std.sys.Fs.stat(fresh)?.kind is .Dir { run_within("/bin/cp", ["-R", fresh.clone(), "$place.new"])? } else { let _ = std.sys.Fs.copy_file(fresh, "$place.new")? }
+}
+
+fn install(home: str, p: Parcel, target: str) -> bool needs { std.sys.Fs, std.sys.Process } {
+    let dir = upgrade_dir(home)
+    let found: Option<Vec<(str, str)>> = try open_box(parcel_file(home, p), dir, target)
+    let .Some(box) = found else { return false }
+    let places = [place.clone() for (_, place) in box]
+    let done: Option<()> = try {
+        for (fresh, place) in box { lay_beside(fresh, place)? }
+        std.sys.Fs.write("$dir/old.txt", std.bytes.of_str(std.text.join(["$place.old" for place in places], "\n")))?
+        swap_all(places)?
+    }
+    if done is .Some(_) { return true }
+    for place in places { let _ = try std.sys.Fs.remove_tree("$place.new") }
+    let _ = try std.sys.Fs.remove("$dir/old.txt")
+    false
+}
+
+pub fn clear_up(home: str) -> bool needs { std.sys.Fs } {
+    let dir = upgrade_dir(home)
+    let told = std.sys.Fs.read_text("$dir/old.txt") catch { std.sys.IoError { .. } | Malformed { .. } => return false }
+    for path in told.lines() {
+        if !path.ends_with(".old") { continue }
+        std.sys.Fs.remove_tree(path) catch { std.sys.IoError { .. } => return true }
+    }
+    let _ = try std.sys.Fs.remove_tree(dir)
+    true
+}
+
+fn start_again(target: str, args: Vec<str>) needs { std.sys.Process } {
+    let order = std.sys.command(if std.os.target() is .MacOs { "/usr/bin/open" } else { target })
+    order.args = if !(std.os.target() is .MacOs) { args.clone() } else if args.is_empty() { ["-n", target.clone()] } else { ["-n", target.clone(), "--args", args[0].clone(), args[1].clone()] }
+    let _ = leave(order)
+}

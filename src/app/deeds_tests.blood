@@ -1,0 +1,49 @@
+namespace bloosu
+
+test "a hidden difficulty goes away and a song with nothing left goes with it" {
+    let songs = [easy_and_hard("Alpha", 1.0), easy_and_hard("beta", 2.0)]
+    let left = spared(songs, ["Alpha 1", "beta 1", "beta 2"])
+    assert left.len() == 1 && left[0].title == "Alpha"
+    assert left[0].charts.len() == 1 && left[0].charts[0].name == "Hard"
+}
+
+test "only folders of Bloosu itself can be deleted" {
+    assert is_ours("/home", "/home/Bloosu/Songs/12 a - b")
+    for dir in ["", "/home/osu!/Songs/12 a - b", "/home/Bloosu/Songs/", "/home/Bloosu/Songs", "/home/Bloosu/Songs/..", "/home/Bloosu/Songs/a/b", "/home/Bloosu/Songs/../x"] { assert !is_ours("/home", dir) }
+}
+
+test "hidden maps are kept between starts" {
+    provide { std.sys.MemFs } {
+        assert read_hidden("/home")?.is_empty()
+        write_hidden("/home", ["a", "b"])?
+        assert read_hidden("/home")? == ["a", "b"]
+    }
+}
+
+test "after a difficulty goes the next one is chosen, and after a song the next song" {
+    let a = three_songs()
+    a.sift()
+    a.song = 1
+    a.seat()
+    assert a.beside_gone(["beta 1"]) == "beta 2"
+    a.chart = 1
+    assert a.beside_gone(["beta 2"]) == "beta 1"
+    assert a.beside_gone(["beta 1", "beta 2"]) == "7th 1"
+}
+
+test "scores are counted for one difficulty and only those made here" {
+    let a = three_songs()
+    a.library.pasts = [Past { chart: "Alpha 1", own: true }, Past { chart: "Alpha 1" }, Past { chart: "Alpha 2", own: true }, Past { chart: "Alpha 1", own: true, mode: MANIA }]
+    assert a.own_scores() == 1
+}
+
+test "the menu of a map offers to show hidden maps only when there are some" {
+    let a = three_songs()
+    a.panel = .Deeds
+    assert !a.deeds().contains(.Restore)
+    a.hidden = ["x"]
+    assert a.deeds().contains(.Restore)
+    a.settings.style = 1
+    a.panel = .Doom
+    assert a.deeds() == [.Song, .Level, .Restore, .Cancel]
+}

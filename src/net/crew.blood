@@ -5,14 +5,14 @@ const HEAVY: u64 = 2
 const CROWDED: u64 = 900
 const QUEUES: u64 = 5
 
-pub struct Errand { id: u64, title: str, file: str }
+pub struct Trip { id: u64, title: str, file: str }
 
 pub enum Chore {
     Hunt(u64, str)
     Covers(Vec<u64>)
     Voice(u64)
     Face(u64, str)
-    Fetch(Errand)
+    Fetch(Trip)
     Enter(u64, Pass, str)
     Greet(u64, Member)
     Leave(Pass)
@@ -62,7 +62,7 @@ pub fn voice_file(larder: str, id: u64) -> str { "$larder/$id.mp3" }
 
 pub fn face_file(larder: str, player: u64) -> str { "$larder/player-$player" }
 
-pub fn parcel_file(larder: str, id: u64) -> str { "$larder/$id.osz" }
+pub fn crate_file(larder: str, id: u64) -> str { "$larder/$id.osz" }
 
 fn on_disk(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) catch { std.sys.IoError { .. } => false } }
 
@@ -71,13 +71,13 @@ fn drop_file(path: str) needs { std.sys.Fs } { let _ = try std.sys.Fs.remove_tre
 fn Wire.gather(w: Wire, pairs: Vec<(str, str)>) needs { std.sys.Fs, std.sys.Process } fails { Snag } {
     std.sys.Fs.make_dir_all(w.larder) catch { std.sys.IoError { .. } => fail .Disk }
     let letters = [Letter { url: url.clone(), to: "$to.part" } for (url, to) in pairs]
-    let end = try send(envelope(letters, PATIENCE), w.stop)
+    let end = try send(envelope(letters, BRIEF), w.stop)
     for (_, to) in pairs { if on_disk("$to.part") { std.sys.Fs.rename("$to.part", to) catch { std.sys.IoError { .. } => fail .Disk } } }
     if pairs.len() == 1 { let _ = end? }
 }
 
-fn Wire.fetch(w: Wire, e: Errand) -> (Vec<Song>, str) needs { std.sys.Fs, std.sys.Process } fails { Snag } {
-    let file = parcel_file(w.larder, e.id)
+fn Wire.fetch(w: Wire, e: Trip) -> (Vec<Song>, str) needs { std.sys.Fs, std.sys.Process } fails { Snag } {
+    let file = crate_file(w.larder, e.id)
     let head = "$file.head"
     defer {
         drop_file(file)
@@ -101,13 +101,13 @@ fn Wire.fetch(w: Wire, e: Errand) -> (Vec<Song>, str) needs { std.sys.Fs, std.sy
 }
 
 fn Wire.ask_player(w: Wire, p: Pass) -> Player needs { std.sys.Process } fails { Snag } {
-    let text = send(envelope([Letter { url: "${w.site}/api/v2/me", pass: p.token.clone() }], PATIENCE), w.stop)?
+    let text = send(envelope([Letter { url: "${w.site}/api/v2/me", pass: p.token.clone() }], BRIEF), w.stop)?
     read_player(text) catch { std.json.Bad { .. } => fail .Damaged }
 }
 
 fn Wire.trade_for(w: Wire, turn: u64, p: Pass, fields: Vec<(str, str)>) -> Pass needs { std.sys.Clock, std.sys.Process, std.tasks.Tasks } fails { Snag } {
     let url = if p.shared() { "${w.usher}/token" } else { "${w.site}/oauth/token" }
-    let ask = envelope([Letter { url, fields: fields.clone() }], PATIENCE)
+    let ask = envelope([Letter { url, fields: fields.clone() }], BRIEF)
     for i in 1..=QUEUES {
         let text = send(ask, w.stop) catch {
             Snag.Busy if i < QUEUES => {
@@ -173,19 +173,19 @@ fn Wire.greet(w: Wire, turn: u64, m: Member) -> Member needs { std.sys.Clock, st
 fn Wire.climb(w: Wire, p: Pass, q: Quest) -> (u64, Ladder) needs { std.sys.Process } fails { Snag } {
     let id = q.id
     if id == 0 {
-        let told = send(envelope([Letter { url: "${w.site}/api/v2/beatmaps/lookup?checksum=${q.chart}", pass: p.token.clone() }], PATIENCE), w.stop)?
+        let told = send(envelope([Letter { url: "${w.site}/api/v2/beatmaps/lookup?checksum=${q.chart}", pass: p.token.clone() }], BRIEF), w.stop)?
         let (found, listed) = read_listing(told) catch { std.json.Bad { .. } => fail .Damaged }
         if !listed { return (found, Ladder { listed: false }) }
         id = found
     }
-    let text = send(envelope([Letter { url: q.url(w.site, id), pass: p.token.clone(), api: SCORES_API.clone() }], PATIENCE), w.stop)?
+    let text = send(envelope([Letter { url: q.url(w.site, id), pass: p.token.clone(), api: SCORES_API.clone() }], BRIEF), w.stop)?
     (id, read_ladder(text, q) catch { std.json.Bad { .. } => fail .Damaged })
 }
 
 fn Wire.do(w: Wire, ask: Chore, news: std.sync.Channel<News>) -> News needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } {
     match ask {
         .Hunt(turn, url) => {
-            let text = send(envelope([Letter { url: url.clone() }], PATIENCE), w.stop) catch { e => return .Lost(turn, e) }
+            let text = send(envelope([Letter { url: url.clone() }], BRIEF), w.stop) catch { e => return .Lost(turn, e) }
             let (offers, seen) = read_offers(text) catch { std.json.Bad { .. } => return .Lost(turn, .Damaged) }
             .Found(turn, offers, seen)
         }
@@ -216,7 +216,7 @@ fn Wire.do(w: Wire, ask: Chore, news: std.sync.Channel<News>) -> News needs { st
             w.remember(turn, mine)
         }
         .Leave(pass) => {
-            let _ = try send(envelope([Letter { url: "${w.site}/api/v2/oauth/tokens/current", pass: pass.token.clone(), verb: "DELETE" }], PATIENCE), w.stop)
+            let _ = try send(envelope([Letter { url: "${w.site}/api/v2/oauth/tokens/current", pass: pass.token.clone(), verb: "DELETE" }], BRIEF), w.stop)
             .Bare
         }
         .Faces(all) => {

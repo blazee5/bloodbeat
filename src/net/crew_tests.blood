@@ -78,13 +78,13 @@ fn stroll(w: Wire, swift: std.sync.Channel<Chore>, heavy: std.sync.Channel<Chore
     let _ = swift.try_send(.Hunt(3, Wish {}.url(w.mirror, "xi", 0)))
     if !(news.recv()? is .Found(3, _, 2)) { return "search" }
 
-    let _ = heavy.try_send(.Fetch(Errand { id: 5, title: "Net", file: "5 Band - Net" }))
+    let _ = heavy.try_send(.Fetch(Trip { id: 5, title: "Net", file: "5 Band - Net" }))
     let .Brought(5, songs, at) = news.recv()? else { return "download" }
     if songs[0].title != "Net" || at != "${folder(w.home)}/Songs/5 Band - Net" || !std.sys.Fs.exists("$at/a.osu")? { return "unpacked map" }
     if !std.sys.Fs.list(w.larder)?.is_empty() { return "nothing left behind" }
-    let _ = heavy.try_send(.Fetch(Errand { id: 6, title: "", file: "6" }))
+    let _ = heavy.try_send(.Fetch(Trip { id: 6, title: "", file: "6" }))
     if !(news.recv()? is .Spoiled(6, .Damaged)) { return "damaged map" }
-    let _ = heavy.try_send(.Fetch(Errand { id: 7, title: "", file: "7" }))
+    let _ = heavy.try_send(.Fetch(Trip { id: 7, title: "", file: "7" }))
     if !(news.recv()? is .Spoiled(7, .Busy)) { return "busy mirror" }
 
     w.turn.store(9, .Release)

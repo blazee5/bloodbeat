@@ -1,0 +1,30 @@
+namespace bloosu
+
+test "a library is read again only after its file has changed and then stayed the same" {
+    let f = Fresh {}
+    assert !f.changed("a 1")
+    assert !f.changed("a 1")
+    assert !f.changed("a 2")
+    assert !f.changed("a 3")
+    assert f.changed("a 3")
+    f.known = "a 3"
+    assert !f.changed("a 3")
+}
+
+test "the sign of a library changes with the files of osu! and not with others" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/osu")?
+        std.sys.Fs.write("/osu/osu!.db", [1, 2, 3])?
+        let first = stamp_of(["/osu", "/none"])
+        std.sys.Fs.write("/osu/other.txt", [1])?
+        assert stamp_of(["/osu", "/none"]) == first
+        std.sys.Fs.write("/osu/osu!.db", [1, 2, 3, 4])?
+        assert stamp_of(["/osu", "/none"]) != first
+        assert stamp_of(["/none"]) == ""
+    }
+}
+
+test "maps are found again after new songs moved them" {
+    let l = Library { songs: [easy_and_hard("a", 1.0), easy_and_hard("b", 2.0), easy_and_hard("c", 3.0)] }
+    assert l.found_again(["c 2", "gone", "a 1"]) == [.Some((2, 1)), .None, .Some((0, 0))]
+}

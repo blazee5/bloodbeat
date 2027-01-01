@@ -20,7 +20,7 @@ const BROWSED: [str; 2] = ["osu!", "osu!mania"]
 
 pub struct Load { id: u64, title: str, got: u64 = 0, whole: u64 = 0 }
 
-pub struct Parcel { id: u64, songs: Vec<Song>, dir: str }
+pub struct Crate { id: u64, songs: Vec<Song>, dir: str }
 
 pub struct Market {
     wish: Wish = Wish {}
@@ -197,7 +197,7 @@ fn App.fetch_offer(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
         return
     }
     a.market.loads.push(Load { id: o.id, title: o.title.clone() })
-    a.asks.push(.Fetch(Errand { id: o.id, title: o.title.clone(), file: o.file() }))
+    a.asks.push(.Fetch(Trip { id: o.id, title: o.title.clone(), file: o.file() }))
 }
 
 fn App.hear_offer(mut a: App, i: u64) needs { Mac } {
@@ -352,7 +352,7 @@ fn size_of(path: str) -> Option<u64> needs { std.sys.Fs } {
 
 fn App.glance_loads(mut a: App) needs { std.sys.Fs } {
     for i in 0..a.market.loads.len() {
-        let file = parcel_file(a.larder, a.market.loads[i].id)
+        let file = crate_file(a.larder, a.market.loads[i].id)
         a.market.loads[i].got = size_of(file) ?? a.market.loads[i].got
         if a.market.loads[i].whole > 0 || a.market.loads[i].got == 0 { continue }
         let head = std.sys.Fs.read_text("$file.head") catch { std.sys.IoError { .. } | std.Malformed { .. } => continue }
@@ -375,8 +375,8 @@ fn App.mind_market(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
 }
 
 fn App.open_parcels(mut a: App) needs { Mac, std.sys.Fs } {
-    if a.parcels.is_empty() { return }
-    for p in std.mem.replace(mut a.parcels, []) {
+    if a.crates.is_empty() { return }
+    for p in std.mem.replace(mut a.crates, []) {
         let songs = p.songs
         if a.library.chart_of(songs[0].charts[0].hash) is .Some(k) {
             if a.library.songs[k.0].folder != p.dir { a.discard(p.dir) }

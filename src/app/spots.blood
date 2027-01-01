@@ -19,26 +19,27 @@ const SPOT_SORT: u64 = 19
 const SPOT_RETRY: u64 = 29
 const SPOT_WATCH: u64 = 30
 const SPOT_MOD: u64 = 31
-const SPOT_CLEAR: u64 = 77
-const SPOT_TUNE: u64 = 78
-const SPOT_MODE: u64 = 79
-const SPOT_BY: u64 = 80
-const SPOT_PLUS: u64 = 104
-const SPOT_TAB: u64 = 128
-const SPOT_HALT: u64 = 136
-const SPOT_SKIP: u64 = 140
-const SPOT_GROUP: u64 = 141
-const SPOT_PACE: u64 = 144
-const SPOT_END: u64 = 145
-const SPOT_RUN: u64 = 146
-const SPOT_STOP: u64 = 147
-const SPOT_REEL: u64 = 148
-const SPOT_MORE: u64 = 149
-const SPOT_SAVE: u64 = 150
-const SPOT_FACE: u64 = 151
-const SPOT_DIRECT: u64 = 152
-const SPOT_SCOPE: u64 = 153
-const WARMS: u64 = 154
+const SPOT_CLEAR: u64 = 83
+const SPOT_TUNE: u64 = 84
+const SPOT_MODE: u64 = 85
+const SPOT_BY: u64 = 86
+const SPOT_PLUS: u64 = 110
+const SPOT_TAB: u64 = 134
+const SPOT_HALT: u64 = 142
+const SPOT_SKIP: u64 = 146
+const SPOT_GROUP: u64 = 147
+const SPOT_PACE: u64 = 150
+const SPOT_END: u64 = 151
+const SPOT_RUN: u64 = 152
+const SPOT_STOP: u64 = 153
+const SPOT_REEL: u64 = 154
+const SPOT_MORE: u64 = 155
+const SPOT_SAVE: u64 = 156
+const SPOT_RELEASE: u64 = 157
+const SPOT_FACE: u64 = 158
+const SPOT_DIRECT: u64 = 159
+const SPOT_SCOPE: u64 = 160
+const WARMS: u64 = 161
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
@@ -69,13 +70,18 @@ pub struct Flow {
     rival: f32 = 0.0
     market: f32 = 0.0
     gate: f32 = 0.0
+    deeds: f32 = 0.0
 }
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
     if a.panel is .Options && a.retro() { return [Button { id: SPOT_BACK, area: a.old_back(r), lean: false }] }
     if a.panel is .Options | .Piles | .Market | .Gate { return [] }
-    if a.retro() && a.panel is .Quit | .Deeds { return a.ask_spots(r) }
-    if a.panel is .Quit { return [Button { id: SPOT_HALT + i, area: halt_area(r, i, 3) } for i in 0..2u64] }
+    if a.retro() && a.panel is .Quit | .Deeds | .Doom | .Sure { return a.ask_spots(r) }
+    if a.panel is .Deeds {
+        let areas = deed_areas(r, a.deeds())
+        return [Button { id: SPOT_HALT + i, area: areas[i], lean: false } for i in 0..areas.len()]
+    }
+    if a.panel is .Quit | .Sure { return [Button { id: SPOT_HALT + i, area: halt_area(r, i, 3) } for i in 0..2u64] }
     match a.screen {
         .Intro => [],
         .Menu => a.menu_spots(r),
@@ -99,7 +105,8 @@ fn App.group_spots(a: App, r: Room) -> Vec<Button> {
 }
 
 fn App.spot_at(a: App, r: Room) -> Option<u64> {
-    if a.screen is .Menu | .Select && !(a.panel is .Options | .Piles | .Quit | .Deeds | .Market | .Gate) && !(a.retro() && a.panel is .Mods) && a.over_mark() { return .Some(WARM_MARK) }
+    if a.meter_at(r) is .Some(_) { return .None }
+    if a.screen is .Menu | .Select && (a.panel is .None || (a.panel is .Mods && !a.retro())) && a.over_mark() { return .Some(WARM_MARK) }
     let found: Option<u64> = .None
     for s in a.spots(r) { if (s.lean && s.area.catches(a.pointer)) || (!s.lean && s.area.holds(a.pointer)) { found = .Some(s.id) } }
     found
@@ -134,8 +141,10 @@ fn App.move_on(mut a: App) {
     a.flow.sorts = glide(a.flow.sorts, on(!(a.fold is .None)), t, 0.05)
     a.flow.spread = glide(a.flow.spread, 1.0, t, 0.08)
     a.flow.piles = glide(a.flow.piles, on(a.panel is .Piles), t, 0.07)
-    a.flow.asks = glide(a.flow.asks, on(a.retro() && a.panel is .Quit | .Deeds), t, 0.08)
-    a.flow.quit = glide(a.flow.quit, on(a.panel is .Quit && !a.retro()), t, 0.07)
+    a.flow.asks = glide(a.flow.asks, on(a.retro() && a.panel is .Quit | .Deeds | .Doom | .Sure), t, 0.08)
+    a.flow.quit = glide(a.flow.quit, on(a.panel is .Quit | .Sure && !a.retro()), t, 0.07)
+    if a.panel is .Deeds { a.folded_deeds = a.deeds() }
+    a.flow.deeds = glide(a.flow.deeds, on(a.panel is .Deeds && !a.retro()), t, 0.05)
     a.flow.market = glide(a.flow.market, on(a.panel is .Market), t, 0.09)
     a.flow.gate = glide(a.flow.gate, on(a.panel is .Gate), t, 0.06)
     a.flow.tab = glide(a.flow.tab, on(a.detailed), t, 0.07)

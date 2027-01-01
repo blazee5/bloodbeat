@@ -57,6 +57,7 @@ extern service Mac {
     fn pick(folder: u32) = "bc_pick";
     fn visit(url: [u8]) = "bc_visit";
     fn copy(text: [u8]) = "bc_copy";
+    fn yield() = "bc_yield";
     fn full(on: u32) -> u32 = "bc_full";
     fn zoom(k: f32) = "bc_zoom";
     fn frames(times: u32) = "bc_frames";
@@ -70,6 +71,8 @@ extern service Mac {
     fn pictures_clear() = "bc_pictures_clear";
     fn pictures_count() -> u32 = "bc_pictures_count";
     fn png(path: [u8]) -> u32 = "bc_png";
+    fn shoot(path: [u8]) = "bc_shoot";
+    fn shot() -> u32 = "bc_shot";
     fn audio_open() -> u32 = "bc_audio_open";
     fn audio_rate() -> f64 = "bc_audio_rate";
     fn audio_close() = "bc_audio_close";

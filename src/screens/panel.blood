@@ -5,7 +5,8 @@ const MORE_KEYS: [(u32, str); 44] = [(51, "Backspace"), (76, "Keypad Enter"), (1
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
-const NICKNAMES: [(Tweak, str); 21] = [
+const NICKNAMES: [(Tweak, str); 22] = [
+    (.News, "updates release"),
     (.Fps, "fps framerate counter"),
     (.Frames, "fps framerate"),
     (.Style, "lazer stable"),
@@ -265,12 +266,8 @@ fn App.click_options(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
     if a.panel is .Mods { return a.touch_mods(t, r) }
-    if a.retro() && a.panel is .Quit | .Deeds {
+    if a.panel is .Quit | .Deeds | .Doom | .Sure {
         a.touch_asks(t, r)
-        return true
-    }
-    if a.panel is .Quit {
-        a.touch_quit(t, r)
         return true
     }
     if a.panel is .Piles {

@@ -76,6 +76,22 @@ test "a downloaded map does not change the map the player is on" {
     }
 }
 
+test "a deleted map can be downloaded again" {
+    provide { std.sys.MemFs, Mac } {
+        let (a, _) = browsing()
+        a.home = "/home"
+        a.take_offers(a.market.turn, [some_offer(1, "Aaa 1")], 1)
+        a.admit([easy_and_hard("Aaa", 3.0)])
+        a.note_owned()
+        assert a.market.offers[0].owned
+        let .Some(k) = a.market.offers[0].lies(a.library) else { return assert false }
+        a.part_with([c.md5.clone() for c in a.library.songs[k.0].charts])
+        assert !a.market.offers[0].owned
+        a.fetch_offer(0)
+        assert a.asks[a.asks.len() - 1] is .Fetch(_)
+    }
+}
+
 test "covers are asked for only once and only for cards on the screen" {
     let (a, r) = browsing()
     a.take_offers(a.market.turn, some_page(1, PAGE_OF), PAGE_OF)

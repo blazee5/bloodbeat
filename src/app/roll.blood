@@ -35,7 +35,7 @@ pub fn Drift.fling(mut d: Drift, speed: f64, most: f32) {
     d.aim(to, ((to - d.at).to_f64() / speed).clamp(TOUCHPAD, FLING))
 }
 
-fn Touch.pace(t: Touch) -> f64 { if t.code == PRECISE { TOUCHPAD } else { WHEEL } }
+fn Touch.pace(t: Touch) -> f64 { if t.code & PRECISE != 0 { TOUCHPAD } else { WHEEL } }
 
 fn App.drift(a: App, roll: Roll) -> Drift {
     match roll {

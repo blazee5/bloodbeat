@@ -63,8 +63,7 @@ fn Tape.blob(mut t: Tape) -> [u8] fails { BadReplay } {
 
 pub fn is_replay(bytes: [u8]) -> bool { bytes.len() > 40 && bytes[0] < 4 && bytes[5] == 11 && bytes[6] == 32 }
 
-pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
-    let t = Tape { bytes }
+fn Tape.play(mut t: Tape) -> Replay fails { BadReplay } {
     let mode = t.take(1)?[0]
     let version = t.int()?
     let map = t.text()?
@@ -82,10 +81,15 @@ pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
     let bits = t.int()?.to_u64()
     let _ = t.text()?
     let date = (t.take(8)?.load_u64_le(0) / 10_000_000).to_i64() - YEAR_ONE
+    Replay { mode, version, map, legacy: if mode == 3 { Tally { great, ok, meh, miss, perfect, good } } else { Tally { great, ok, meh, miss } }, total, best, by, date, bits }
+}
+
+pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
+    let t = Tape { bytes }
+    let r = t.play()?
     let packed = t.blob()?
     let _ = t.take(8)?
-    let r = Replay { mode, version, map, legacy: if mode == 3 { Tally { great, ok, meh, miss, perfect, good } } else { Tally { great, ok, meh, miss } }, total, best, by, date, bits }
-    if version >= LAZER_REPLAY {
+    if r.version >= LAZER_REPLAY {
         let info = lzma.unpack(t.blob()?) catch { _ => fail .Malformed }
         r.read_info(info) catch { _ => fail .Malformed }
     }

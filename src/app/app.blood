@@ -4,7 +4,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still }
 
-@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Deeds, Market, Gate }
+@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Deeds, Doom, Sure, Market, Gate }
 
 @derive(Copy, Eq) pub struct Speed { pitch: f64 = 1.0, rate: f64 = 1.0 }
 
@@ -148,9 +148,16 @@ pub struct App {
     larder: str = ""
     asks: Vec<Chore> = []
     market: Market = Market {}
-    parcels: Vec<Parcel> = []
+    crates: Vec<Crate> = []
     gate: Gate = Gate {}
     ranks: Ranks = Ranks {}
+    loud: Loud = Loud {}
+    fresh: Fresh = Fresh {}
+    herald: Herald = Herald {}
+    hidden: Vec<str> = []
+    sure: Deed = .Cancel
+    doubt: str = ""
+    folded_deeds: Vec<Deed> = []
 }
 
 const TICKED: u32 = 1
@@ -174,6 +181,7 @@ const F2: u32 = 120
 const F3: u32 = 99
 const F4: u32 = 118
 const F5: u32 = 96
+const F12: u32 = 111
 const CLICK_RIGHT: u32 = 1001
 const MINUS: u32 = 27
 const PLUS: u32 = 24
@@ -262,17 +270,13 @@ fn App.adjust(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
     match code {
         MINUS => a.shift_map(a.shift - step),
         PLUS => a.shift_map(a.shift + step),
-        COMMA => { a.settings.music = (a.settings.music - 0.05).max(0.0) }
-        DOT => { a.settings.music = (a.settings.music + 0.05).min(1.0) }
+        COMMA => a.turn_meter(.Music, -0.05),
+        DOT => a.turn_meter(.Music, 0.05),
         _ => return false,
     }
     if code == MINUS || code == PLUS {
         a.say("Audio offset (this beatmap): ${told_shift(a.shift)}")
-        return true
     }
-    a.say("music ${fixed(a.settings.music * 100.0, 0)}%")
-    Mac.song_volume(a.settings.loud())
-    a.keep()
     true
 }
 
@@ -625,6 +629,11 @@ pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn App.take_touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let was = a.pointer.x
     if t.points() { a.pointer = P { x: t.x, y: t.y } }
+    if t.kind == PRESSED && t.code == F12 && a.waiting is .None {
+        a.take_still()
+        return
+    }
+    if a.touch_meters(t, r) { return }
     if a.screen is .Select && was > r.w / 2.0 && a.pointer.x <= r.w / 2.0 { a.come_back() }
     if a.screen is .Menu && !(a.panel is .None) && a.touch_panel(t, r) { return }
     match a.screen {
@@ -763,6 +772,8 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.tuned.flow(a.passed)
     a.mind_market(c.room)
     a.mind_ranks()
+    a.tick_meters()
+    a.tell_still()
     if a.screen is .Select { a.dress(c.room) }
     match a.screen {
         .Intro => a.draw_intro(mut c),
@@ -787,6 +798,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         c.write(a.said, P { x: c.room.w / 2.0, y: 84.0 }, 15.0, .Bold, faded(WHITE, alpha), 0.5)
         }
     }
+    a.draw_meters(mut c)
     if a.settings.fps { a.draw_meter(mut c, now, gone) }
     Mac.draw(c.items, INK)
 }
@@ -795,7 +807,7 @@ fn App.mind_music(mut a: App) needs { Mac } { if a.screen is .Menu && a.held == 
 
 fn App.adopt(mut a: App, path: str) { a.moved = .Some(if plain(path).ends_with("/songs") { path[..path.len() - 6].clone() } else { path.clone() }) }
 
-fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
+fn App.take_library(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
     a.library = move library
     let own = read_own(a.home) catch {
         std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
@@ -803,6 +815,7 @@ fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
             []
         }
     }
+    a.library.pasts = unlike(a.library.pasts, own)
     for p in own { a.library.pasts.push(p.clone()) }
     a.memos = read_memos(a.home) catch {
         std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
@@ -810,8 +823,20 @@ fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
             Map.new()
         }
     }
+    a.hidden = read_hidden(a.home) catch {
+        std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
+            a.say("your hidden maps cannot be read")
+            []
+        }
+    }
+    if !a.hidden.is_empty() { a.library.songs = spared(a.library.songs, a.hidden) }
+    a.note_owned()
     a.list_bare()
     if !a.library.trouble.is_empty() { a.say(a.library.trouble.clone()) }
+}
+
+fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
+    a.take_library(move library)
     a.song = 0
     a.chart = 0
     a.heard = .None
@@ -840,6 +865,7 @@ fn App.move_library(mut a: App, roots: Vec<str>, path: str) needs { Mac, std.sys
         return
     }
     a.settings.folder = path.clone()
+    a.fresh = Fresh {}
     a.keep()
     a.say("${library.songs.len()} songs")
     a.fill(move library)
@@ -1014,6 +1040,8 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     for path in brought { a.bring(path) }
     Mac.song_volume(a.settings.loud())
     if !watched.is_empty() { a.watch(watched)? } else if brought.is_empty() { a.go(.Intro) }
+    if clear_up(home) { a.say("Bloosu $VERSION is installed") }
+    if a.settings.news && ask_version(home) { a.herald.errand = .Number }
     let c = Paint {}
     let t = Touch {}
     let w = Wire.new(home, larder_of())
@@ -1037,7 +1065,12 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
             if flags & TOUCHED != 0 { a.stir(Mac.now()) }
             Mac.size(mut c.room)
             while Mac.event(mut t) != 0 { a.touch(t, c.room) }
-            if flags & TICKED != 0 { a.tick(mut c, Mac.now(), Mac.due()) }
+            if flags & TICKED != 0 {
+                a.tick(mut c, Mac.now(), Mac.due())
+                a.look_for_maps(roots)
+                a.hear_version()
+                if a.herald.go { a.upgrade() }
+            }
             if a.moved.take() is .Some(path) { a.move_library(roots, path) }
             if a.gate.proof.is_empty() { a.gate.proof = fresh_proof() }
             w.turn.store(a.gate.turn, .Release)
@@ -1052,10 +1085,14 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     heavy.release()
     news.release()
     let full = Mac.full(2) == 1
-    if full != a.settings.full {
+    if full != a.settings.full || a.loud.unsaved {
         a.settings.full = full
         a.keep()
     }
     Mac.audio_close()
     if measured { std.sys.Stdio.eprintln(report()) }
+    if a.herald.errand is .Done {
+        Mac.yield()
+        start_again(a.herald.target, kept_args(std.os.args()))
+    }
 }

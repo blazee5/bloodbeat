@@ -42,6 +42,7 @@ const LANE_WIDE: f32 = 72.0
 const HIT_AT: f32 = 110.0
 const BANK: f32 = 6.0
 const BRIM: f32 = 8.0
+const COVER_FADES: f32 = 0.25
 const MISSED_FOR: f64 = 150.0
 const DARKENS: f64 = 160.0
 const CALLS: f64 = 480.0
@@ -273,13 +274,20 @@ fn Play.draw_notes(p: Play, mut c: Paint, d: Deck, at: f64) {
     c.veil = veil
 }
 
-fn Play.cover(p: Play, d: Deck) -> f32 { (160.0 + p.game.score.combo.to_f32() * 0.5).min(400.0) * d.unit }
+fn Mods.mist(m: Mods, combo: u64, d: Deck) -> Mist {
+    let covers = m.has(.Cover)
+    if !covers && !m.has(.Hidden) && !m.has(.FadeIn) { return Mist {} }
+    let length = d.h - d.deep
+    let solid_to = if covers { m.dials[CO_SHARE].to_f32() * length } else { (160.0 + combo.to_f32() * 0.5).min(400.0) * d.unit }
+    let soft_to = solid_to + COVER_FADES * length
+    let down = if covers { m.dials[CO_WAY] < 0.5 } else { m.has(.FadeIn) }
+    if down { Mist { near: length - soft_to, far: length - solid_to, down } } else { Mist { near: solid_to, far: soft_to } }
+}
 
-fn Play.draw_cover(p: Play, mut c: Paint, d: Deck) {
-    let deep = p.cover(d)
-    let soft = deep * 0.65
-    c.plate(d.span(d.x, d.w, 0.0, soft), 0.0, GROUND)
-    c.fade(d, d.span(d.x, d.w, soft, deep), GROUND, faded(GROUND, 0.0))
+fn Paint.shroud(mut c: Paint, d: Deck, m: Mist) {
+    let none = faded(GROUND, 0.0)
+    c.plate(if m.down { d.span(d.x, d.w, m.far, d.h - d.deep) } else { d.span(d.x, d.w, 0.0, m.near) }, 0.0, GROUND)
+    c.fade(d, d.span(d.x, d.w, m.near, m.far), if m.down { none } else { GROUND }, if m.down { GROUND } else { none })
 }
 
 fn Play.draw_beams(p: Play, mut c: Paint, d: Deck, at: f64) {
@@ -402,11 +410,12 @@ fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
     let d = p.deck(c.room, s)
     c.plate(Area { x: d.x - BANK * d.unit, y: 0.0, w: d.w + BANK * d.unit * 2.0, h: d.h }, 0.0, GROUND)
     for high in p.bars_ahead(d, at) { c.plate(d.span(d.x, d.w, high - 0.5, high + 0.5), 0.0, faded(WHITE, 0.16)) }
-    let hides = p.game.map.mods.has(.Hidden)
+    let m = p.game.map.mods.mist(p.game.score.combo, d)
+    let hides = m.far > m.near
     if !hides { p.draw_combo(mut c, d, s, at) }
     p.draw_notes(mut c, d, at)
     if hides {
-        p.draw_cover(mut c, d)
+        c.shroud(d, m)
         p.draw_combo(mut c, d, s, at)
     }
     p.draw_beams(mut c, d, at)

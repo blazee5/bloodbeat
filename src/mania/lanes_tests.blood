@@ -168,7 +168,7 @@ test "a mania play is the same when it is watched again" {
 
 test "mania leaves out the mods it does not have" {
     let m = Mods { bits: Mod.Hidden.bit() | Mod.Relax.bit() | Mod.Flashlight.bit() | Mod.DoubleTime.bit() }
-    let left = m.fallen()
+    let left = m.fitted(true)
     assert left.has(.Hidden) && left.has(.DoubleTime) && !left.has(.Relax) && !left.has(.Flashlight)
     assert Mods { bits: Mod.Hidden.bit() | Mod.HardRock.bit() }.lanes_worth() == 1.0
     assert left.lanes_worth() == 1.0 && Mods { bits: Mod.Classic.bit() }.lanes_worth() == 1.0 && Mods { bits: Mod.Easy.bit() }.lanes_worth() == 0.5
@@ -224,4 +224,65 @@ test "a skin cannot break the reader of its mania part" {
     let r = Look { rigs: rigs_in("[Mania]\nKeys: 1\nColumnWidth: nan\nColumnSpacing: 5,5\nHitPosition: nan\nLightFramePerSecond: nan\nNoteBodyStyle: ?\nColour1: 999,1,1,abc") }.rig(1)
     assert r.lanes == 1 && r.beat >= 1.0 && r.tones.is_empty()
     assert shot([Pic {}, Pic { w: 2.0 }], 1.0e12, 1.0, false).w == 2.0
+}
+
+const MIXED_ROW: str = "0,192,1000,1,4\n0,192,2000,128,2,2600:0:0:0:0:\n0,192,3000,1,0\n128,192,1000,128,8,1400:0:0:0:0:\n128,192,1100,1,0"
+
+fn mixed_row(mods: Mods) -> Beatmap fails { BadMap } { falling(MIXED_ROW, mods)?.map }
+
+test "hold off keeps the start of every hold" {
+    let m = mixed_row(Mods {}.toggled(.HoldOff))?
+    assert m.objects.len() == 5
+    for o in m.objects { assert o.kind is .Note && o.end == o.start && o.sounds.len() == 1 && o.parts.is_empty() }
+    assert [o.start for o in m.objects] == [1000.0, 1000.0, 1100.0, 2000.0, 3000.0]
+}
+
+test "invert holds every note until a quarter of a beat before the next one" {
+    let m = mixed_row(Mods {}.toggled(.Invert))?
+    assert [(o.lane, o.start, o.end) for o in m.objects] == [(0, 1000.0, 1875.0), (1, 1000.0, 1050.0), (0, 2000.0, 2875.0)]
+    for o in m.objects { assert o.kind is .Hold && o.parts.len() == 1 && o.parts[0].at == o.end }
+}
+
+test "invert leaves a map alone when no lane has a second note" {
+    let m = falling("0,192,1000,1,0\n128,192,1000,1,0", Mods {}.toggled(.Invert))?.map
+    assert m.objects.len() == 2 && m.objects[0].kind is .Note
+}
+
+test "no release forgives a late release and nothing else" {
+    let free = Mods {}.toggled(.NoRelease)
+    let cases: Vec<(Vec<(f64, u64)>, Verdict, Verdict)> = []
+    cases.push(([(HEAD_AT, 1), (AFTER, 0)], .Perfect, .Perfect))
+    cases.push(([(HEAD_AT, 1), (TAIL_AT - 1000.0, 0)], .Perfect, .Miss))
+    cases.push(([(HALFWAY, 1), (AFTER, 0)], .Miss, .Meh))
+    cases.push(([(HEAD_AT, 1), (HEAD_AT + 10.0, 0), (HALFWAY, 1), (AFTER, 0)], .Perfect, .Meh))
+    for c in cases {
+        let g = falling(HELD_LONG, free)?
+        g.keyed(c.0)
+        assert g.is_judged(0, c.1, c.2)
+    }
+}
+
+test "constant speed forgets every change of pace" {
+    let text = "${FALLS.replace("[HitObjects]\n", "")}1000,-50,4,2,0,60,0,0\n2000,-200,4,2,0,60,0,0\n\n[HitObjects]\n0,192,1000,1,0\n0,192,3000,1,0\n"
+    assert Beatmap.modded(text, Mods {})?.stretches().len() > 1
+    let even = Beatmap.modded(text, Mods {}.toggled(.ConstantSpeed))?.stretches()
+    assert even.len() == 1 && even[0].rate == 1.0
+}
+
+test "a cover closes the side it is asked to" {
+    let d = Deck { x: 0.0, w: 400.0, h: 768.0, lane: 100.0, hit: 658.0, unit: 1.0, k: 1.0, up: false, tall: 20.0, gap: 1.0, deep: 110.0 }
+    let (near, far) = (Mods {}.toggled(.Hidden).mist(0, d), Mods {}.toggled(.FadeIn).mist(0, d))
+    assert near.at(100.0) == 0.0 && near.at(600.0) == 1.0 && far.at(100.0) == 1.0 && far.at(600.0) == 0.0
+    assert Mods {}.toggled(.Hidden).mist(480, d).at(390.0) == 0.0 && Mods {}.mist(480, d).at(0.0) == 1.0
+    let half = Mods {}.toggled(.Cover)
+    assert half.mist(0, d).at(400.0) == 0.0 && half.mist(0, d).at(100.0) == 1.0
+    assert half.with(CO_WAY, 1.0).mist(0, d).at(300.0) == 0.0 && half.with(CO_WAY, 1.0).mist(0, d).at(600.0) == 1.0
+}
+
+test "mods of mania stay in mania" {
+    let m = Mods {}.toggled(.Invert).toggled(.Cover).toggled(.HardRock)
+    assert m.fitted(true) == m && m.fitted(false) == Mods {}.toggled(.HardRock)
+    for (one, other) in [(Mod.Hidden, Mod.FadeIn), (.FadeIn, .Cover), (.Cover, .Hidden), (.Invert, .HoldOff), (.HoldOff, .NoRelease), (.NoRelease, .Invert)] { assert !Mods {}.toggled(one).toggled(other).has(one) }
+    for i in 0..MODS.len() { assert MODS[i].id.fits(true) || MODS[i].id.fits(false) }
+    for one in [Mod.NoRelease, .ConstantSpeed, .HoldOff] { assert Mods {}.toggled(one).lanes_worth() == 0.9 }
 }

@@ -121,7 +121,11 @@ test "every button of the stable menu, dialogs, mods and pause is in the window 
         assert a.spots(r).len() == 2 && spread_out(a.spots(r), r)
         a.screen = .Select
         a.panel = .Deeds
-        assert a.spots(r).len() == 4 && spread_out(a.spots(r), r)
+        for panel in [Panel.Deeds, .Doom, .Sure] {
+            a.panel = panel
+            a.hidden = ["x"]
+            assert a.spots(r).len() == a.deeds().len() && spread_out(a.spots(r), r)
+        }
         a.panel = .Mods
         a.mods = Mods { bits: Mod.DoubleTime.bit() }
         for more in [false, true] {
@@ -209,6 +213,18 @@ test "on the pause only the button under the pointer is marked, or the one chose
         assert a.marked(r) is .None
         a.rest = a.pointer
         assert a.marked(r) is .Some(1)
+    }
+}
+
+test "nothing is marked while the notes fall after a fail, whatever row the last panel left behind" {
+    let r = Room { w: 1470.0, h: 924.0, scale: 1.0 }
+    let a = stable_songs(r)
+    a.screen = .Play
+    a.row = std.u64.MAX
+    a.pointer = P { x: 700.0, y: 500.0 }
+    for halt in [Halt.Falling, Halt.None, Halt.Aim, Halt.Still] {
+        a.halt = halt
+        assert a.marked(r) is .None
     }
 }
 

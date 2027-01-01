@@ -7,7 +7,7 @@ const SPARSE: f64 = 4.0
 const LIFE_GAP: f64 = 2000.0
 const LONG_NAME: u64 = 200
 const IDLE_BITS: u64 = 4 | 31 << 15 | 31 << 24
-const OLD_MODS: [(Mod, u64); 17] = [(.NoFail, 1), (.Easy, 2), (.Hidden, 8), (.HardRock, 16), (.SuddenDeath, 32), (.DoubleTime, 64), (.Relax, 128), (.HalfTime, 256), (.Nightcore, 576), (.Flashlight, 1024), (.Auto, 2048), (.SpunOut, 4096), (.Autopilot, 8192), (.Perfect, 16416), (.Cinema, 4_196_352), (.TargetPractice, 8_388_608), (.Mirror, 1_073_741_824)]
+const OLD_MODS: [(Mod, u64); 18] = [(.NoFail, 1), (.Easy, 2), (.Hidden, 8), (.HardRock, 16), (.SuddenDeath, 32), (.DoubleTime, 64), (.Relax, 128), (.HalfTime, 256), (.Nightcore, 576), (.Flashlight, 1024), (.Auto, 2048), (.SpunOut, 4096), (.Autopilot, 8192), (.Perfect, 16416), (.FadeIn, 1_048_576), (.Cinema, 4_196_352), (.TargetPractice, 8_388_608), (.Mirror, 1_073_741_824)]
 
 pub fn Mods.old_bits(m: Mods) -> u64 {
     let out: u64 = 0
@@ -142,12 +142,12 @@ fn file_name(text: str) -> str {
     clean[..clean.floor_char_boundary(std.num.min(clean.len(), LONG_NAME))].clone()
 }
 
-fn free_path(dir: str, name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
-    let path = "$dir/$name.osr"
+fn free_path(dir: str, name: str, kind: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = "$dir/$name.$kind"
     let n: u64 = 0
     while std.sys.Fs.exists(path)? {
         n += 1
-        path = "$dir/$name ($n).osr"
+        path = "$dir/$name ($n).$kind"
     }
     path
 }
@@ -167,7 +167,7 @@ fn App.save_replay(mut a: App) needs { Mac, std.sys.Fs } {
     try {
         let bytes = if theirs { std.sys.Fs.read(a.source)? } else { a.play.game.osr(tape, chart.md5, name, a.dated) }
         std.sys.Fs.make_dir_all(dir)?
-        std.sys.Fs.write_atomic(free_path(dir, file_name("$name playing ${song.artist} - ${song.title} (${song.mapper}) [${chart.name}] ($date)"))?, bytes)?
+        std.sys.Fs.write_atomic(free_path(dir, file_name("$name playing ${song.artist} - ${song.title} (${song.mapper}) [${chart.name}] ($date)"), "osr")?, bytes)?
         a.say("replay saved in $dir")
     } catch { std.sys.IoError { path, .. } => a.say("cannot save the replay: $path") }
 }
@@ -181,6 +181,23 @@ fn Replay.score(r: Replay, full: Score) -> Score {
         most += n * (if full.lanes { Verdict.Perfect.peak() } else { v.peak() })
     }
     Score { tally: t, best: r.best, base, peak: if r.detailed { full.peak } else { most }, lanes: full.lanes }
+}
+
+fn Replay.past(r: Replay, replay: str) -> Past {
+    let s = r.score(Score { lanes: r.mode == 3 })
+    let (a, t) = (s.accuracy(), s.tally.clone())
+    let p = Past { by: r.by.clone(), chart: r.map.clone(), total: r.total, best: r.best, accuracy: a, date: r.date, mods: "?", grade: s.grade(), replay: replay.clone(), old: r.total, mode: r.mode.to_u64() }
+    let .Some(m) = r.asked() else { return p }
+    p.mods = m.label()
+    p.rules = m.json()
+    if r.mode == 3 {
+        p.total = renewed_lanes(m, r.total, a)
+        return p
+    }
+    let chain = r.best.to_f64() / std.num.max(std.num.max(r.best, t.great + t.ok + t.meh + t.miss), 1).to_f64()
+    p.total = ((500000.0 * chain.pow(1.5) * a + 500000.0 * a.pow(5.0)) * m.worth(Level {})).to_u64()
+    p.lost = .Some(t.miss)
+    p
 }
 
 fn App.bring_replay(mut a: App, path: str) needs { Mac, std.sys.Fs } {

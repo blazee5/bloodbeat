@@ -33,7 +33,7 @@ fn App.hear(mut a: App, news: News) needs { Mac, std.sys.Fs } {
         }
         .Brought(id, songs, dir) => {
             a.drop_load(id)
-            a.parcels.push(Parcel { id, songs: songs.clone(), dir: dir.clone() })
+            a.crates.push(Crate { id, songs: songs.clone(), dir: dir.clone() })
         }
         .Spoiled(id, snag) => {
             let title = if a.load_of(id) is .Some(i) { a.market.loads[i].title.clone() } else { "the map" }

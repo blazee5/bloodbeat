@@ -80,6 +80,7 @@ fn App.draw_lobby(a: App, mut c: Paint) needs { Mac } {
     if a.flow.menu > 0.01 { a.draw_menu(mut c) }
     a.draw_mark(mut c)
     if a.retro() && a.screen is .Select { a.draw_charms(mut c) }
+    a.draw_deeds(mut c)
     a.draw_piles(mut c)
     a.draw_market(mut c)
     a.draw_gate(mut c)

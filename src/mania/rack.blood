@@ -33,9 +33,13 @@ fn shot(frames: Vec<Pic>, since: f64, length: f64, loops: bool) -> Pic {
 
 fn brisk(frames: Vec<Pic>) -> f64 { (170.0 / std.num.max(frames.len(), 1).to_f64()).max(1000.0 / 60.0) }
 
-@derive(Copy) struct Mist { near: f32 = -1000000.0, far: f32 = -1000000.0 }
+@derive(Copy) struct Mist { near: f32 = -1000000.0, far: f32 = -1000000.0, down: bool = false }
 
-fn Mist.at(m: Mist, high: f32) -> f32 { if m.far <= m.near { 1.0 } else { ((high - m.near) / (m.far - m.near)).clamp(0.0, 1.0) } }
+fn Mist.at(m: Mist, high: f32) -> f32 {
+    if m.far <= m.near { return 1.0 }
+    let k = ((high - m.near) / (m.far - m.near)).clamp(0.0, 1.0)
+    if m.down { 1.0 - k } else { k }
+}
 
 @derive(Copy) struct Cut { x: f32, w: f32, low: f32, high: f32, foot: f32 = 1.0, head: f32 = 0.0 }
 
@@ -121,7 +125,7 @@ fn Play.draw_tail(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, i: u64, now: 
 }
 
 fn Play.draw_falls(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, at: f64) {
-    let m = if p.game.map.mods.has(.Hidden) { Mist { near: p.cover(d) * 0.65, far: p.cover(d) } } else { Mist {} }
+    let m = p.game.map.mods.mist(p.game.score.combo, d)
     let now = depth_of(p.stage.turns, at)
     let (veil, slide) = (c.veil, c.slide)
     for k in 0..g.lanes {

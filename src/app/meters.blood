@@ -1,0 +1,172 @@
+namespace bloosu
+
+const METERS: [(Tweak, str, f32); 4] = [(.Master, "MASTER", 140.0), (.Music, "MUSIC", 100.0), (.Interface, "INTERFACE", 100.0), (.Effects, "HIT SOUNDS", 100.0)]
+const OLD_METERS: [(Tweak, str, f32); 3] = [(.Effects, "EFFECT", 100.0), (.Master, "MASTER", 140.0), (.Music, "MUSIC", 100.0)]
+const METER_GAP: f32 = 10.0
+const METER_STAYS: f64 = 1.0
+const METER_PULL: f64 = 200.0
+const WITH_ALT: u32 = 2
+const NOTCH_TALL: f32 = 72.0
+
+@derive(Copy) pub struct Loud { at: f64 = -10.0, on: Tweak = .Master, seen: f32 = 0.0, shown: [f32; 4] = [0.0f32, 0.0, 0.0, 0.0], owed: f64 = 0.0, rush: f64 = 1.0, turned: f64 = -10.0, pulled: Option<f32> = .None, unsaved: bool = false }
+
+fn Loud.roll(mut l: Loud, way: f64, precise: bool, now: f64) -> f64 {
+    if now - l.turned > 0.15 { l.rush = 1.0 }
+    l.turned = now
+    l.owed += way * l.rush * (if precise { 0.1 } else { 1.0 })
+    l.rush = (l.rush * 1.8).min(5.0)
+    let whole = l.owed.trunc()
+    l.owed -= whole
+    whole
+}
+
+fn App.meters(a: App) -> Vec<(Tweak, str, f32)> { if a.retro() { OLD_METERS.to_vec() } else { METERS.to_vec() } }
+
+fn App.meter_area(a: App, r: Room, i: u64) -> Area {
+    let all = a.meters()
+    let tall: f32 = 0.0
+    let above: f32 = 0.0
+    for k in 0..all.len() {
+        if k < i { above += all[k].2 + METER_GAP }
+        tall += all[k].2 + METER_GAP
+    }
+    let size = all[i].2
+    if a.retro() { Area { x: r.w - 30.0 - 70.0 - size / 2.0, y: r.h - 30.0 - tall + above, w: size, h: size } } else { Area { x: METER_GAP, y: (r.h - tall + METER_GAP) / 2.0 + above, w: size, h: size } }
+}
+
+fn App.meters_open(a: App) -> bool { a.now - a.loud.at < METER_STAYS || a.loud.pulled is .Some(_) }
+
+fn App.meter_at(a: App, r: Room) -> Option<Tweak> {
+    if !a.meters_open() || a.in_action() { return .None }
+    let all = a.meters()
+    for i in 0..all.len() {
+        let area = a.meter_area(r, i)
+        if (P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }).far(a.pointer) <= area.w / 2.0 { return .Some(all[i].0) }
+    }
+    .None
+}
+
+fn App.in_action(a: App) -> bool { a.screen is .Play && a.halt is .None | .Aim | .Falling }
+
+fn App.show_meters(mut a: App) {
+    a.awake = a.awake.max(a.now + METER_STAYS + 0.4)
+    if !a.meters_open() {
+        a.loud.on = .Master
+        a.loud.owed = 0.0
+    }
+    a.loud.at = a.now
+}
+
+fn App.turn_meter(mut a: App, id: Tweak, by: f64) needs { Mac } {
+    a.show_meters()
+    a.loud.on = id
+    let was = a.settings.value(id)
+    a.settings.put(id, ((was + by) * 100.0).round().clamp(0.0, 100.0) / 100.0)
+    if a.settings.value(id) == was { return }
+    a.loud.unsaved = true
+    Mac.song_volume(a.loudness())
+    if a.now - a.rung >= HUSH && a.settings.interface > 0.0 { a.ring_out(NOTCH) }
+}
+
+fn App.roll_meter(mut a: App, way: f64, precise: bool) needs { Mac } {
+    let open = a.meters_open()
+    a.show_meters()
+    if !open && !a.retro() { return }
+    let (id, steps) = (a.loud.on, a.loud.roll(way, precise, a.now))
+    if steps != 0.0 { a.turn_meter(id, steps / 100.0) }
+}
+
+fn App.next_meter(mut a: App, down: bool) {
+    let all = a.meters()
+    let at: u64 = 0
+    for i in 0..all.len() { if all[i].0 == a.loud.on { at = i } }
+    a.loud.on = all[(at + (if down { 1 } else { all.len() - 1 })) % all.len()].0
+    a.loud.at = a.now
+}
+
+fn App.wheel_is_free(a: App) -> bool {
+    match a.screen {
+        .Menu | .Results | .Load => a.panel is .None,
+        .Play => !a.in_action() || a.settings.wheel,
+        .Intro | .Select => false,
+    }
+}
+
+fn App.arrow_is_free(a: App, code: u32) -> bool { a.retro() && a.panel is .None && (a.screen is .Menu || (a.in_action() && a.bit_of(code) == 0 && a.lane_of(code) is .None)) }
+
+fn App.touch_meters(mut a: App, t: Touch, r: Room) -> bool needs { Mac } {
+    if a.screen is .Intro { return false }
+    if a.loud.pulled is .Some(y) {
+        if t.kind == MOVED {
+            let by = ((y - t.y).to_f64() / METER_PULL * 100.0).trunc() / 100.0
+            if by != 0.0 {
+                let id = a.loud.on
+                a.turn_meter(id, by)
+                a.loud.pulled = .Some(y - (by * METER_PULL).to_f32())
+            }
+        }
+        if (t.kind == RELEASED && t.code == MOUSE) || t.kind == LOST { a.loud.pulled = .None }
+        return t.kind == MOVED || t.code == MOUSE
+    }
+    let under = a.meter_at(r)
+    if t.kind == SCROLLED {
+        if t.code & WITH_ALT == 0 && under is .None && !a.wheel_is_free() { return false }
+        if t.y == 0.0 { return true }
+        a.roll_meter(if t.code & PRECISE != 0 { t.y.to_f64() } else { (t.y / NOTCH_TALL).to_f64().abs().max(1.0) * (if t.y > 0.0 { 1.0 } else { -1.0 }) }, t.code & PRECISE != 0)
+        return true
+    }
+    if under is .Some(id) {
+        if t.kind == MOVED {
+            a.loud.on = id
+            a.loud.at = a.now
+        }
+        if t.kind == PRESSED && t.code == MOUSE {
+            a.loud.pulled = .Some(t.y)
+            return true
+        }
+    }
+    if t.kind != PRESSED || !(t.code == UP || t.code == DOWN || t.code == LEFT_ARROW || t.code == RIGHT_ARROW) || !(t.x == 1.0 || a.arrow_is_free(t.code)) { return false }
+    if t.code == UP || t.code == DOWN {
+        a.roll_meter(if t.code == UP { 1.0 } else { -1.0 }, false)
+        return true
+    }
+    if !a.meters_open() { return false }
+    a.next_meter(t.code == RIGHT_ARROW)
+    true
+}
+
+fn App.tick_meters(mut a: App) needs { Mac, std.sys.Fs } {
+    let open = a.meters_open()
+    a.loud.seen = glide(a.loud.seen, on(open), a.passed, 0.04)
+    let all = a.meters()
+    for i in 0..all.len() { a.loud.shown[i] = if a.loud.seen < 0.02 { a.settings.value(all[i].0).to_f32() } else { glide(a.loud.shown[i], a.settings.value(all[i].0).to_f32(), a.passed, 0.07) } }
+    if !open && a.loud.unsaved {
+        a.loud.unsaved = false
+        a.keep()
+    }
+}
+
+fn App.draw_meters(a: App, mut c: Paint) needs { Mac } {
+    if a.loud.seen <= 0.01 { return }
+    let all = a.meters()
+    c.veil = a.loud.seen
+    for i in 0..all.len() {
+        let (id, name, size) = all[i]
+        let (area, chosen, tone) = (a.meter_area(c.room, i), id == a.loud.on, if id is .Master { PINK } else { METER_BLUE })
+        let at = P { x: area.x + size / 2.0, y: area.y + size / 2.0 }
+        c.disc(at, size / 2.0, METER_DARK)
+        if chosen { c.ring(at, size / 2.0, 3.0, tone) }
+        c.arc(at, size * 0.39, 5.0, 0.5, 0.75, 0x30FFFFFF)
+        c.arc(at, size * 0.39, 5.0, 0.5, 0.75 * a.loud.shown[i], tone)
+        let whole = (a.loud.shown[i] * 100.0).round().to_u64()
+        c.write(if whole >= 100 { "MAX" } else { "$whole" }, at, size * 0.2, .Bold, WHITE, 0.5)
+        let wide = measure(name, 13.0, .Bold) + 28.0
+        let x = if a.retro() { area.x - 10.0 - wide } else { area.x + size + 10.0 }
+        c.plate(Area { x, y: at.y - 12.0, w: wide, h: 24.0 }, 12.0, METER_DARK)
+        c.write(name, P { x: x + wide / 2.0, y: at.y }, 13.0, .Bold, if chosen { WHITE } else { 0xA0FFFFFF }, 0.5)
+    }
+    c.veil = 1.0
+}
+
+const METER_DARK: u32 = 0xF0111111
+const METER_BLUE: u32 = 0xFF66CCFF

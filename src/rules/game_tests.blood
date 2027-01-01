@@ -437,8 +437,8 @@ test "an osu! score without mods can be opened" {
 
 test "mod keys work by place or as in osu!stable" {
     let (q, d, k) = (12u32, 2u32, 40u32)
-    assert keyed_mods(0, q) == [0u64] && MODS[keyed_mods(0, d)[0]].short == "PF" && MODS[keyed_mods(0, k)[0]].short == "FL"
-    assert [MODS[i].short.clone() for i in keyed_mods(1, d)] == ["DT", "NC"] && keyed_mods(1, k).is_empty()
+    assert keyed_mods(0, q, false) == [0u64] && MODS[keyed_mods(0, d, false)[0]].short == "PF" && MODS[keyed_mods(0, k, false)[0]].short == "FL"
+    assert [MODS[i].short.clone() for i in keyed_mods(1, d, false)] == ["DT", "NC"] && keyed_mods(1, k, false).is_empty()
     for i in 0..MODS.len() { assert MODS[i].id.place() == i && i >= PACKS[pack_of(i)].first && i < PACKS[pack_of(i)].last }
 }
 
@@ -487,4 +487,13 @@ test "a held key counts once in a replay of an own play" {
         watched.reach(now)
     }
     assert p.counts == [1, 1, 0, 0] && watched.counts == p.counts
+}
+
+test "a line with a number past the limits of osu!lazer is left out" {
+    let endless = "406,141,1500,2,0,B|60000:60000|800:800,9000,8278078270733856385"
+    let m = parsed("$HEAD$endless\n100,100,2000,1,0\n100,100,9999999999,1,0\n200000,100,3000,1,0\n")?
+    assert m.objects.len() == 1
+    assert m.objects[0].start == 2000.0
+    assert !m.perform().frames.is_empty()
+    assert (try parsed("$HEAD$endless\n")) is .Err(.Line { .. })
 }

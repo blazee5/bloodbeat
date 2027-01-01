@@ -1,20 +1,23 @@
 namespace bloosu
 
-@derive(Copy, Eq, Show) pub enum Mod { Easy, NoFail, HalfTime, Daycore, HardRock, SuddenDeath, Perfect, DoubleTime, Nightcore, Hidden, Traceable, Flashlight, Blinds, StrictTracking, AccuracyChallenge, TargetPractice, DifficultyAdjust, Classic, Random, Mirror, Alternate, SingleTap, Auto, Cinema, Relax, Autopilot, SpunOut, Transform, Wiggle, SpinIn, Grow, Deflate, WindUp, WindDown, BarrelRoll, ApproachDifferent, Muted, NoScope, Magnetised, Repel, AdaptiveSpeed, FreezeFrame, Bubbles, Synesthesia, Depth, Bloom }
+@derive(Copy, Eq, Show) pub enum Mod { Easy, NoFail, HalfTime, Daycore, NoRelease, HardRock, SuddenDeath, Perfect, DoubleTime, Nightcore, Hidden, FadeIn, Cover, Traceable, Flashlight, Blinds, StrictTracking, AccuracyChallenge, TargetPractice, DifficultyAdjust, Classic, Random, Mirror, Alternate, SingleTap, Invert, ConstantSpeed, HoldOff, Auto, Cinema, Relax, Autopilot, SpunOut, Transform, Wiggle, SpinIn, Grow, Deflate, WindUp, WindDown, BarrelRoll, ApproachDifferent, Muted, NoScope, Magnetised, Repel, AdaptiveSpeed, FreezeFrame, Bubbles, Synesthesia, Depth, Bloom }
 
 pub struct Card { id: Mod, short: str, title: str, about: str, rivals: str }
 
-pub const MODS: [Card; 46] = [
+pub const MODS: [Card; 52] = [
     Card { id: .Easy, short: "EZ", title: "Easy", about: "bigger, slower, extra lives", rivals: "HR DA AC" },
     Card { id: .NoFail, short: "NF", title: "No Fail", about: "you cannot fail", rivals: "SD PF AC CN" },
     Card { id: .HalfTime, short: "HT", title: "Half Time", about: "the song is slower", rivals: "DC DT NC WU WD AS" },
     Card { id: .Daycore, short: "DC", title: "Daycore", about: "slower and lower", rivals: "HT DT NC WU WD AS" },
+    Card { id: .NoRelease, short: "NR", title: "No Release", about: "let go of holds any time", rivals: "HO IN" },
     Card { id: .HardRock, short: "HR", title: "Hard Rock", about: "harder and upside down", rivals: "EZ DA MR" },
     Card { id: .SuddenDeath, short: "SD", title: "Sudden Death", about: "one miss and it is over", rivals: "NF CN PF TP" },
     Card { id: .Perfect, short: "PF", title: "Perfect", about: "only 300 counts", rivals: "NF CN SD AC" },
     Card { id: .DoubleTime, short: "DT", title: "Double Time", about: "the song is faster", rivals: "HT DC NC WU WD AS" },
     Card { id: .Nightcore, short: "NC", title: "Nightcore", about: "faster, higher, with a beat", rivals: "HT DC DT WU WD AS" },
-    Card { id: .Hidden, short: "HD", title: "Hidden", about: "notes fade out early", rivals: "TC AD SI DP FR" },
+    Card { id: .Hidden, short: "HD", title: "Hidden", about: "notes fade out early", rivals: "TC AD SI DP FR FI CO" },
+    Card { id: .FadeIn, short: "FI", title: "Fade In", about: "notes appear late", rivals: "HD CO" },
+    Card { id: .Cover, short: "CO", title: "Cover", about: "a part of the field is closed", rivals: "HD FI" },
     Card { id: .Traceable, short: "TC", title: "Traceable", about: "only approach circles", rivals: "HD GR DF SI TP DP" },
     Card { id: .Flashlight, short: "FL", title: "Flashlight", about: "a light at the cursor", rivals: "BM BL" },
     Card { id: .Blinds, short: "BL", title: "Blinds", about: "shutters over the field", rivals: "FL" },
@@ -27,6 +30,9 @@ pub const MODS: [Card; 46] = [
     Card { id: .Mirror, short: "MR", title: "Mirror", about: "the map is flipped", rivals: "HR" },
     Card { id: .Alternate, short: "AL", title: "Alternate", about: "never one key twice", rivals: "SG AT CN RX" },
     Card { id: .SingleTap, short: "SG", title: "Single Tap", about: "only one key", rivals: "AL AT CN RX" },
+    Card { id: .Invert, short: "IN", title: "Invert", about: "gaps become holds", rivals: "HO NR" },
+    Card { id: .ConstantSpeed, short: "CS", title: "Constant Speed", about: "notes never change speed", rivals: "" },
+    Card { id: .HoldOff, short: "HO", title: "Hold Off", about: "holds become notes", rivals: "IN NR" },
     Card { id: .Auto, short: "AT", title: "Autoplay", about: "watch a perfect play", rivals: "CN RX AS MG RP AP SO AL SG WG DP" },
     Card { id: .Cinema, short: "CN", title: "Cinema", about: "only the video", rivals: "AT RX AS NF SD PF AC MG AP SO AL SG RP" },
     Card { id: .Relax, short: "RX", title: "Relax", about: "aim only, no keys", rivals: "AT CN AP MG AL SG" },
@@ -116,8 +122,10 @@ const DP_DEPTH: u64 = 55
 const DP_RINGS: u64 = 56
 const BM_COMBO: u64 = 57
 const BM_SIZE: u64 = 58
+const CO_SHARE: u64 = 59
+const CO_WAY: u64 = 60
 
-pub const TWISTS: [Twist; 59] = [
+pub const TWISTS: [Twist; 61] = [
     Twist { of: .Easy, key: "retries", name: "Extra lives", dial: .Slide(0.0, 10.0, 1.0, .Count) },
     Twist { of: .HalfTime, key: "speed_change", name: "Speed", dial: .Slide(0.5, 0.99, 0.01, .Times) },
     Twist { of: .HalfTime, key: "adjust_pitch", name: "Lower the pitch too", dial: .Flag },
@@ -177,11 +185,13 @@ pub const TWISTS: [Twist; 59] = [
     Twist { of: .Depth, key: "show_approach_circles", name: "Approach circles", dial: .Flag },
     Twist { of: .Bloom, key: "max_size_combo_count", name: "Full size at combo", dial: .Slide(5.0, 100.0, 1.0, .Count) },
     Twist { of: .Bloom, key: "max_cursor_size", name: "Full size", dial: .Slide(5.0, 15.0, 0.5, .Times) },
+    Twist { of: .Cover, key: "coverage", name: "Closed part", dial: .Slide(0.2, 0.8, 0.1, .Percent) },
+    Twist { of: .Cover, key: "direction", name: "Closed from", dial: .Words("the far end|the near end") },
 ]
 
-const PLAIN: [f64; 59] = [2.0, 0.75, 0.0, 0.75, 0.0, 0.0, 1.0, 1.5, 0.0, 1.5, 0.0, 1.0, 1.0, 120.0, 0.9, 0.0, 0.0, OWN, 1.0, OWN, OWN, OWN, OWN, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, OWN, 7.0, 0.0, 0.0, 1.0, 0.5, 2.0, 1.0, 1.5, 1.0, 1.0, 0.75, 1.0, 0.5, 0.0, 4.0, 1.0, 0.0, 1.0, 100.0, 1.0, 10.0, 0.5, 0.5, 1.0, 1.0, 100.0, 1.0, 50.0, 10.0]
+const PLAIN: [f64; 61] = [2.0, 0.75, 0.0, 0.75, 0.0, 0.0, 1.0, 1.5, 0.0, 1.5, 0.0, 1.0, 1.0, 120.0, 0.9, 0.0, 0.0, OWN, 1.0, OWN, OWN, OWN, OWN, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, OWN, 7.0, 0.0, 0.0, 1.0, 0.5, 2.0, 1.0, 1.5, 1.0, 1.0, 0.75, 1.0, 0.5, 0.0, 4.0, 1.0, 0.0, 1.0, 100.0, 1.0, 10.0, 0.5, 0.5, 1.0, 1.0, 100.0, 1.0, 50.0, 10.0, 0.5, 0.0]
 
-@derive(Copy, Eq) pub struct Mods { bits: u64 = 0, dials: [f64; 59] = PLAIN }
+@derive(Copy, Eq) pub struct Mods { bits: u64 = 0, dials: [f64; 61] = PLAIN }
 
 @derive(Copy) pub struct Level { size: f32 = 5.0, drain: f32 = 5.0, hard: f32 = 5.0, approach: f32 = 5.0 }
 
@@ -191,48 +201,54 @@ fn Mod.place(m: Mod) -> u64 {
         .NoFail => 1,
         .HalfTime => 2,
         .Daycore => 3,
-        .HardRock => 4,
-        .SuddenDeath => 5,
-        .Perfect => 6,
-        .DoubleTime => 7,
-        .Nightcore => 8,
-        .Hidden => 9,
-        .Traceable => 10,
-        .Flashlight => 11,
-        .Blinds => 12,
-        .StrictTracking => 13,
-        .AccuracyChallenge => 14,
-        .TargetPractice => 15,
-        .DifficultyAdjust => 16,
-        .Classic => 17,
-        .Random => 18,
-        .Mirror => 19,
-        .Alternate => 20,
-        .SingleTap => 21,
-        .Auto => 22,
-        .Cinema => 23,
-        .Relax => 24,
-        .Autopilot => 25,
-        .SpunOut => 26,
-        .Transform => 27,
-        .Wiggle => 28,
-        .SpinIn => 29,
-        .Grow => 30,
-        .Deflate => 31,
-        .WindUp => 32,
-        .WindDown => 33,
-        .BarrelRoll => 34,
-        .ApproachDifferent => 35,
-        .Muted => 36,
-        .NoScope => 37,
-        .Magnetised => 38,
-        .Repel => 39,
-        .AdaptiveSpeed => 40,
-        .FreezeFrame => 41,
-        .Bubbles => 42,
-        .Synesthesia => 43,
-        .Depth => 44,
-        .Bloom => 45,
+        .NoRelease => 4,
+        .HardRock => 5,
+        .SuddenDeath => 6,
+        .Perfect => 7,
+        .DoubleTime => 8,
+        .Nightcore => 9,
+        .Hidden => 10,
+        .FadeIn => 11,
+        .Cover => 12,
+        .Traceable => 13,
+        .Flashlight => 14,
+        .Blinds => 15,
+        .StrictTracking => 16,
+        .AccuracyChallenge => 17,
+        .TargetPractice => 18,
+        .DifficultyAdjust => 19,
+        .Classic => 20,
+        .Random => 21,
+        .Mirror => 22,
+        .Alternate => 23,
+        .SingleTap => 24,
+        .Invert => 25,
+        .ConstantSpeed => 26,
+        .HoldOff => 27,
+        .Auto => 28,
+        .Cinema => 29,
+        .Relax => 30,
+        .Autopilot => 31,
+        .SpunOut => 32,
+        .Transform => 33,
+        .Wiggle => 34,
+        .SpinIn => 35,
+        .Grow => 36,
+        .Deflate => 37,
+        .WindUp => 38,
+        .WindDown => 39,
+        .BarrelRoll => 40,
+        .ApproachDifferent => 41,
+        .Muted => 42,
+        .NoScope => 43,
+        .Magnetised => 44,
+        .Repel => 45,
+        .AdaptiveSpeed => 46,
+        .FreezeFrame => 47,
+        .Bubbles => 48,
+        .Synesthesia => 49,
+        .Depth => 50,
+        .Bloom => 51,
     }
 }
 
@@ -415,7 +431,7 @@ pub fn Mods.worth(m: Mods, own: Level) -> f64 {
 
 pub fn Mods.lanes_worth(m: Mods) -> f64 {
     let out: f64 = 1.0
-    for (one, v) in [(Mod.Easy, 0.5f64), (.NoFail, 0.5), (.DifficultyAdjust, 0.5), (.WindUp, 0.5), (.WindDown, 0.5), (.AdaptiveSpeed, 0.5)] { if m.has(one) { out *= v } }
+    for (one, v) in [(Mod.Easy, 0.5f64), (.NoFail, 0.5), (.DifficultyAdjust, 0.5), (.WindUp, 0.5), (.WindDown, 0.5), (.AdaptiveSpeed, 0.5), (.NoRelease, 0.9), (.ConstantSpeed, 0.9), (.HoldOff, 0.9)] { if m.has(one) { out *= v } }
     if m.has(.HalfTime) || m.has(.Daycore) { out *= (m.rate() * 10.0).trunc() / 10.0 - 0.4 }
     out
 }
@@ -423,12 +439,16 @@ pub fn Mods.lanes_worth(m: Mods) -> f64 {
 pub fn Beatmap.worth(m: Beatmap) -> f64 { if m.lanes > 0 { m.mods.lanes_worth() } else { m.mods.worth(m.own) } }
 
 const LANE_MODS: str = "EZ NF HT DC HR SD PF DT NC HD AC DA CL RD MR AT CN WU WD MU AS"
+const ONLY_LANE_MODS: str = "NR FI CO IN CS HO"
 
-pub fn Mod.falls(m: Mod) -> bool { LANE_MODS.contains(MODS[m.place()].short) }
+pub fn Mod.fits(m: Mod, falls: bool) -> bool {
+    let short = MODS[m.place()].short
+    if falls { LANE_MODS.contains(short) || ONLY_LANE_MODS.contains(short) } else { !ONLY_LANE_MODS.contains(short) }
+}
 
-pub fn Mods.fallen(m: Mods) -> Mods {
+pub fn Mods.fitted(m: Mods, falls: bool) -> Mods {
     let out = m
-    for c in MODS { if !c.id.falls() { out.bits = out.bits & (std.u64.MAX - c.id.bit()) } }
+    for c in MODS { if !c.id.fits(falls) { out.bits = out.bits & (std.u64.MAX - c.id.bit()) } }
     out
 }
 
