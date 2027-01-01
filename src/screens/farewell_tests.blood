@@ -10,6 +10,14 @@ fn leaving(style: u64) -> App {
     a
 }
 
+fn App.goes_on(mut a: App, long: f64, frame: f64) needs { Mac, std.sys.Fs } {
+    for _ in 0..(long / frame).round().to_u64() {
+        a.now += frame
+        a.passed = frame.min(0.05)
+        a.tick_farewell(HALL)
+    }
+}
+
 test "the song goes almost silent at once when the voice speaks and dies with the picture" {
     assert left_of(0.0, 3.0, true) == 1.0 && (left_of(HUSHES, 3.0, true) - HUSHED).abs() < 0.0001 && left_of(3.0, 3.0, true) == 0.0
     assert left_of(0.0, 1.2, false) == 1.0 && left_of(0.6, 1.2, false) == 0.25 && left_of(1.2, 1.2, false) == 0.0
@@ -26,16 +34,41 @@ test "the exit button must be held, a short press only asks" {
         for style in 0..2u64 {
             let a = leaving(style)
             a.take_touch(Touch { at: 10.0, x: a.pointer.x, y: a.pointer.y, kind: PRESSED, code: MOUSE }, HALL)
-            for _ in 0..6u32 { a.tick_farewell(HALL) }
+            a.goes_on(0.3, 0.05)
             assert !a.leaves() && a.farewell.fill > 0.4 && a.farewell.fill < 0.6 && a.farewell_song() < 0.8
             a.take_touch(Touch { at: 10.3, x: a.pointer.x, y: a.pointer.y, kind: RELEASED, code: MOUSE }, HALL)
             assert a.panel is .Quit
-            for _ in 0..40u32 { a.tick_farewell(HALL) }
+            a.goes_on(1.7, 0.05)
             assert !a.leaves() && !a.quit && a.farewell.fill == 0.0 && a.farewell_song() == 1.0
             a.panel = .None
             a.take_touch(Touch { at: 12.0, x: a.pointer.x, y: a.pointer.y, kind: PRESSED, code: MOUSE }, HALL)
-            for _ in 0..13u32 { a.tick_farewell(HALL) }
+            a.goes_on(0.65, 0.05)
             assert a.leaves() && !a.quit && !a.opened
+        }
+    }
+}
+
+test "a slow computer does not make the hold longer" {
+    provide { std.sys.MemFs, Mac } {
+        for frame in [0.01f64, 0.1, 0.2] {
+            let a = leaving(0)
+            a.take_touch(Touch { at: 10.0, kind: PRESSED, code: KEY_Q }, HALL)
+            a.goes_on(0.4, frame)
+            assert !a.leaves() && (a.farewell.fill - 0.667).abs() < 0.01
+            a.goes_on(0.4, frame)
+            assert a.leaves()
+        }
+    }
+}
+
+test "a release between two slow frames counts by its own time" {
+    provide { std.sys.MemFs, Mac } {
+        for (long, leaves) in [(0.59f64, false), (0.61, true)] {
+            let a = leaving(0)
+            a.take_touch(Touch { at: 10.0, kind: PRESSED, code: KEY_Q }, HALL)
+            a.goes_on(0.4, 0.4)
+            a.take_touch(Touch { at: 10.0 + long, kind: RELEASED, code: KEY_Q }, HALL)
+            assert a.leaves() == leaves && (a.panel is .Quit) != leaves
         }
     }
 }
@@ -44,9 +77,9 @@ test "a finger that slides off the exit button changes its mind" {
     provide { std.sys.MemFs, Mac } {
         let a = leaving(0)
         a.take_touch(Touch { at: 10.0, x: a.pointer.x, y: a.pointer.y, kind: PRESSED, code: MOUSE }, HALL)
-        a.tick_farewell(HALL)
+        a.goes_on(0.1, 0.05)
         a.take_touch(Touch { at: 10.1, x: 20.0, y: 700.0, kind: MOVED }, HALL)
-        for _ in 0..40u32 { a.tick_farewell(HALL) }
+        a.goes_on(1.9, 0.05)
         a.take_touch(Touch { at: 12.0, x: 20.0, y: 700.0, kind: RELEASED, code: MOUSE }, HALL)
         assert !a.leaves() && a.panel is .None && a.farewell.fill == 0.0
     }
@@ -58,8 +91,9 @@ test "Esc held on the first screen leaves, on the open menu of lazer it goes bac
         a.take_touch(Touch { at: 10.0, kind: PRESSED, code: ESCAPE }, HALL)
         assert !a.opened && a.farewell.held is .None
         a.take_touch(Touch { at: 10.1, kind: RELEASED, code: ESCAPE }, HALL)
+        a.now = 10.2
         a.take_touch(Touch { at: 10.2, kind: PRESSED, code: ESCAPE }, HALL)
-        for _ in 0..13u32 { a.tick_farewell(HALL) }
+        a.goes_on(0.65, 0.05)
         assert a.leaves()
     }
 }
