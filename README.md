@@ -70,9 +70,9 @@ Bloosu opens with its results; you need to have its map.
 ### The Blood skin in osu!
 
 [Bloosu-Blood.osk](https://github.com/blazee5/bloosu/releases/latest/download/Bloosu-Blood.osk) is the skin of Bloosu made for
-osu! itself: open the file with osu!. It has the standard mode and mania from 1 to 10 keys. Menus, ranks, sounds and the
-other modes stay as they are in osu!. A skin is only pictures, so there the sliders do not fill up, and the pool in mania
-does not follow your health.
+osu! itself: open the file with osu!. It has all four modes, mania from 1 to 10 keys. Menus, ranks and sounds stay as they
+are in osu!. A skin is only pictures, so there the sliders do not fill up, the pool in mania and the drum in taiko do not
+follow your health, and the dish in catch is always full. The red and the blue of taiko are the ones of osu!.
 
 ### Build
 
