@@ -93,7 +93,7 @@ func tone(_ hex: UInt32, _ alpha: Float = 1) -> Ink { Ink(Float(hex >> 16 & 255)
 func font(_ file: String) -> CGFont { CGFont(CGDataProvider(url: URL(fileURLWithPath: "host/pc/montserrat-\(file).ttf") as CFURL)!)! }
 let heavy = font("heavy"), semibold = font("semibold")
 
-enum Layer { case shape(U), text(String, CGFont, Double, Ink, x: Double, y: Double), arrow(Double) }
+enum Layer { case shape(U), text(String, CGFont, Double, Ink, x: Double, y: Double), arrow(Double), art((CGContext) -> Void) }
 func shape(_ s: Shape, _ p: Ink, _ ink: Ink, x: Float = 0, y: Float = 0, rim: Ink = Ink()) -> Layer { .shape(U(p: p, ink: ink, rim: rim, at: SIMD2(x, y), shape: s.rawValue)) }
 func blood(_ r: Float, _ ink: Ink, part: Float = 0, seed: Float = 0, y: Float = 0, as s: Shape = .blood) -> Layer { shape(s, Ink(r, part, seed, 2.2), ink, y: y) }
 func disc(_ r: Float, _ ink: Ink) -> Layer { shape(.disc, Ink(r, 0, 0, 0), ink) }
@@ -148,6 +148,11 @@ func write(_ name: String, _ w: Int, _ h: Int, _ scale: Int, _ layers: [Layer], 
                 c.setLineJoin(.round)
                 c.addLines(between: [CGPoint(x: -r * 0.42, y: r * 0.85), CGPoint(x: r * 0.48, y: 0), CGPoint(x: -r * 0.42, y: -r * 0.85)])
                 c.strokePath()
+            case .art(let paint):
+                c.saveGState()
+                c.scaleBy(x: 1, y: -1)
+                paint(c)
+                c.restoreGState()
             }
         }
         let path = URL(fileURLWithPath: "\(out)/\(name)\(scale == 2 ? "@2x" : "").png")
@@ -236,6 +241,195 @@ draw("lightingL", 120, 120, [shape(.flare, Ink(58, 0, 0, 0), tone(0xFF2A44, 0.9)
 let waves = 120
 for keys in 1...10 { for k in 0..<waves { draw("pool/\(keys)k-\(k)", 45 * keys, 73, [shape(.pool, Ink(Float(k) / Float(waves), 0, 0, 0), red, rim: tone(0x7E0A1B))]) } }
 
+extension CGContext {
+    func fill(_ path: CGPath, _ ink: Ink) { setFillColor(hue(ink)); addPath(path); fillPath() }
+    func line(_ path: CGPath, _ wide: Double, _ ink: Ink, _ cap: CGLineCap = .butt) { setStrokeColor(hue(ink)); setLineWidth(wide); setLineCap(cap); addPath(path); strokePath() }
+    func slab(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ ink: Ink) { fill(CGPath(rect: CGRect(x: x, y: y, width: w, height: h), transform: nil), ink) }
+    func fade(_ path: CGPath, _ top: Ink, _ low: Ink, _ from: Double, _ to: Double) {
+        saveGState()
+        addPath(path)
+        clip()
+        drawLinearGradient(CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: [hue(top), hue(low)] as CFArray, locations: [0, 1])!, start: CGPoint(x: 0, y: from), end: CGPoint(x: 0, y: to), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        restoreGState()
+    }
+}
+func hue(_ ink: Ink) -> CGColor { CGColor(srgbRed: Double(ink.x), green: Double(ink.y), blue: Double(ink.z), alpha: Double(ink.w)) }
+func mixed(_ a: Ink, _ b: Ink, _ part: Float) -> Ink { a + (b - a) * part }
+func round(_ x: Double, _ y: Double, _ r: Double) -> CGPath { CGPath(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2), transform: nil) }
+func bend(_ x: Double, _ y: Double, _ r: Double, _ from: Double, _ turn: Double) -> CGPath { let p = CGMutablePath(); p.addRelativeArc(center: CGPoint(x: x, y: y), radius: r, startAngle: from * 2 * .pi, delta: turn * 2 * .pi); return p }
+func tide(_ left: Double, _ right: Double, _ floor: Double, _ top: (Double) -> Double) -> CGPath {
+    let p = CGMutablePath()
+    p.move(to: CGPoint(x: left, y: floor))
+    for i in 0...Int((right - left).rounded(.up)) { let x = min(left + Double(i), right); p.addLine(to: CGPoint(x: x, y: top(x))) }
+    p.addLine(to: CGPoint(x: right, y: floor))
+    p.closeSubpath()
+    return p
+}
+func tear(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> CGPath {
+    let p = CGMutablePath(), low = y + h - w
+    p.move(to: CGPoint(x: x, y: y - h))
+    p.addCurve(to: CGPoint(x: x + w, y: low), control1: CGPoint(x: x + w * 0.3, y: y - h * 0.5), control2: CGPoint(x: x + w, y: low - w * 0.75))
+    p.addRelativeArc(center: CGPoint(x: x, y: low), radius: w, startAngle: 0, delta: .pi)
+    p.addCurve(to: CGPoint(x: x, y: y - h), control1: CGPoint(x: x - w, y: low - w * 0.75), control2: CGPoint(x: x - w * 0.3, y: y - h * 0.5))
+    p.closeSubpath()
+    return p
+}
+
+let bruise = tone(0x8A35C8), vein = tone(0x2B63DC), old = tone(0x7E0A1B), bone = tone(0xF4EFEA), honey = tone(0xF2B33D), lid = tone(0x17080A)
+for n in ["taikohitcircle", "taikobigcircle"] {
+    draw(n, 128, 128, [disc(r - 1, dark), blood(ball, white, as: .dull)], whole: true)
+    draw("\(n)overlay", 128, 128, [ring(r, r * 0.1, white), blood(ball, white, as: .shiny)], whole: true)
+}
+let (edge, core) = (Double(r), Double(ball))
+draw("taiko-roll-middle", 1, 128, [.art { c in
+    for (half, ink) in [(edge, white), (edge * 0.9, dark), (core, red)] { c.slab(-1, -half, 2, half * 2, ink) }
+    c.slab(-1, -33, 2, 6, tone(0xFFFFFF, 0.4))
+}])
+draw("taiko-roll-end", 64, 128, [.art { c in
+    for (half, ink) in [(edge, white), (edge * 0.9, dark), (core, red)] { c.fill(round(-32, 0, half), ink) }
+    c.line(bend(-32, 0, 30, 0.75, 0.16), 6, tone(0xFFFFFF, 0.4))
+}])
+draw("taiko-barline", 4, 175, [slab(2, 180, 0, tone(0xFFFFFF, 0.35))])
+draw("taiko-glow", 330, 330, [glow(40, 122, tone(0xFF1A30, 0.5))], whole: true)
+draw("taiko-bar-right", 1024, 200, [.art { c in
+    c.slab(-512, -100, 1024, 200, tone(0x0D0D10, 0.85))
+    for y in [-100.0, 98] { c.slab(-512, y, 1024, 2, tone(0xFFFFFF, 0.19)) }
+}])
+draw("taiko-bar-right-glow", 1024, 200, [.art { c in
+    for side in [-1.0, 1] {
+        c.fade(CGPath(rect: CGRect(x: -512, y: side < 0 ? -100 : 50, width: 1024, height: 50), transform: nil), tone(0xE3142E, 0.3), tone(0xE3142E, 0), side * 100, side * 50)
+        c.slab(-512, side < 0 ? -100 : 98, 1024, 2, red)
+    }
+}])
+draw("taiko-bar-left", 181, 200, [.art { c in
+    c.translateBy(x: -0.5, y: 0)
+    c.slab(-90, -100, 181, 200, tone(0x131317))
+    c.slab(88, -100, 2, 200, tone(0xFFFFFF, 0.25))
+    c.fill(round(0, 0, 73), tone(0x26262C))
+    c.saveGState()
+    c.addPath(round(0, 0, 47))
+    c.clip()
+    c.slab(-50, -50, 100, 100, tone(0x1A0A0E))
+    for (late, ink) in [(true, old), (false, red)] { c.fill(tide(-50, 50, 50) { x in -8 + sin(x * 0.055 + (late ? 2 : 0)) * 3 + sin(x * 0.11 + 1) * 1.2 - (late ? 5 : 0) }, ink) }
+    c.restoreGState()
+    for half in [72.0, 46] { c.line(round(0, 0, half), 4, white) }
+    c.slab(-2, -74, 4, 148, tone(0x131317))
+}])
+draw("taiko-drum-inner", 90, 200, [.art { c in
+    c.fill(bend(45, 0, 44, 0.25, 0.5), tone(0xFF5A64, 0.8))
+    c.slab(43, -50, 2, 100, tone(0x131317))
+}])
+draw("taiko-drum-outer", 90, 200, [.art { c in
+    c.line(bend(-45, 0, 59, -0.25, 0.5), 22, vein)
+    c.slab(-45, -74, 2, 148, tone(0x131317))
+}])
+let beats = [
+    Burst(name: "taiko-hit300", seed: 28, ink: red, size: 0.81, word: "300", tone: 0xFFFFFF, shown: false),
+    Burst(name: "taiko-hit300k", seed: 17, ink: bright, size: 1.24, word: "300", tone: 0xFF4148, shown: false),
+    Burst(name: "taiko-hit100", seed: 32, ink: red, size: 0.6, word: "100", tone: 0x7BD88F, shown: true),
+    Burst(name: "taiko-hit100k", seed: 37, ink: red, size: 0.9, word: "100", tone: 0x7BD88F, shown: true),
+    Burst(name: "taiko-hit0", seed: 34, ink: clot, size: 0.6, word: "×", tone: 0xFF5A5F, shown: true),
+]
+draw("taiko-hit300g", 120, 60, [text("300", 46, tone(0xFF4148))])
+for b in beats {
+    let miss = b.name == "taiko-hit0", side = b.size > 0.9 ? 480 : 340
+    draw(b.name, 120, 60, [text(b.word, miss ? 68 : 46, tone(b.tone))])
+    for k in 0..<20 {
+        let part = Float(k + 1) / Float(frames), word = text(b.word, miss ? 56 : 30, tone(b.tone), y: -72)
+        for scale in b.name == "taiko-hit300" ? [1, 2] : [1] { autoreleasepool { write("\(b.name)-\(k)", side, side, scale, [blood(ball * b.size, b.ink, part: part, seed: b.seed)] + (b.shown ? [word] : []), whole: true) } }
+    }
+}
+draw("spinner-warning", 128, 128, [disc(r - 1, dark), blood(ball, bruise), ring(r, r * 0.1, white)], whole: true)
+draw("spinner-circle", 360, 360, [disc(128, dark), blood(112, bruise, as: .dull), ring(130, 9, white), shape(.arcs, Ink(152, 11, 0.36, 0), tone(0xFFFFFF, 0.9))], whole: true)
+draw("spinner-osu", 240, 70, [text("clear", 54, white)])
+draw("taiko-flower-group", 560, 560, [blood(74, red, part: 0.3, seed: 2)], whole: true)
+for (n, tones) in [("taiko-slider", [0x3D0A14, 0x66101F, 0xA01C31]), ("taiko-slider-fail", [0x1D1D25, 0x2D2D38, 0x4A4A5A])] as [(String, [UInt32])] {
+    draw(n, 776, 162, [.art { c in
+        c.translateBy(x: -388, y: 81)
+        let whole = CGPath(rect: CGRect(x: 0, y: -162, width: 776, height: 162), transform: nil)
+        c.fade(whole, tone(tones[0], 0), tone(tones[0]), -162, 0)
+        c.fill(tide(0, 776, 0) { x in let turn = x / 776 * 2 * .pi; return -81 - 15 * sin(turn * 3 + 2) - 6 * sin(turn * 4) }, tone(tones[0]))
+        c.fill(tide(0, 776, 0) { x in let turn = x / 776 * 2 * .pi; return -46.5 - 12 * sin(turn * 2) - 5 * sin(turn * 5 + 1) }, tone(tones[1]))
+        for (x, y, size) in [(39.0, 112.0, 5.2), (123, 26, 7.5), (213, 96, 4.5), (291, 42, 6), (388, 124, 6.8), (479, 21, 5.2), (550, 88, 6), (634, 34, 8.2), (718, 106, 4.5)] { c.fade(tear(x, -y, size, size * 1.45), mixed(tone(tones[2]), white, 0.15), tone(tones[2]), -y - size, -y + size) }
+    }])
+}
+
+enum Mood { case idle, kiai, clear, fail }
+func mascot(_ mood: Mood, left: Double, right: Double, sway: Double, squash: Double, hop: Double = 0) -> Layer {
+    .art { c in
+        let sad = mood == .fail, glad = mood == .kiai || mood == .clear, top = tone(sad ? 0x94606A : glad ? 0xFF6A78 : 0xF04658)
+        c.translateBy(x: 0, y: 200)
+        c.scaleBy(x: 1 / 0.6, y: 1 / 0.6)
+        c.translateBy(x: 0, y: -hop - 20)
+        c.rotate(by: sway)
+        c.scaleBy(x: 1 + squash, y: 1 - squash)
+        c.translateBy(x: 0, y: 20)
+        c.fade(tear(0, -105, 60, 88), top, tone(sad ? 0x4B1E27 : glad ? 0xE3142E : 0xB50F26), -193, -17)
+        let belly = CGPath(roundedRect: CGRect(x: -37, y: -59, width: 74, height: 38), cornerWidth: 11, cornerHeight: 11, transform: nil)
+        c.fill(belly, bone)
+        c.line(belly, 6, honey)
+        for (side, lift) in [(-1.0, left), (1.0, right)] {
+            let hand = CGPoint(x: side * 50, y: -70 - 12 * lift), turn = side > 0 ? 2.78 + 1.65 * lift : .pi - 2.78 - 1.65 * lift, stick = CGMutablePath()
+            stick.move(to: CGPoint(x: hand.x - 4 * cos(turn), y: hand.y - 4 * sin(turn)))
+            stick.addLine(to: CGPoint(x: hand.x + 46 * cos(turn), y: hand.y + 46 * sin(turn)))
+            c.line(stick, 7, bone, .round)
+            c.fill(round(hand.x, hand.y, 9), top)
+            let eye = side * 20
+            if sad {
+                let cross = CGMutablePath()
+                for way in [-1.0, 1] { cross.move(to: CGPoint(x: eye - 6, y: -98 - 6 * way)); cross.addLine(to: CGPoint(x: eye + 6, y: -98 + 6 * way)) }
+                c.line(cross, 4, lid, .round)
+            } else if glad { c.line(bend(eye, -98, 8, 0.5, 0.5), 4.5, lid, .round) } else {
+                c.fill(round(eye, -98, 9), white)
+                c.fill(round(eye, -96.5, 5), lid)
+            }
+        }
+        if sad { c.line(bend(0, -75, 7, 0.5, 0.5), 4, lid, .round) } else if glad {
+            c.fill(round(0, -82, 9), lid)
+            c.fill(round(0, -78, 5), tone(0xFF9AA6))
+        } else { c.line(bend(0, -86, 7, 0, 0.5), 4, lid, .round) }
+    }
+}
+for k in 0..<2 {
+    let way = k == 0 ? -1.0 : 1, up = Double(k)
+    draw("pippidonidle\(k)", 300, 400, [mascot(.idle, left: 1 - up, right: up, sway: way * 0.03, squash: 0.02)], whole: true)
+    draw("pippidonkiai\(k)", 300, 400, [mascot(.kiai, left: 1 - up, right: up, sway: way * 0.06, squash: 0.03)], whole: true)
+    draw("pippidonfail\(k)", 300, 400, [mascot(.fail, left: 0, right: 0, sway: 0.05 + 0.03 * up, squash: 0.05)], whole: true)
+}
+for k in 0..<7 { let up = sin(Double(k) / 6 * .pi / 2); draw("pippidonclear\(k)", 300, 400, [mascot(.clear, left: 1, right: 1, sway: 0, squash: 0.08 * (1 - up) - 0.03 * up, hop: 30 * up)], whole: true) }
+
+let shell = [ring(r * 0.91, r * 0.91 - ball + 1, dark), ring(r, r * 0.1, white), blood(ball, white, as: .shiny)]
+for n in ["pear", "grapes", "apple", "orange", "bananas"] {
+    draw("fruit-\(n)", 128, 128, [disc(r - 1, white), blood(ball, white, as: .dull)], whole: true)
+    draw("fruit-\(n)-overlay", 128, 128, shell, whole: true)
+}
+draw("fruit-drop", 82, 103, [disc(26, dark), blood(27 * 0.82, white, as: .dull)], whole: true)
+draw("fruit-drop-overlay", 82, 103, [ring(27, 3, white), blood(27 * 0.82, white, as: .shiny)], whole: true)
+func dish(_ part: Double, _ rough: Double, _ front: Ink, _ back: Ink) -> Layer {
+    .art { c in
+        let (half, deep, turn) = (122.0, 93.0, part * 2 * .pi), bowl = CGMutablePath()
+        c.translateBy(x: 0, y: -48)
+        bowl.addRelativeArc(center: .zero, radius: 1, startAngle: 0, delta: .pi, transform: CGAffineTransform(scaleX: half, y: deep))
+        c.saveGState()
+        c.addPath(bowl)
+        c.clip()
+        c.slab(-half, 0, half * 2, deep, tone(0x070607, 0.55))
+        for (late, ink) in [(true, back), (false, front)] { c.fill(tide(-half, half, deep) { x in
+            let at = x / half
+            return 26 - (late ? 7 : 0) + rough * (at * sin(turn + (late ? 0.5 : 0)) * 5 + sin(at * 3.4 - turn + (late ? 2 : 0)) * 3.5 + sin(at * 7 + turn * 2) * 1.5)
+        }, ink) }
+        c.restoreGState()
+        c.line(bowl, 17, white, .round)
+    }
+}
+let sloshes = 40
+for k in 0..<sloshes {
+    let part = Double(k) / Double(sloshes)
+    draw("fruit-catcher-idle-\(k)", 306, 128, [dish(part, 1, red, old)], whole: true)
+    draw("fruit-catcher-kiai-\(k)", 306, 128, [dish(part, 1.7, bright, red)], whole: true)
+}
+draw("fruit-catcher-fail", 306, 128, [dish(0, 0.4, old, clot)], whole: true)
+
 func colour(_ ink: Ink) -> String { [ink.x, ink.y, ink.z].map { String(Int(($0 * 255).rounded())) }.joined(separator: ",") }
 var ini = """
 [General]
@@ -264,6 +458,11 @@ MenuGlow: \(colour(red))
 StarBreakAdditive: \(colour(red))
 SongSelectActiveText: 255,255,255
 SongSelectInactiveText: 200,190,186
+
+[CatchTheBeat]
+HyperDash: \(colour(honey))
+HyperDashFruit: \(colour(honey))
+HyperDashAfterImage: \(colour(honey))
 
 [Fonts]
 HitCirclePrefix: default

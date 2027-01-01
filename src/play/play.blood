@@ -267,7 +267,7 @@ pub fn Play.settle(mut p: Play, passed: f64) {
     p.life += (p.game.health.level.to_f32() - p.life) * k
     p.settle_stage(ms)
     if p.game.map.mode == TAIKO { p.settle_drum(ms) }
-    if p.game.map.mode == CATCH { p.settle_plate() }
+    if p.game.map.mode == CATCH { p.settle_plate(ms) }
     let combo = p.game.score.combo
     let m = p.game.map.mods
     let (wide, some, many, quick): (f32, f32, f32, f64) = if p.game.map.mode == CATCH { (1.538, 0.885, 0.77, 0.001154) } else { (2.5, 0.8125, 0.625, 0.001875) }

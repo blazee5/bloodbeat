@@ -70,9 +70,9 @@ Bloosu opens with its results; you need to have its map.
 ### The Blood skin in osu!
 
 [Bloosu-Blood.osk](https://github.com/blazee5/bloosu/releases/latest/download/Bloosu-Blood.osk) is the skin of Bloosu made for
-osu! itself: open the file with osu!. It has the standard mode and mania from 1 to 10 keys. Menus, ranks, sounds and the
-other modes stay as they are in osu!. A skin is only pictures, so there the sliders do not fill up, and the pool in mania
-does not follow your health.
+osu! itself: open the file with osu!. It has all four modes, mania from 1 to 10 keys. Menus, ranks and sounds stay as they
+are in osu!. A skin is only pictures, so there the sliders do not fill up, the pool in mania and the drum in taiko do not
+follow your health, and the dish in catch is always full. The red and the blue of taiko are the ones of osu!.
 
 ### Build
 
@@ -160,7 +160,9 @@ Mac and takes the blood from `host/host_mac.m`.
 - skins from your osu! library: pictures, fonts, colours and sounds; in mania too, with the `[Mania]` part of `skin.ini`, and in
   taiko and catch
 - a skin of its own to start with, Blood: the notes are drops of blood that burst when you hit them, and the sliders fill up with it; in mania
-  there is a pool of it under the lanes: hits make waves in it, and its level is your health
+  there is a pool of it under the lanes: hits make waves in it, and its level is your health. In taiko the drops are red and
+  blue, and the drum holds as much blood as you have health. In catch you hold a dish: drops splash into it, it fills up during a
+  combo and pours out at the end
 - skins from `.osk` files, and a list of skins with a search in the settings
 - the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map

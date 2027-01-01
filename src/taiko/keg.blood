@@ -1,0 +1,52 @@
+namespace bloosu
+
+const VEIN: u32 = 0xFF2B63DC
+const BRUISE: u32 = 0xFF8A35C8
+const KEG_STEPS: u64 = 48
+const THINNEST: f32 = 0.22
+
+fn Hide.raw(h: Hide) -> bool { h.small.is_empty() }
+
+fn Hide.tone(h: Hide, rim: bool) -> u32 { if h.raw() { if rim { VEIN } else { BLOOD } } else if rim { KAT_BLUE } else { DON_RED } }
+
+fn Paint.bead(mut c: Paint, at: P, r: f32, tint: u32, alpha: f32) {
+    c.glow(at, r, r * 0.16, faded(0xFF000000, alpha * 0.4))
+    c.frame(Area { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0 }, r, faded(0xFF101014, alpha), faded(WHITE, alpha), r * 0.1)
+    c.gore(at, r * 0.82, 0.0, 0.0, faded(tint, alpha))
+}
+
+fn Play.draw_splashes(p: Play, mut c: Paint, b: Band, i: u64, at: f64) {
+    let o = p.game.map.objects[i]
+    let f = p.game.fates[i]
+    let goal = b.goal()
+    let r = o.beat_size() * b.u * 0.82
+    let seed = (i % 997).to_f32()
+    let part = part_of(at, f.head_at, SPLASH).max(0.001)
+    match o.kind {
+        .Drum => {
+            if f.head is .None || at < f.head_at || part >= 1.0 { return }
+            if f.head is .Miss { c.gore(P { x: b.x(o.start - f.head_at, p.tom.rates[i]), y: goal.y }, r * 0.7, part, seed, CLOTTED) } else { c.gore(goal, r * (if f.head is .Great { 1.0 } else { 0.7 }), part, seed, if o.rim { VEIN } else { BLOOD }) }
+        }
+        .Roll => { for k in 0..o.parts.len() {
+            let since = at - o.parts[k].at
+            if !(f.parts[k] is .None) && since >= 0.0 && since < SPLASH { c.gore(goal, r * 0.6, part_of(since, 0.0, SPLASH).max(0.001), seed + k.to_f32() * 7.3, BLOOD) }
+        } }
+        .Swell => { if f.head is .Great && at >= f.head_at && part < 1.0 { c.gore(goal, r * 1.9, part, seed, BRUISE) } }
+        _ => {}
+    }
+}
+
+fn Play.draw_keg(p: Play, mut c: Paint, s: Settings, at: P, r: f32, now: f64) {
+    let full = if s.shows_health(p.game.map.mods) { p.life.clamp(0.0, 1.0) } else { 1.0 }
+    let step = r * 2.0 / KEG_STEPS.to_f32()
+    let jolt = p.pad_warmth(0, now).max(p.pad_warmth(2, now))
+    for late in [true, false] {
+        for i in 0..KEG_STEPS {
+            let x = (i.to_f32() + 0.5) * step - r
+            let half = (r * r - x * x).max(0.0).sqrt()
+            let sway = (x / r * 2.6 + (now * 0.0034).to_f32() + (if late { 2.0 } else { 0.0 })).sin() * (0.035 + 0.06 * jolt) + (x / r * 5.3 - (now * 0.0052).to_f32()).sin() * (0.015 + 0.03 * jolt) - (if late { 0.09 } else { 0.0 })
+            let top = (r * (1.0 - 2.0 * full + sway * (if full >= 1.0 { 0.0 } else { 1.0 }))).max(-half)
+            if top < half { c.plate(Area { x: at.x + x - step / 2.0, y: at.y + top, w: step + 0.6, h: half - top }, 0.0, if late { OLD_BLOOD } else { mixed(BLOOD, 0xFFFF6A72, jolt * 0.6) }) }
+        }
+    }
+}

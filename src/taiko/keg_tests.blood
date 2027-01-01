@@ -1,0 +1,67 @@
+namespace bloosu
+
+fn beaten(objects: str) -> Play fails { BadMap } {
+    let p = Play.new(Beatmap.modded("$DRUMS$objects\n", Mods {})?)
+    p.reel = .Some(p.game.map.perform())
+    p
+}
+
+fn sprayed(p: Play, at: f64) -> Vec<Inst> {
+    let c = Paint { room: Room { w: 1280.0, h: 800.0 } }
+    for i in 0..p.game.fates.len() { p.draw_splashes(mut c, Band.of(c.room), i, at) }
+    [i for i in c.items if i.kind == GORE]
+}
+
+fn poured(life: f32) -> f32 {
+    let c = Paint { room: Room { w: 1280.0, h: 800.0 } }
+    Play { life, ..Play.new(Beatmap { mode: TAIKO }) }.draw_keg(mut c, Settings {}, P { x: 100.0, y: 100.0 }, 50.0, 0.0)
+    let area: f32 = 0.0
+    for i in c.items { if i.fill != OLD_BLOOD { area += i.w * i.h } }
+    area
+}
+
+test "a centre note splashes red, a rim note blue, and both are gone after a moment" {
+    let p = beaten("256,192,1000,1,0\n256,192,1500,1,8")?
+    p.reach(900.0)
+    assert sprayed(p, 900.0).is_empty()
+    p.reach(1200.0)
+    assert [i.fill for i in sprayed(p, 1200.0)] == [BLOOD]
+    p.reach(1600.0)
+    assert [i.fill for i in sprayed(p, 1600.0)] == [BLOOD, VEIN]
+    p.reach(2300.0)
+    assert sprayed(p, 2300.0).is_empty()
+}
+
+test "a missed drum note leaves a dark clot behind the goal" {
+    let p = beaten(DON)?
+    p.struck([])
+    p.reach(2200.0)
+    let all = sprayed(p, 2200.0)
+    assert all.len() == 1 && all[0].fill == CLOTTED
+    assert all[0].x + all[0].w / 2.0 < Band.of(Room { w: 1280.0, h: 800.0 }).goal().x
+}
+
+test "a roll fills up with blood while it is beaten" {
+    let p = beaten(DRUM_ROLL)?
+    p.reach(1990.0)
+    assert p.roll_warmth(0, 1990.0) == 0.0
+    p.reach(2260.0)
+    assert p.roll_warmth(0, 2260.0) > 0.0 && p.roll_warmth(0, 2260.0) < 1.0
+    p.reach(2900.0)
+    assert p.roll_warmth(0, 2900.0) == 1.0
+}
+
+test "the blood in the drum stands as high as the health" {
+    let (none, half, full) = (poured(0.0), poured(0.5), poured(1.0))
+    assert none < full * 0.02
+    assert (half / full - 0.5).abs() < 0.05
+}
+
+test "a beaten swell bursts where it was" {
+    let p = beaten(SWELL)?
+    p.reach(2500.0)
+    assert sprayed(p, 2500.0).is_empty()
+    p.reach(3990.0)
+    let at = p.game.fates[0].head_at + 100.0
+    assert p.game.fates[0].head is .Great && [i.fill for i in sprayed(p, at)] == [BRUISE]
+}

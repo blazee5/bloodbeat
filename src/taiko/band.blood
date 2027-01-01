@@ -101,13 +101,11 @@ fn Paint.tap(mut c: Paint, h: Hide, rim: bool, strong: bool, at: P, r: f32, tint
         if !over.is_empty() { c.picture(over[step % over.len()], at, k, 0.0, faded(WHITE, alpha), false) }
         return
     }
-    c.glow(at, r, r * 0.16, faded(0xFF000000, alpha * 0.4))
-    c.frame(Area { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0 }, r, faded(0xFF101014, alpha), faded(WHITE, alpha), r * 0.1)
-    c.disc(at, r * 0.82, faded(tint, alpha))
-    if rim { c.ring(at, r * 0.54, r * 0.13, faded(WHITE, alpha)) } else { c.disc(at, r * 0.3, faded(WHITE, alpha)) }
+    c.bead(at, r, tint, alpha)
+    if rim { c.ring(at, r * 0.25, r * 0.08, faded(WHITE, alpha)) }
 }
 
-fn Play.roll_tone(p: Play, i: u64, at: f64) -> u32 {
+fn Play.roll_warmth(p: Play, i: u64, at: f64) -> f32 {
     let o = p.game.map.objects[i]
     let f = p.game.fates[i]
     let reach = p.game.map.tick_gap(o.start) / 2.0
@@ -116,7 +114,7 @@ fn Play.roll_tone(p: Play, i: u64, at: f64) -> u32 {
         if !(f.parts[k] is .None) { busy += 1.0 } else if at > o.parts[k].at + reach { busy -= 1.0 } else { break }
         busy = busy.clamp(0.0, ROLL_FULL)
     }
-    mixed(ROLL_IDLE, ROLL_BUSY, busy / ROLL_FULL)
+    busy / ROLL_FULL
 }
 
 fn Play.draw_roll(p: Play, mut c: Paint, b: Band, h: Hide, l: Look, i: u64, at: f64) {
@@ -127,8 +125,13 @@ fn Play.draw_roll(p: Play, mut c: Paint, b: Band, h: Hide, l: Look, i: u64, at: 
     let y = b.goal().y
     let r = o.beat_size() * b.u
     let (from, to) = (b.x(o.start - at, p.tom.rates[i]), b.x(o.end - at, p.tom.rates[i]))
-    let tint = p.roll_tone(i, at)
-    if h.roll.is_empty() { c.tube([P { x: from, y }, P { x: to, y }], r, faded(mixed(tint, 0xFF000000, 0.25), 0.9), WHITE, r * 0.1, alpha) } else {
+    let warm = p.roll_warmth(i, at)
+    let tint = mixed(ROLL_IDLE, ROLL_BUSY, warm)
+    if h.roll.is_empty() {
+        let path: Vec<P> = [P { x: from, y }, P { x: to, y }]
+        c.tube(path, r, faded(mixed(BLOOD, 0xFF000000, 0.72), 0.86), WHITE, r * 0.1, alpha)
+        c.tube(path, r * 0.84 * lerp(THINNEST, 1.0, warm), BLOOD, 0, 0.0, alpha)
+    } else {
         c.sprite(h.roll[0].id, P { x: (from + to) / 2.0, y }, P { x: to - from, y: r * 2.0 }, 0.0, faded(tint, alpha), false, 0.0, 0.0)
         if !h.roll_end.is_empty() && h.roll_end[0].h > 0.0 {
             let w = h.roll_end[0].w / h.roll_end[0].h * r * 2.0
@@ -145,7 +148,7 @@ fn Play.draw_roll(p: Play, mut c: Paint, b: Band, h: Hide, l: Look, i: u64, at: 
         let big = 1.0 + 0.4 * soften(gone)
         if l.tick.is_empty() { c.disc(place, r * 0.13 * big, faded(WHITE, seen)) } else { c.picture(l.tick[0], place, b.u * big, 0.0, faded(WHITE, seen), false) }
     }
-    if h.roll.is_empty() { c.disc(P { x: from, y }, r * 0.82, faded(tint, alpha)) } else { c.tap(h, false, o.strong, P { x: from, y }, r, tint, alpha, p.step_of(o.start, at)) }
+    if h.roll.is_empty() { c.bead(P { x: from, y }, r, BLOOD, alpha) } else { c.tap(h, false, o.strong, P { x: from, y }, r, tint, alpha, p.step_of(o.start, at)) }
 }
 
 fn Play.draw_swell(p: Play, mut c: Paint, b: Band, h: Hide, l: Look, i: u64, at: f64) needs { Mac } {
@@ -164,19 +167,16 @@ fn Play.draw_swell(p: Play, mut c: Paint, b: Band, h: Hide, l: Look, i: u64, at:
         let alpha = 1.0 - gone
         if alpha <= 0.0 { return }
         let r = BEAT_SIZE * b.u * (1.0 + 0.9 * soften(come)) * (if clear { 1.0 + 0.25 * soften(gone) } else { 1.0 })
-        c.glow(place, r, r * 0.16, faded(0xFF000000, alpha * 0.4))
-        c.frame(Area { x: place.x - r, y: place.y - r, w: r * 2.0, h: r * 2.0 }, r, faded(0xFF101014, alpha), faded(WHITE, alpha), r * 0.08)
-        c.disc(place, r * 0.84, faded(mixed(SWELL_TONE, 0xFF101014, 0.55), alpha))
-        for k in 0..3u32 { c.arc(place, r * 0.8, r * 0.14, (turn / std.f32.TAU + k.to_f32() / 3.0).fract(), 0.16, faded(SWELL_TONE, alpha)) }
+        if !clear { c.bead(place, r * (1.0 + 0.06 * (1.0 - beat)), BRUISE, alpha) }
         if come <= 0.0 { return }
-        c.arc(place, r * 1.16, r * 0.09, 0.0, 1.0 - left.to_f32() / o.turns.to_f32(), faded(if clear { GOOD } else { WHITE }, alpha * come))
+        c.arc(place, r * 1.16, r * 0.09, 0.0, 1.0 - left.to_f32() / o.turns.to_f32(), faded(if clear { GOOD } else { BLOOD }, alpha * come))
         c.ring(place, r * (1.16 + 0.9 * close), 2.0 * b.u, faded(WHITE, alpha * come * 0.5))
         c.write(if clear { "clear" } else { "$left" }, place, r * (if clear { 0.5 } else { 0.66 }) * (1.1 - 0.1 * soften(beat)), .Round, faded(WHITE, alpha * come), 0.5)
         return
     }
     let spot = goal.plus(SWELL_AT.times(b.u))
     let white = faded(WHITE, come * (1.0 - out_quad(gone)))
-    if !h.warning.is_empty() && come < 1.0 { c.picture(h.warning[0], place.plus(spot.minus(place).times(come)), b.u * (1.0 + 2.0 * out_quad(come)), 0.0, faded(WHITE, 1.0 - come), false) } else if h.warning.is_empty() && come < 1.0 { c.tap(h, false, false, place, BEAT_SIZE * b.u, SWELL_TONE, 1.0 - come, 0) }
+    if !h.warning.is_empty() && come < 1.0 { c.picture(h.warning[0], place.plus(spot.minus(place).times(come)), b.u * (1.0 + 2.0 * out_quad(come)), 0.0, faded(WHITE, 1.0 - come), false) } else if h.warning.is_empty() && come < 1.0 { c.tap(h, false, false, place, BEAT_SIZE * b.u, if h.raw() { BRUISE } else { SWELL_TONE }, 1.0 - come, 0) }
     if white >> 24 > 0 {
         c.picture(l.spin_disc[0], spot, b.u * (0.8 + 0.03 * (1.0 - beat) + 0.05 * gone), turn, white, false)
         if !l.spin_ring.is_empty() { c.picture(l.spin_ring[0], spot, b.u * 0.8 * (0.1 + 1.76 * close), 0.0, faded(white, 0.8), false) }
@@ -201,7 +201,7 @@ fn Play.draw_beat(p: Play, mut c: Paint, b: Band, h: Hide, l: Look, i: u64, at: 
         .Swell => p.draw_swell(mut c, b, h, l, i, at),
         _ => {
             let alpha = p.veiled(b, i, o.start, at) * (if f.head is .Miss { 1.0 - part_of(at, f.head_at, 100.0) } else { 1.0 })
-            if alpha > 0.0 && !f.head.landed() { c.tap(h, o.rim, o.strong, P { x: b.x(o.start - at, p.tom.rates[i]), y: b.goal().y }, o.beat_size() * b.u, if o.rim { KAT_BLUE } else { DON_RED }, alpha, p.step_of(o.start, at)) }
+            if alpha > 0.0 && !f.head.landed() { c.tap(h, o.rim, o.strong, P { x: b.x(o.start - at, p.tom.rates[i]), y: b.goal().y }, o.beat_size() * b.u, h.tone(o.rim), alpha, p.step_of(o.start, at)) }
         }
     }
     c.warp = .None
@@ -219,7 +219,7 @@ fn Play.draw_flight(p: Play, mut c: Paint, b: Band, h: Hide, i: u64, at: f64) {
     let high = FLIGHT_HIGH * (out_quad(up) - 3.0 * down * down)
     let size = 1.0 - 0.2 * out_quad(part_of(since, 0.0, RISE * 2.0))
     let alpha = (1.0 - part_of(since, 0.0, 800.0)) * (1.0 - 1.6 * p.fall).max(0.0)
-    if alpha > 0.0 { c.tap(h, o.rim, o.strong, P { x: b.x(o.start - at, p.tom.rates[i]), y: b.goal().y - high * b.u }, o.beat_size() * b.u * size, if o.rim { KAT_BLUE } else { DON_RED }, alpha, 0) }
+    if alpha > 0.0 { c.tap(h, o.rim, o.strong, P { x: b.x(o.start - at, p.tom.rates[i]), y: b.goal().y - high * b.u }, o.beat_size() * b.u * size, h.tone(o.rim), alpha, 0) }
 }
 
 fn Play.draw_blast(p: Play, mut c: Paint, b: Band, h: Hide, i: u64, at: f64) {
@@ -248,7 +248,7 @@ fn Play.draw_blast(p: Play, mut c: Paint, b: Band, h: Hide, i: u64, at: f64) {
 fn Play.draw_goal(p: Play, mut c: Paint, b: Band, h: Hide, l: Look, at: f64) {
     let goal = b.goal()
     if p.tom.glow > 0.0 {
-        if h.glow.is_empty() { c.glow(goal, BEAT_SIZE / STRONG * b.u, 40.0 * b.u, faded(0xFFFFE400, 0.22 * p.tom.glow)) } else { c.picture(h.glow[0], goal, b.u * (0.8 + 0.15 * (1.0 - out_quad(part_of(at, p.popped, PAD_IN)))), 0.0, faded(0xFFFFE400, p.tom.glow), false) }
+        if h.glow.is_empty() { c.glow(goal, BEAT_SIZE / STRONG * b.u, 40.0 * b.u, faded(BLOOD, 0.4 * p.tom.glow)) } else { c.picture(h.glow[0], goal, b.u * (0.8 + 0.15 * (1.0 - out_quad(part_of(at, p.popped, PAD_IN)))), 0.0, faded(0xFFFFE400, p.tom.glow), false) }
     }
     if h.big.is_empty() {
         c.ring(goal, BEAT_SIZE / STRONG * b.u, 2.0 * b.u, faded(WHITE, 0.22))
@@ -274,7 +274,7 @@ fn Play.draw_ground(p: Play, mut c: Paint, b: Band, h: Hide) {
     let whole = b.area(0.0, b.w)
     if h.right.is_empty() {
         c.plate(whole, 0.0, 0xD90D0D10)
-        for y in [b.y, b.y + whole.h - 2.0 * b.u] { c.plate(Area { x: 0.0, y, w: b.w, h: 2.0 * b.u }, 0.0, mixed(0x30FFFFFF, 0xC0FFE400, p.tom.shine * 0.6)) }
+        for y in [b.y, b.y + whole.h - 2.0 * b.u] { c.plate(Area { x: 0.0, y, w: b.w, h: 2.0 * b.u }, 0.0, mixed(0x30FFFFFF, BLOOD, p.tom.shine * 0.8)) }
         return
     }
     let room = b.area(0.0, b.w)
@@ -300,7 +300,7 @@ fn Play.draw_skins(p: Play, mut c: Paint, b: Band, h: Hide, at: f64) {
     }
 }
 
-fn Play.draw_drum(p: Play, mut c: Paint, b: Band, h: Hide, at: f64) {
+fn Play.draw_drum(p: Play, mut c: Paint, b: Band, h: Hide, s: Settings, at: f64) {
     if !h.left.is_empty() {
         p.draw_skins(mut c, b, h, at)
         return
@@ -310,15 +310,16 @@ fn Play.draw_drum(p: Play, mut c: Paint, b: Band, h: Hide, at: f64) {
     let middle = P { x: DRUM_WIDE / 2.0 * b.u, y: b.goal().y }
     let (wide, core) = (74.0 * b.u, 48.0 * b.u)
     c.disc(middle, wide, 0xFF26262C)
-    c.disc(middle, core, 0xFF3A3A42)
+    c.disc(middle, core, 0xFF1A0A0E)
+    p.draw_keg(mut c, s, middle, core - 2.0 * b.u, at)
     for k in 0..4u64 {
         let warm = p.pad_warmth(k, at)
         let from: f32 = if k < 2 { 0.5 } else { 0.0 }
-        if warm > 0.0 && k % 2 == 1 { c.arc(middle, wide, wide - core, from, 0.5, faded(KAT_BLUE, warm)) }
-        if warm > 0.0 && k % 2 == 0 { c.arc(middle, core, core, from, 0.5, faded(DON_RED, warm)) }
+        if warm > 0.0 && k % 2 == 1 { c.arc(middle, wide, wide - core, from, 0.5, faded(VEIN, warm)) }
+        if warm > 0.0 && k % 2 == 0 { c.arc(middle, core, core, from, 0.5, faded(0xFFFF5A64, warm * 0.75)) }
     }
-    c.ring(middle, wide, 3.0 * b.u, 0x66FFFFFF)
-    c.ring(middle, core, 3.0 * b.u, 0x66FFFFFF)
+    c.ring(middle, wide, 4.0 * b.u, WHITE)
+    c.ring(middle, core, 4.0 * b.u, WHITE)
     c.plate(Area { x: middle.x - 2.0 * b.u, y: middle.y - wide, w: 4.0 * b.u, h: wide * 2.0 }, 0.0, 0xFF131317)
 }
 
@@ -347,7 +348,7 @@ fn Play.draw_band(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { 
     p.draw_strip(mut c, b, h, at)
     p.draw_ground(mut c, b, h)
     p.draw_mascot(mut c, b, h, at)
-    if s.bursts { for i in seen { p.draw_blast(mut c, b, h, i, at) } }
+    if s.bursts { for i in seen { if h.raw() && h.great.is_empty() { p.draw_splashes(mut c, b, i, at) } else { p.draw_blast(mut c, b, h, i, at) } } }
     p.draw_goal(mut c, b, h, l, at)
     p.draw_lines(mut c, b, h, at)
     let k = seen.len()
@@ -355,7 +356,7 @@ fn Play.draw_band(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { 
         k -= 1
         if !(g.map.objects[seen[k]].kind is .Swell) { p.draw_beat(mut c, b, h, l, seen[k], at) }
     }
-    p.draw_drum(mut c, b, h, at)
+    p.draw_drum(mut c, b, h, s, at)
     for i in seen { if g.map.objects[i].kind is .Swell { p.draw_beat(mut c, b, h, l, i, at) } }
     if s.bursts { for i in seen { p.draw_flight(mut c, b, h, i, at) } }
     p.draw_calls(mut c, b, h, at)
