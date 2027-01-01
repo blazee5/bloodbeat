@@ -1629,9 +1629,11 @@ static Slot carve_glyph(uint32_t code, uint32_t weight, float px) {
     if (g.pen_y + (uint32_t)h + 1 > ATLAS) clear_atlas();
     uint8_t *bits = calloc((size_t)w, (size_t)h);
     stbtt_MakeGlyphBitmapSubpixel(font, bits + w + 1, w - 2, h - 2, w, k, k, shift * k, 0, glyph);
-    gl.ActiveTexture(GL_TEXTURE0);
-    gl.BindTexture(GL_TEXTURE_2D, g.atlas.id);
-    gl.TexSubImage2D(GL_TEXTURE_2D, 0, (GLint)g.pen_x, (GLint)g.pen_y, w, h, GL_RED, GL_UNSIGNED_BYTE, bits);
+    if (g.atlas.id) {
+        gl.ActiveTexture(GL_TEXTURE0);
+        gl.BindTexture(GL_TEXTURE_2D, g.atlas.id);
+        gl.TexSubImage2D(GL_TEXTURE_2D, 0, (GLint)g.pen_x, (GLint)g.pen_y, w, h, GL_RED, GL_UNSIGNED_BYTE, bits);
+    }
     free(bits);
     out = (Slot){ (float)g.pen_x, (float)g.pen_y, (float)w, (float)h, (x0 - 1) / g.scale, (y0 - 1) / g.scale, out.step, 0 };
     g.pen_x += (uint32_t)w + 1;
