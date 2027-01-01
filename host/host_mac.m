@@ -435,6 +435,10 @@ static void forget_glyphs(void) {
     [super viewDidChangeBackingProperties];
     [self fit];
 }
+- (void)pace {
+    float most = self.window.screen.maximumFramesPerSecond;
+    if (most > 0.0f) g.link.preferredFrameRateRange = CAFrameRateRangeMake(MIN(60.0f, most), most, most);
+}
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)drag { return NSDragOperationCopy; }
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)drag {
     [g.brought addObjectsFromArray:[drag.draggingPasteboard readObjectsForClasses:@[ NSURL.class ] options:@{ NSPasteboardURLReadingFileURLsOnlyKey : @YES }]];
@@ -460,6 +464,8 @@ static void forget_glyphs(void) {
     g.flags |= TOUCHED;
     poke();
 }
+- (void)applicationDidChangeScreenParameters:(NSNotification *)n { [g.view pace]; }
+- (void)windowDidChangeScreen:(NSNotification *)n { [g.view pace]; }
 - (BOOL)windowShouldClose:(NSWindow *)w {
     g.flags |= CLOSED;
     poke();
@@ -594,7 +600,7 @@ uint32_t bc_open(float w, float h) {
         dispatch_resume(g.term);
         g.layer.displaySyncEnabled = NO;
         g.link = [g.view displayLinkWithTarget:g.view selector:@selector(tick:)];
-        g.link.preferredFrameRateRange = CAFrameRateRangeMake(60, 120, 120);
+        [g.view pace];
         [g.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         return 1;
     }
