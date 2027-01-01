@@ -11,10 +11,10 @@
     {
       packages.x86_64-linux.default = pkgs.stdenv.mkDerivation (bloosu: {
         pname = "bloosu";
-        version = "0.12.0";
+        version = "0.12.1";
         src = pkgs.fetchurl {
           url = "https://github.com/blazee5/bloosu/releases/download/v${bloosu.version}/Bloosu-${bloosu.version}-linux-x64.tar.gz";
-          hash = "sha256-6gxV/mGZTp/IEPa06i+kSNZE49cIUJHa2SHU6Gp4KUM=";
+          hash = "sha256-fqzxmctp8/f8M0xe8mOiabqnujnB6Wd0e1KYgOo+DOg=";
         };
         nativeBuildInputs = [
           pkgs.autoPatchelfHook
