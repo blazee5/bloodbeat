@@ -42,16 +42,22 @@ On Linux this needs `curl`, which Windows and macOS already have.
 
 ### Account
 
-Signing in is optional. It shows your name, avatar, rank and pp, and opens the online rankings in song select. osu! lets a program in only with an OAuth application,
-and its secret cannot be shipped with an open program, so you make one of your own:
+Signing in is optional. It shows your name, avatar, rank and pp, and opens the online rankings in song select. Click Guest at
+the top right of the menu, press sign in and then Authorize in the browser. Bloosu never sees your password.
 
-1. Click Guest at the top right of the menu and open the osu! settings from there.
+osu! lets a program in only with an OAuth application, and its secret cannot be shipped with an open program. So a small
+server keeps it: [`server/login.js`](server/login.js) adds the secret when a token is given out or renewed, about once a
+day, and stores nothing. Your other requests go straight to osu!.
+
+To sign in without that server, make an application of your own:
+
+1. Press use an OAuth application of my own and open the osu! settings from there.
 2. Under OAuth press New OAuth Application. Any name will do. The Application Callback URL has to be
    `http://localhost:42870`.
 3. Copy the Client ID and the Client Secret into Bloosu, press sign in and then Authorize in the browser.
 
-Bloosu never sees your password. The secret and the tokens are kept in `account.json` next to your settings, not
-encrypted and readable only by you, so do not share that file. Signing out revokes the token and deletes the file.
+The tokens, and the secret of your own application, are kept in `account.json` next to your settings, not encrypted and
+readable only by you, so do not share that file. Signing out revokes the token and deletes the file.
 
 Skins (`.osk`) and replays (`.osr`) are opened the same way. A skin is put on at once. A replay of osu!lazer, osu!stable or
 Bloosu opens with its results; you need to have its map.
@@ -81,6 +87,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - `src/files`: reading the libraries of osu!, `.osz` files and replays
 - `src/net`: the map mirror, signing in to osu! and downloads
 - `host`: the window, graphics, sound and video of each system in C and Objective-C, with fonts and sounds
+- `server`: the Cloudflare Worker that keeps the secret of the shared OAuth application
 - `tools`: scripts that build FFmpeg, the apps, the icon and the icon font
 
 ## What works
