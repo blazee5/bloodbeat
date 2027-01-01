@@ -35,7 +35,7 @@ static const double LIGHTS_WIDE = 80.0, LIGHTS_TALL = 28.0;
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6, GAINED = 7 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
 enum { ALT = 1, CTRL = 2, SHIFT = 4 };
-enum { BACKSPACE = 51 };
+enum { BACKSPACE = 51, KEY_V = 9, PASTED = 256 };
 enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
 enum { EMPTY, WANTED, BUSY, SHOWN, BROKEN };
 static const double WIDE = 1280.0, TALL = 800.0;
@@ -667,6 +667,13 @@ static bool sinks(NSEvent *e) {
     return e.modifierFlags & bits[e.keyCode];
 }
 
+static void type_out(NSString *text, double at) {
+    for (NSUInteger i = 0; i < text.length; i++) {
+        unichar c = [text characterAtIndex:i];
+        if (c >= 32 && c != 127 && c < 0xD800) push((Touch){ at, 0, 0, TYPED, c });
+    }
+}
+
 static void take(NSEvent *e) {
     NSEventType type = e.type;
     if (type == NSEventTypeApplicationDefined) return;
@@ -674,7 +681,9 @@ static void take(NSEvent *e) {
     bool ours = e.window == g.window;
     if (ours && (type == NSEventTypeKeyDown || type == NSEventTypeKeyUp)) {
         if (type == NSEventTypeKeyDown && (e.modifierFlags & NSEventModifierFlagCommand)) {
-            [NSApp sendEvent:e];
+            NSString *text = e.keyCode == KEY_V ? [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] : nil;
+            if (text) type_out([text substringToIndex:MIN(text.length, PASTED)], t.at);
+            else [NSApp sendEvent:e];
             return;
         }
         if (type == NSEventTypeKeyDown && e.isARepeat && e.keyCode < 123 && e.keyCode != BACKSPACE) return;
@@ -682,11 +691,7 @@ static void take(NSEvent *e) {
         t.code = e.keyCode;
         t.x = (float)held_with(e);
         push(t);
-        NSString *text = type == NSEventTypeKeyDown ? e.characters : @"";
-        for (NSUInteger i = 0; i < text.length; i++) {
-            unichar c = [text characterAtIndex:i];
-            if (c >= 32 && c != 127 && c < 0xD800) push((Touch){ t.at, 0, 0, TYPED, c });
-        }
+        if (type == NSEventTypeKeyDown) type_out(e.characters, t.at);
         return;
     }
     if (ours && type == NSEventTypeFlagsChanged) {
@@ -1051,6 +1056,23 @@ void bc_pick(uint32_t folder) {
     }
 }
 
+void bc_visit(const uint8_t *url, size_t len) {
+    @autoreleasepool {
+        NSString *text = [[NSString alloc] initWithBytes:url length:len encoding:NSUTF8StringEncoding];
+        NSURL *page = text ? [NSURL URLWithString:text] : nil;
+        if (page) [NSWorkspace.sharedWorkspace openURL:page];
+    }
+}
+
+void bc_copy(const uint8_t *text, size_t len) {
+    @autoreleasepool {
+        NSString *copy = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];
+        if (!copy) return;
+        [NSPasteboard.generalPasteboard clearContents];
+        [NSPasteboard.generalPasteboard setString:copy forType:NSPasteboardTypeString];
+    }
+}
+
 static void hang_film(const uint8_t *bits, int w, int h) {
     g.film = (g.film + 1) % FLIGHT;
     id<MTLTexture> t = g.films[g.film];
@@ -1243,14 +1265,6 @@ uint32_t bc_png(const uint8_t *path, size_t len) {
     bool ok = write_png(g.target, name);
     free(name);
     return ok;
-}
-
-void bc_visit(const uint8_t *url, size_t len) {
-    @autoreleasepool {
-        NSString *text = [[NSString alloc] initWithBytes:url length:len encoding:NSUTF8StringEncoding];
-        NSURL *page = text ? [NSURL URLWithString:text] : nil;
-        if (page) [NSWorkspace.sharedWorkspace openURL:page];
-    }
 }
 
 void bc_yield(void) {}

@@ -1,0 +1,46 @@
+namespace bloosu
+
+fn App.pass_on(mut a: App, swift: std.sync.Channel<Chore>, heavy: std.sync.Channel<Chore>, news: std.sync.Channel<News>) needs { Mac, std.sys.Fs } {
+    let asks = std.mem.replace(mut a.asks, [])
+    for ask in asks {
+        let _ = if ask is .Fetch(_) { heavy.try_send(ask.clone()) } else { swift.try_send(ask.clone()) }
+    }
+    loop {
+        let .Ok(one) = news.try_recv() else { return }
+        a.hear(one)
+    }
+}
+
+fn App.hear(mut a: App, news: News) needs { Mac, std.sys.Fs } {
+    match news {
+        .Found(turn, offers, seen) => a.take_offers(turn, offers, seen),
+        .Lost(turn, snag) => {
+            if turn == a.market.turn {
+                a.market.waits = false
+                a.market.snag = .Some(snag)
+            }
+        }
+        .Drawn(ids) => { for (id, there) in ids { a.market.covers.insert(id, there) } }
+        .Voiced(id, there) => {
+            if a.market.voice != .Some(id) || !(a.panel is .Market) { return }
+            if !there {
+                a.market.voice = .None
+                a.say("there is no preview of this map")
+                return
+            }
+            Mac.song_start(voice_file(a.larder, id), 0.0, 1.0, 1.0, 0)
+            a.market.sings = true
+        }
+        .Brought(id, songs, dir) => {
+            a.drop_load(id)
+            a.crates.push(Crate { id, songs: songs.clone(), dir: dir.clone() })
+        }
+        .Spoiled(id, snag) => {
+            let title = if a.load_of(id) is .Some(i) { a.market.loads[i].title.clone() } else { "the map" }
+            a.drop_load(id)
+            a.say("cannot download $title: ${snag.told()}")
+        }
+        .Climbed(_, _, _) | .Slipped(_, _) | .Seen(_) => a.hear_ranks(news),
+        .Ready(_) | .Heard(_) | .Welcome(_, _) | .Shut(_, _) | .Faced | .Bare => a.hear_gate(news),
+    }
+}

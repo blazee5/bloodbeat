@@ -1,0 +1,55 @@
+namespace bloosu
+
+const ME: str = r#"{"id":2,"username":"cookie\"zi","country_code":"KR","is_supporter":true,"country":{"code":"KR","name":"South Korea"},"avatar_url":"https://a.ppy.sh/2?1.png","statistics":{"pp":1},
+ "statistics_rulesets":{"osu":{"pp":14321.5,"global_rank":12,"country_rank":3,"hit_accuracy":98.91,"play_count":31337,"level":{"current":103,"progress":37}},"mania":{"pp":0,"global_rank":null,"hit_accuracy":0,"play_count":0,"level":{"current":1,"progress":0}}}}"#
+
+const PROOF: str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+const PAIR_SEAL: str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+
+test "the address of the sign-in page names the app and the way back, and gives the seal but not the proof" {
+    assert door_url(SITE, "12345", PROOF) == "https://osu.ppy.sh/oauth/authorize?client_id=12345&redirect_uri=http%3A%2F%2Flocalhost%3A42870&response_type=code&scope=public%20identify&state=$PAIR_SEAL&code_challenge=$PAIR_SEAL&code_challenge_method=S256"
+}
+
+test "the shared app is asked without a secret" {
+    assert trade(Pass { id: "1" }, "refresh_token", "refresh_token", "r") == [("grant_type", "refresh_token"), ("refresh_token", "r")]
+    assert trade(Pass { id: "1", secret: "s" }, "refresh_token", "refresh_token", "r").len() == 4
+}
+
+fn knocked(path: str) -> Knock { read_knock("GET $path HTTP/1.1\r\nHost: localhost:42870\r\n\r\n", "s1") }
+
+test "the browser's knock is let in only with the right state" {
+    assert knocked("/?code=abc%2B1&state=s1") == .Code("abc+1")
+    assert knocked("/?state=s1&code=abc") == .Code("abc")
+    assert knocked("/?code=abc&state=other") == .Stranger
+    assert knocked("/?code=abc") == .Stranger
+    assert knocked("/?error=access_denied&state=s1") == .Denied
+    assert knocked("/?state=s1") == .Lost
+    assert knocked("/favicon.ico") == .Lost
+    assert read_knock("POST /?code=abc&state=s1 HTTP/1.1\r\n\r\n", "s1") == .Lost
+    assert read_knock("", "s1") == .Lost
+}
+
+test "a player is read with the standing in both modes" {
+    let p = read_player(ME)?
+    assert p.supporter && p.name == "cookie\"zi" && p.land == "South Korea" && p.id == 2
+    assert p.books[0].rank == 12 && p.books[0].near == 3 && p.books[0].level == 103 && p.books[0].pp == 14321.5
+    assert p.books[1].rank == 0 && p.books[1].plays == 0
+}
+
+test "a new token keeps the app, and the old way to renew it when no new one came" {
+    let old = Pass { id: "1", secret: "s", token: "t", renew: "r", until: 5 }
+    let p = read_pass(old, "{\"token_type\":\"Bearer\",\"expires_in\":86400,\"access_token\":\"t2\",\"refresh_token\":\"r2\"}", 100)?
+    assert p.id == "1" && p.secret == "s" && p.token == "t2" && p.renew == "r2" && p.until == 86500
+    assert read_pass(old, "{\"access_token\":\"t3\",\"expires_in\":1}", 0)?.renew == "r"
+}
+
+test "the account is kept, read back and forgotten" {
+    provide { std.sys.MemFs } {
+        assert read_member("/h")?.pass.id.is_empty()
+        keep_member("/h", Member { pass: Pass { id: "1", secret: "s", token: "t" }, player: read_player(ME)? })?
+        let m = read_member("/h")?
+        assert m.pass.token == "t" && m.player.books[0].rank == 12
+        drop_member("/h")?
+        assert read_member("/h")?.pass.id.is_empty()
+    }
+}

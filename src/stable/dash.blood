@@ -145,15 +145,15 @@ fn App.draw_ruler(a: App, mut c: Paint, s: Sheet, at: f64) {
 }
 
 fn App.gather_rivals(mut a: App) {
-    let all = if a.drill is .None { a.board.clone() } else { [] }
-    all.sort_by { x, y => a.library.pasts[y].total.cmp(a.library.pasts[x].total) }
+    let all = if a.drill is .None { [a.row_past(place) for place in 0..a.rows()] } else { [] }
+    all.sort_by { x, y => y.total.cmp(x.total) }
     a.rivals = move all
     a.flow.rival = std.num.min(a.rivals.len(), RIVALS - 1).to_f32()
 }
 
 fn App.rival_place(a: App) -> u64 {
     let ahead: u64 = 0
-    for i in a.rivals { if a.library.pasts[i].total.to_f64() > a.play.total_seen { ahead += 1 } }
+    for past in a.rivals { if past.total.to_f64() > a.play.total_seen { ahead += 1 } }
     ahead
 }
 
@@ -166,7 +166,7 @@ fn App.draw_rivals(a: App, mut c: Paint, s: Sheet) needs { Mac } {
     for i in 0..=shown {
         let mine = i == shown
         let y = RIVAL.0 + (if mine { own } else { stands(i, own) }) * RIVAL.1
-        let past = a.library.pasts[a.rivals[if mine { 0 } else { i }]]
+        let past = a.rivals[if mine { 0 } else { i }]
         let (total, best, name) = if mine { (a.play.total_seen.round().to_u64(), a.play.game.score.best, a.rider()) } else { (past.total, past.best, past.player()) }
         c.plate(s.area(0.0, y, RIVAL.2, RIVAL.1 - 5.0), 0.0, faded(if mine { d.cards[0] } else { d.cards[4] }, if mine { 0.6 } else { 0.5 }))
         c.cut(s, name, 5.0, y + 15.0, 18.0, .Plain, WHITE, RIVAL.2 - 10.0)

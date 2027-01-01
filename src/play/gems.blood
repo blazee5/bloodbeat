@@ -298,7 +298,7 @@ fn App.draw_plaques(a: App, mut c: Paint, box: Area, at: f64) needs { Mac } {
     for i in 0..=shown {
         let mine = i == shown
         let spot = if mine { own } else { stands(i, own) }
-        let past = a.library.pasts[a.rivals[if mine { 0 } else { i }]]
+        let past = a.rivals[if mine { 0 } else { i }]
         let (total, best, share, name) = if mine { (a.play.total_seen.round().to_u64(), a.play.game.score.combo, a.play.share_seen, a.rider()) } else { (past.total, past.best, past.accuracy, past.player()) }
         let rank = if mine { mine_at } else if i >= mine_at { i + 1 } else { i }
         let tone: u32 = if rank == 0 { 0xFF99EB47 } else if mine { 0xFFEBC247 } else { 0xFF2E576B }

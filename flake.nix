@@ -16,7 +16,10 @@
           url = "https://github.com/blazee5/bloosu/releases/download/v${bloosu.version}/Bloosu-${bloosu.version}-linux-x64.tar.gz";
           hash = "sha256-4SwC0snk8vb16XRIz4VmMOE8ubI4r8svzkRJpno0T08=";
         };
-        nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+        nativeBuildInputs = [
+          pkgs.autoPatchelfHook
+          pkgs.makeWrapper
+        ];
         buildInputs = with pkgs; [
           alsa-lib
           dbus
@@ -47,6 +50,7 @@
         installPhase = ''
           runHook preInstall
           install -Dm755 bloosu $out/bin/bloosu
+          wrapProgram $out/bin/bloosu --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.curl pkgs.xdg-utils ]}
           install -Dm644 Licenses.txt $out/share/doc/bloosu/Licenses.txt
           runHook postInstall
         '';

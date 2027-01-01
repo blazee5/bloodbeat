@@ -187,7 +187,7 @@ test "the leaderboard of a play goes from the best score down and starts at the 
     for total in [300u64, 900, 500, 700, 100, 200, 400] { a.library.pasts.push(Past { total, best: 1 }) }
     a.board = [i for i in 0..a.library.pasts.len()]
     a.gather_rivals()
-    assert [a.library.pasts[i].total for i in a.rivals] == [900, 700, 500, 400, 300, 200, 100] && a.flow.rival == 5.0
+    assert [past.total for past in a.rivals] == [900, 700, 500, 400, 300, 200, 100] && a.flow.rival == 5.0
     assert a.rival_place() == 7
     a.play.total_seen = 600.0
     assert a.rival_place() == 2
@@ -231,4 +231,25 @@ test "stars grow from left to right, the last one by its part, the empty ones st
     assert star_size(6.4, 0) == 1.0 && star_size(6.4, 5) > star_size(6.4, 4)
     assert star_size(6.7, 6) > star_size(6.5, 6) && star_size(6.7, 6) < star_size(7.0, 6)
     assert star_size(6.1, 6) == star_size(6.4, 6) && star_size(6.4, 7) == 0.55 && star_size(6.4, 9) == 0.55
+}
+
+test "a bottom button is pressed wherever the picture of the skin lights up" {
+    let a = three_songs()
+    a.settings.style = 1
+    let r = Room { w: 1366.0, h: 768.0, scale: 2.0 }
+    a.fit(r)
+    let pressed = [a.foot_at(r, x, y) for (x, y) in [(330.0f32, 740.0f32), (385.0, 740.0), (450.0, 690.0), (520.0, 690.0), (500.0, 750.0)]]
+    assert pressed == [SPOT_MODS, SPOT_MODS, SPOT_RANDOM, SPOT_OPTIONS, SPOT_OPTIONS]
+    for (name, w, h) in [("mode", 115.0f32, 93.0f32), ("mods", 175.0, 93.0), ("random", 170.0, 93.0), ("options", 92.5, 54.0)] {
+        a.suit.spots.insert("selection-$name-over", (a.suit.leaves.len(), 1))
+        a.suit.leaves.push(Leaf { id: 1, shrink: 0.5, pic: Pic { id: 1, w, h } })
+    }
+    for (x, y, id) in [(330.0f32, 740.0f32, SPOT_MODE), (345.0, 740.0, SPOT_MODS), (450.0, 690.0, SPOT_MODS), (488.0, 690.0, SPOT_MODS), (520.0, 690.0, SPOT_RANDOM), (485.0, 750.0, SPOT_OPTIONS)] { assert a.foot_at(r, x, y) == id }
+    a.suit.leaves[1].pic = Pic { id: 1, w: 1.0, h: 1.0 }
+    assert a.foot_at(r, 330.0, 740.0) == SPOT_MODE && a.foot_at(r, 385.0, 740.0) == SPOT_MODS
+}
+
+fn App.foot_at(mut a: App, r: Room, x: f32, y: f32) -> u64 {
+    a.pointer = P { x, y }
+    a.spot_at(r) ?? NOWHERE
 }

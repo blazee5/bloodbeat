@@ -9,8 +9,9 @@ folder and never writes to it.
 ![Bloosu playing a map with Autoplay](docs/play.png)
 
 > [!NOTE]
-> Bloosu is a fan project. It is not affiliated with osu! or ppy Pty Ltd, has no online play and does not submit scores.
-> Blood itself is pre-alpha.
+> Bloosu is a fan project. It is not affiliated with osu! or ppy Pty Ltd and does not submit scores. It goes online only
+> to browse maps, to look for a new version and, if you sign in, to read your profile and the rankings of maps. Blood
+> itself is pre-alpha.
 
 ## Run
 
@@ -34,8 +35,30 @@ virtual machines, so please open an issue if something is wrong.
 Bloosu finds the maps and skins of osu!lazer and osu!stable by itself. If you have both, a map is listed once. If your
 osu! folder is not in the usual place, drop it on the window or choose it in Settings → Maps.
 
-Without osu!, download a map from [osu.ppy.sh](https://osu.ppy.sh/beatmapsets) and drop the `.osz` file on the window,
-press add map in the menu, or open the file with Bloosu. The map is unpacked into the `Songs` folder next to your settings.
+Press browse in the menu to search for maps, listen to them and download them. The maps come from
+[osu.direct](https://osu.direct), a mirror that needs no account. You can also drop an `.osz` file on the window, press
+open a file in the same place, or open the file with Bloosu. Maps are unpacked into the `Songs` folder next to your settings.
+
+On Linux this needs `curl`, which Windows and macOS already have.
+
+### Account
+
+Signing in is optional. It shows your name, avatar, rank and pp, and opens the online rankings in song select. Click Guest at
+the top right of the menu, press sign in and then Authorize in the browser. Bloosu never sees your password.
+
+osu! lets a program in only with an OAuth application, and its secret cannot be shipped with an open program. So a small
+server keeps it: [`server/login.js`](server/login.js) adds the secret when a token is given out or renewed, about once a
+day, and stores nothing. Your other requests go straight to osu!.
+
+To sign in without that server, make an application of your own:
+
+1. Press use an OAuth application of my own and open the osu! settings from there.
+2. Under OAuth press New OAuth Application. Any name will do. The Application Callback URL has to be
+   `http://localhost:42870`.
+3. Copy the Client ID and the Client Secret into Bloosu, press sign in and then Authorize in the browser.
+
+The tokens, and the secret of your own application, are kept in `account.json` next to your settings, not encrypted and
+readable only by you, so do not share that file. Signing out revokes the token and deletes the file.
 
 Skins (`.osk`) and replays (`.osr`) are opened the same way. A skin is put on at once. A replay of osu!lazer, osu!stable or
 Bloosu opens with its results; you need to have its map.
@@ -63,7 +86,9 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - `src/rules`: maps, judgement, score, health, mods, star rating and pp
 - `src/mania`: the mania mode and its skins
 - `src/files`: reading the libraries of osu!, `.osz` files and replays
+- `src/net`: the map mirror, signing in to osu! and downloads
 - `host`: the window, graphics, sound and video of each system in C and Objective-C, with fonts and sounds
+- `server`: the Cloudflare Worker that keeps the secret of the shared OAuth application
 - `tools`: scripts that build FFmpeg, the apps, the icon and the icon font
 
 ## What works
@@ -100,6 +125,11 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - storyboards with their animations, triggers and sounds
 - maps from osu!lazer, osu!stable and `.osz` files; maps you get in osu! while Bloosu is open appear by themselves
 - delete maps you added, hide any map or difficulty, and clear the scores made in Bloosu
+- a search for maps online, with previews and downloads; in the look of osu!stable it is osu!direct
+- your osu! profile in the menu, and in song select in the look of osu!stable
+- online rankings of a map in song select: global, global with the chosen mods, country and friends, with your best score
+  under them; they are also the scoreboard in play. osu! gives the country and friends rankings
+  only to osu!supporters. Replays of these scores cannot be watched yet
 - skins from your osu! library: pictures, fonts, colours and sounds; in mania too, with the `[Mania]` part of `skin.ini`
 - a skin of its own to start with, Blood: the notes are drops of blood that burst when you hit them, and the sliders fill up with it; in mania
   there is a pool of it under the lanes: hits make waves in it, and its level is your health
@@ -140,6 +170,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | ← and →, or F1 and F5 | previous and next song |
 | F3 | stop the music or let it go on |
 | F6 | now playing and the list of songs |
+| B | browse maps; in the look of osu!stable it is the next song |
 | in the look of osu!stable: Z X C V B, J | the buttons of the player at the top right, Jump to |
 | mouse wheel | volume |
 | Esc | close the menu, then ask to quit |
@@ -241,7 +272,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **New versions**: when Bloosu starts, it asks GitHub once which release is the latest and downloads a newer one in
   the background. Nothing is replaced until you click, and your scores and settings stay. Nothing about you or your maps
   is sent, but GitHub sees your IP address, as with any page. Settings → Menus → Download new versions of Bloosu turns
-  it off. Bloosu does not go online for anything else.
+  it off. Besides that, Bloosu goes online only to browse maps and, if you sign in, to ask osu!.
 - **Trust in updates**: every release has `update.txt`, made by `tools/sign.blood`, with the size and SHA-256 of each
   download and an Ed25519 signature. The game knows only the public half of the key, so a file that was not signed by
   the author is refused even if it lies on the release page. The new version has to start once before it takes the place
@@ -264,6 +295,10 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   under X11 a wrong time, so Bloosu takes the time when it reads them.
 - **Sound on Linux** may be asked for in bunches when the sound server uses a big buffer. The song clock follows only the
   first request of a bunch, or it would jump and hit sounds would come before the notes.
+- **Requests** are made by `curl` in the background, because the TLS of Blood is not audited yet. Addresses, tokens and
+  the secret go to it through its input, so other programs cannot see them in the list of processes.
+- **Maps** come from a mirror, because osu! gives downloads only to its own client. A search waits until you stop typing,
+  and at most two maps download at once.
 - **`flake.nix`** wraps the Linux download instead of building Bloosu, because Blood is not in nixpkgs.
 - **Videos** are read by a small build of FFmpeg on every system, because the players in macOS and Windows cannot open
   the `.avi` and `.flv` files that many maps have. A frame is shown by its own time stamp, as in osu!lazer.
@@ -277,6 +312,9 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **A map's skin** replaces your skin piece by piece, as in osu!lazer. A piece that neither has is taken from Blood, the skin of Bloosu.
 - **Star ratings** come from osu! first. Bloosu then counts them again by the rules of osu!lazer, with your mods, and
   does the same for maps from `.osz` files.
+- **Online rankings** are found by the checksum of the map, so a map that was changed has none. Bloosu asks only after
+  you stop on a map, keeps an answer for ten minutes and asks for at most 25 rankings a minute, because osu! wants
+  programs to stay under 60 requests a minute.
 - **Practice** never saves a score and cannot be failed. It starts at a new combo at least four seconds before the chosen
   place, and notes keep the numbers, the colours and the Wind Up speed of the whole map.
 

@@ -1,7 +1,7 @@
 namespace bloosu
 
 const VERSION: str = "0.11.0"
-const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 136.0, AMBER, ICON_RANDOM, "random"), (424.0, 136.0, LIME, ICON_FOLDER, "add map"), (560.0, 136.0, PINK, ICON_CLOSE, "exit")]
+const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 136.0, AMBER, ICON_RANDOM, "random"), (424.0, 136.0, LIME, ICON_SEARCH, "browse"), (560.0, 136.0, PINK, ICON_CLOSE, "exit")]
 const HIGH: f32 = 100.0
 const WIDEN: f32 = 0.3
 const ROCK: f32 = 0.14
@@ -12,6 +12,7 @@ const TIP_LETTER: f64 = 0.08
 const TIP_TONE: u32 = 0xFFFF99C7
 const FLAKES: u64 = 90
 const KEY_P: u32 = 35
+const KEY_B: u32 = 11
 const KEY_O: u32 = 31
 const KEY_Q: u32 = 12
 const KEY_W: u32 = 13
@@ -19,7 +20,6 @@ const KEY_Z: u32 = 6
 const KEY_X: u32 = 7
 const KEY_C: u32 = 8
 const KEY_V: u32 = 9
-const KEY_B: u32 = 11
 
 fn menu_middle(r: Room) -> f32 { r.h / 2.0 + 18.0 }
 
@@ -34,7 +34,7 @@ fn control_area(r: Room, i: u64) -> Area { Area { x: r.w - 18.0 - 15.0 - (2 - i)
 
 fn App.menu_spots(a: App, r: Room) -> Vec<Button> {
     if a.retro() { return a.foyer_spots(r) }
-    let out = [Button { id: SPOT_GEAR, area: Area { x: r.pad, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_HOME, area: Area { x: r.pad + 46.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_NOTE, area: Area { x: r.w - 148.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }]
+    let out = [Button { id: SPOT_GEAR, area: Area { x: r.pad, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_HOME, area: Area { x: r.pad + 46.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_NOTE, area: Area { x: r.w - 148.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_FACE, area: a.face_area(r), lean: false }]
     if !a.library.songs.is_empty() { for i in 0..3u64 { out.push(Button { id: SPOT_LAST + i, area: control_area(r, i), lean: false }) } }
     for one in a.release_spots(r) { out.push(one) }
     if a.opened { for i in 0..STRIP.len() { out.push(Button { id: SPOT_STRIP + i, area: a.strip_area(r, i) }) } }
@@ -100,6 +100,8 @@ fn App.do_menu(mut a: App, id: u64, r: Room) needs { Mac, std.sys.Fs } {
         SPOT_HOME => { a.opened = false }
         SPOT_NOTE => a.toggle_radio(r),
         SPOT_PAUSE => a.hold_music(),
+        SPOT_FACE => a.toggle_panel(.Gate),
+        SPOT_DIRECT => a.open_market(),
         SPOT_LAST => a.last_song(),
         SPOT_NEXT => a.next_song(),
         SPOT_RUN => { if a.held { a.hold_music() } }
@@ -111,7 +113,7 @@ fn App.do_menu(mut a: App, id: u64, r: Room) needs { Mac, std.sys.Fs } {
             0 => a.toggle_panel(.Options),
             1 => a.to_select(),
             2 => a.shuffle(),
-            3 => Mac.pick(0),
+            3 => a.open_market(),
             _ => { a.quit = true }
         },
     }
@@ -131,7 +133,7 @@ fn App.touch_menu(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         KEY_X if a.retro() => a.do_menu(SPOT_RUN, r),
         KEY_C if a.retro() => a.hold_music(),
         KEY_V if a.retro() => a.stop_music(),
-        KEY_B if a.retro() => a.next_song(),
+        KEY_B => if a.retro() { a.next_song() } else { a.open_market() },
         KEY_J if a.retro() => a.toggle_radio(r),
         MOUSE => { if a.spot_at(r) is .Some(id) { a.do_menu(id, r) } }
         _ => {}
@@ -196,6 +198,7 @@ fn App.draw_shelf(a: App, mut c: Paint) needs { Mac } {
     }
     c.plate(Area { x: r.w - 146.0, y: 3.0, w: 42.0, h: 34.0 }, 6.0, faded(WHITE, 0.12 * a.warm[SPOT_NOTE]))
     c.icon(ICON_NOTE, P { x: r.w - 125.0, y: SHELF / 2.0 }, 18.0, faded(WHITE, if a.held { 0.35 } else { 0.85 }))
+    a.draw_me(mut c)
     let day = (Mac.wall() + Mac.zone()) % 86400
     let gone = (a.now - a.born).max(0.0).to_i64()
     c.write("${two(day / 3600)}:${two(day / 60 % 60)}", P { x: r.w - 16.0, y: 14.0 }, 14.0, .Bold, WHITE, 1.0)
@@ -238,7 +241,7 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
     if a.library.songs.is_empty() {
         let y = menu_middle(r) + (if a.opened { 170.0 } else { 270.0 })
         c.print("No maps yet", P { x: r.w / 2.0, y }, 26.0, .Bold, WHITE, 0.5)
-        c.print("Drop an .osz file here or press add map. Maps are at osu.ppy.sh/beatmapsets", P { x: r.w / 2.0, y: y + 32.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.5)
+        c.print("Press browse to find some, or drop an .osz file here", P { x: r.w / 2.0, y: y + 32.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.5)
         c.print("If you have osu!, drop its folder here or choose it in the settings", P { x: r.w / 2.0, y: y + 54.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.5)
     } else {
         let song = a.library.songs[a.song]

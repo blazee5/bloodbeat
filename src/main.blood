@@ -9,7 +9,7 @@ fn give_up(text: str, shown: bool) -> u8 needs { Mac, std.sys.Stdio } {
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, Mac } {
+    provide { std.sys.Host, std.tasks.PoolTasks, Mac } {
         if std.os.args().contains("--version") {
             std.sys.Stdio.write_out("bloosu $VERSION\n") catch { std.sys.IoError { .. } => {} }
             return 0

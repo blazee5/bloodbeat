@@ -1,0 +1,244 @@
+namespace bloosu
+
+const SWIFT: u64 = 3
+const HEAVY: u64 = 2
+const CROWDED: u64 = 900
+const QUEUES: u64 = 5
+
+pub struct Trip { id: u64, title: str, file: str }
+
+pub enum Chore {
+    Hunt(u64, str)
+    Covers(Vec<u64>)
+    Voice(u64)
+    Face(u64, str)
+    Fetch(Trip)
+    Enter(u64, Pass, str)
+    Greet(u64, Member)
+    Leave(Pass)
+    Climb(Pass, Quest)
+    Faces(Vec<(u64, str)>)
+}
+
+pub enum News {
+    Found(u64, Vec<Offer>, u64)
+    Lost(u64, Snag)
+    Drawn(Vec<(u64, bool)>)
+    Voiced(u64, bool)
+    Faced
+    Brought(u64, Vec<Song>, str)
+    Spoiled(u64, Snag)
+    Ready(u64)
+    Heard(u64)
+    Welcome(u64, Member)
+    Shut(u64, Snag)
+    Climbed(Quest, u64, Ladder)
+    Slipped(Quest, Snag)
+    Seen(Vec<u64>)
+    Bare
+}
+
+pub struct Wire {
+    stop: std.sync.Atomic<bool>
+    turn: std.sync.Atomic<u64>
+    home: str
+    larder: str
+    mirror: str = MIRROR
+    site: str = SITE
+    usher: str = USHER
+    pace: u64 = 150
+}
+
+pub fn Wire.new(home: str, larder: str) -> Wire { Wire { stop: std.sync.Atomic.new(false), turn: std.sync.Atomic.new(0u64), home: home.clone(), larder: larder.clone() } }
+
+pub fn larder_of() -> str needs { std.sys.Env } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    if std.os.target() is .MacOs { "$home/Library/Caches/Bloosu" } else { "${std.sys.cache_dir() ?? std.sys.temp_dir()}/bloosu" }
+}
+
+pub fn cover_file(larder: str, id: u64) -> str { "$larder/$id.jpg" }
+
+pub fn voice_file(larder: str, id: u64) -> str { "$larder/$id.mp3" }
+
+pub fn face_file(larder: str, player: u64) -> str { "$larder/player-$player" }
+
+pub fn crate_file(larder: str, id: u64) -> str { "$larder/$id.osz" }
+
+fn on_disk(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) catch { std.sys.IoError { .. } => false } }
+
+fn drop_file(path: str) needs { std.sys.Fs } { let _ = try std.sys.Fs.remove_tree(path) }
+
+fn Wire.gather(w: Wire, pairs: Vec<(str, str)>) needs { std.sys.Fs, std.sys.Process } fails { Snag } {
+    std.sys.Fs.make_dir_all(w.larder) catch { std.sys.IoError { .. } => fail .Disk }
+    let letters = [Letter { url: url.clone(), to: "$to.part" } for (url, to) in pairs]
+    let end = try send(envelope(letters, BRIEF), w.stop)
+    for (_, to) in pairs { if on_disk("$to.part") { std.sys.Fs.rename("$to.part", to) catch { std.sys.IoError { .. } => fail .Disk } } }
+    if pairs.len() == 1 { let _ = end? }
+}
+
+fn Wire.fetch(w: Wire, e: Trip) -> (Vec<Song>, str) needs { std.sys.Fs, std.sys.Process } fails { Snag } {
+    let file = crate_file(w.larder, e.id)
+    let head = "$file.head"
+    defer {
+        drop_file(file)
+        drop_file(head)
+    }
+    std.sys.Fs.make_dir_all(w.larder) catch { std.sys.IoError { .. } => fail .Disk }
+    let _ = send(envelope([Letter { url: "${w.mirror}/api/d/${e.id}", to: file.clone(), head: head.clone() }], LONG_PATIENCE), w.stop)?
+    let named = "${w.larder}/${e.file}.osz"
+    std.sys.Fs.rename(file, named) catch { std.sys.IoError { .. } => fail .Disk }
+    defer { drop_file(named) }
+    let dir = unpack(named, "${folder(w.home)}/Songs") catch {
+        std.sys.IoError { .. } => fail .Disk
+        _ => fail .Damaged
+    }
+    let songs = read_folder(dir)
+    if songs.is_empty() {
+        drop_file(dir)
+        fail .Damaged
+    }
+    (songs, dir)
+}
+
+fn Wire.ask_player(w: Wire, p: Pass) -> Player needs { std.sys.Process } fails { Snag } {
+    let text = send(envelope([Letter { url: "${w.site}/api/v2/me", pass: p.token.clone() }], BRIEF), w.stop)?
+    read_player(text) catch { std.json.Bad { .. } => fail .Damaged }
+}
+
+fn Wire.trade_for(w: Wire, turn: u64, p: Pass, fields: Vec<(str, str)>) -> Pass needs { std.sys.Clock, std.sys.Process, std.tasks.Tasks } fails { Snag } {
+    let url = if p.shared() { "${w.usher}/token" } else { "${w.site}/oauth/token" }
+    let ask = envelope([Letter { url, fields: fields.clone() }], BRIEF)
+    for i in 1..=QUEUES {
+        let text = send(ask, w.stop) catch {
+            Snag.Busy if i < QUEUES => {
+                w.stand(turn)?
+                continue
+            }
+            e => fail e
+        }
+        return read_pass(p, text, now_in_seconds()) catch { std.json.Bad { .. } => fail .Damaged }
+    }
+    fail .Busy
+}
+
+fn Wire.stand(w: Wire, turn: u64) needs { std.tasks.Tasks } fails { Snag } {
+    for _ in 0..w.pace {
+        if w.stop.load(.Acquire) || w.turn.load(.Acquire) != turn { fail .Stopped }
+        nap()
+    }
+}
+
+fn now_in_seconds() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1000000000 }
+
+fn Wire.remember(w: Wire, turn: u64, m: Member) -> News needs { std.sys.Fs } {
+    if w.turn.load(.Acquire) != turn { return .Shut(turn, .Stopped) }
+    keep_member(w.home, m) catch { std.sys.IoError { .. } => return .Shut(turn, .Disk) }
+    .Welcome(turn, m.clone())
+}
+
+fn Wire.enter(w: Wire, turn: u64, pass: Pass, proof: str, news: std.sync.Channel<News>) -> Member needs { std.sys.Clock, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Snag } {
+    let door = wait_door(PORT)?
+    let _ = news.try_send(.Ready(turn))
+    let code = try answer_door(door, sealed(proof)) { !w.stop.load(.Acquire) && w.turn.load(.Acquire) == turn }
+    std.sys.Net.close_quiet(move door)
+    let fields = trade(pass, "authorization_code", "code", code?)
+    fields.push(("redirect_uri", callback()))
+    fields.push(("code_verifier", proof.clone()))
+    let _ = news.try_send(.Heard(turn))
+    let mine = w.trade_for(turn, pass, fields)?
+    let player = w.ask_player(mine)?
+    Member { pass: mine, player }
+}
+
+fn Wire.renewed(w: Wire, turn: u64, m: Member) -> Member needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { Snag } {
+    let next = Member { pass: w.trade_for(turn, m.pass, trade(m.pass, "refresh_token", "refresh_token", m.pass.renew))?, player: m.player.clone() }
+    if w.turn.load(.Acquire) == turn { keep_member(w.home, next) catch { std.sys.IoError { .. } => fail .Disk } }
+    next
+}
+
+fn Wire.greet(w: Wire, turn: u64, m: Member) -> Member needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { Snag } {
+    let mine = m.clone()
+    let fresh = mine.pass.until - now_in_seconds() < SOON
+    if fresh { mine = w.renewed(turn, mine)? }
+    mine.player = w.ask_player(mine.pass) catch {
+        Snag.Refused if !fresh => {
+            mine = w.renewed(turn, mine)?
+            w.ask_player(mine.pass)?
+        }
+        e => fail e
+    }
+    mine
+}
+
+fn Wire.climb(w: Wire, p: Pass, q: Quest) -> (u64, Ladder) needs { std.sys.Process } fails { Snag } {
+    let id = q.id
+    if id == 0 {
+        let told = send(envelope([Letter { url: "${w.site}/api/v2/beatmaps/lookup?checksum=${q.chart}", pass: p.token.clone() }], BRIEF), w.stop)?
+        let (found, listed) = read_listing(told) catch { std.json.Bad { .. } => fail .Damaged }
+        if !listed { return (found, Ladder { listed: false }) }
+        id = found
+    }
+    let text = send(envelope([Letter { url: q.url(w.site, id), pass: p.token.clone(), api: SCORES_API.clone() }], BRIEF), w.stop)?
+    (id, read_ladder(text, q) catch { std.json.Bad { .. } => fail .Damaged })
+}
+
+fn Wire.do(w: Wire, ask: Chore, news: std.sync.Channel<News>) -> News needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } {
+    match ask {
+        .Hunt(turn, url) => {
+            let text = send(envelope([Letter { url: url.clone() }], BRIEF), w.stop) catch { e => return .Lost(turn, e) }
+            let (offers, seen) = read_offers(text) catch { std.json.Bad { .. } => return .Lost(turn, .Damaged) }
+            .Found(turn, offers, seen)
+        }
+        .Covers(ids) => {
+            let missing = [("$COVERS/$id/covers/card@2x.jpg", cover_file(w.larder, id)) for id in ids if !on_disk(cover_file(w.larder, id))]
+            if !missing.is_empty() { let _ = try w.gather(missing) }
+            .Drawn([(id, on_disk(cover_file(w.larder, id))) for id in ids])
+        }
+        .Voice(id) => {
+            let file = voice_file(w.larder, id)
+            if !on_disk(file) { let _ = try w.gather([("$VOICES/$id.mp3", file.clone())]) }
+            .Voiced(id, on_disk(file))
+        }
+        .Face(id, url) => {
+            if url.starts_with("https://") { let _ = try w.gather([(url.clone(), face_file(w.larder, id))]) }
+            .Faced
+        }
+        .Fetch(e) => {
+            let (songs, dir) = w.fetch(e) catch { s => return .Spoiled(e.id, s) }
+            .Brought(e.id, songs, dir)
+        }
+        .Enter(turn, pass, proof) => {
+            let m = w.enter(turn, pass, proof, news) catch { s => return .Shut(turn, s) }
+            w.remember(turn, m)
+        }
+        .Greet(turn, m) => {
+            let mine = w.greet(turn, m) catch { s => return .Shut(turn, s) }
+            w.remember(turn, mine)
+        }
+        .Leave(pass) => {
+            let _ = try send(envelope([Letter { url: "${w.site}/api/v2/oauth/tokens/current", pass: pass.token.clone(), verb: "DELETE" }], BRIEF), w.stop)
+            .Bare
+        }
+        .Faces(all) => {
+            let missing = [(url.clone(), face_file(w.larder, id)) for (id, url) in all if url.starts_with("https://") && !on_disk(face_file(w.larder, id))]
+            if !missing.is_empty() { let _ = try w.gather(missing) }
+            .Seen([id for (id, _) in all if on_disk(face_file(w.larder, id))])
+        }
+        .Climb(pass, q) => {
+            let (id, ladder) = w.climb(pass, q) catch { s => return .Slipped(q.clone(), s) }
+            .Climbed(q.clone(), id, ladder)
+        }
+    }
+}
+
+pub fn Wire.serve(w: Wire, asks: std.sync.Channel<Chore>, news: std.sync.Channel<News>) needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } {
+    loop {
+        let ask = asks.recv() catch { std.sync.ChannelClosed => return }
+        let _ = news.try_send(w.do(ask, news))
+    }
+}
+
+pub fn Wire.tidy(w: Wire) needs { std.sys.Fs } {
+    let all = std.sys.Fs.list(w.larder) catch { std.sys.IoError { .. } => return }
+    if all.len() > CROWDED { drop_file(w.larder) }
+}

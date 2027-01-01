@@ -1,0 +1,42 @@
+namespace bloosu
+
+const ANSWER: str = r#"[
+ {"id":39804,"title":"FREEDOM DiVE","title_unicode":"FREEDOM DiVE↓","artist":"xi","creator":"Nakagawa-Kanon","status":"approved","bpm":222.22,"play_count":1000,"favourite_count":7,"video":false,"storyboard":true,"nsfw":false,"hype":null,"ranked_date":"2012-06-23T17:21:29Z","last_updated":"2012-06-20T00:00:00Z","covers":{"card":"https://example.com/a.jpg"},
+  "beatmaps":[{"id":129891,"version":"FOUR DIMENSIONS","mode_int":0,"difficulty_rating":7.5,"checksum":"da8aae79c8f3306b5d65ec951874a7fb","total_length":258,"cs":4,"ar":9,"accuracy":8,"drain":6,"count_circles":1646,"count_sliders":334,"count_spinners":3,"max_combo":null},
+              {"id":126645,"version":"Another","mode_int":0,"difficulty_rating":5.1,"checksum":null,"total_length":258,"cs":4,"ar":9,"accuracy":7,"drain":6},
+              {"id":126646,"version":"Taiko","mode_int":1,"difficulty_rating":1.0,"checksum":"x","total_length":258}]},
+ {"id":5,"title":"Drums","artist":"a","creator":"b","status":"ranked","bpm":100,"play_count":0,"favourite_count":0,"ranked_date":null,"last_updated":"2026-12-31T22:35:37Z","beatmaps":[{"version":"Oni","mode_int":1,"difficulty_rating":3}]}
+]"#
+
+test "an answer of the mirror keeps the levels Bloosu can play, the easiest first" {
+    let (offers, seen) = read_offers(ANSWER)?
+    assert seen == 2
+    assert offers.len() == 1
+    let o = offers[0]
+    assert o.id == 39804 && o.title == "FREEDOM DiVE" && o.mapper == "Nakagawa-Kanon" && o.story && !o.film
+    assert o.date == 1340472089
+    assert [s.name.clone() for s in o.rungs] == ["Another", "FOUR DIMENSIONS"]
+    assert o.rungs[1].notes == 1983 && o.rungs[1].length == 258000.0
+    assert [s.stars for s in o.rungs] == [5.1, 7.5]
+}
+
+test "an answer that is not a list is refused" {
+    let failed = try read_offers("{\"code\":429}")
+    assert failed.is_err()
+}
+
+test "what is searched for goes into the address safely" {
+    let w = Wish {}
+    assert w.url("https://m", "", 0) == "https://m/api/v2/search?amount=30&offset=0&mode=0&status=1,2&sort=ranked_date:desc"
+    assert Wish { mode: 1, rank: 0, taste: 0 }.url("https://m", " a&b=ё ", 30) == "https://m/api/v2/search?amount=30&offset=30&mode=3&q=a%26b%3D%D1%91"
+}
+
+test "a downloaded map cannot choose where its file goes" {
+    let (offers, _) = read_offers(ANSWER)?
+    let o = offers[0].clone()
+    assert o.file() == "39804 xi - FREEDOM DiVE"
+    o.title = "../../a\\b/c:d"
+    assert o.file() == "39804 xi - .._.._a_b_c_d"
+    o.title = std.text.join(Vec.filled(100, "длинно"), "")
+    assert o.file().len() <= LONGEST_NAME && is_safe(o.file())
+}

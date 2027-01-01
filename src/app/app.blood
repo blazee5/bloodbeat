@@ -4,7 +4,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still }
 
-@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Deeds, Doom, Sure, Radio }
+@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Deeds, Doom, Sure, Radio, Market, Gate }
 
 @derive(Copy, Eq) pub struct Speed { pitch: f64 = 1.0, rate: f64 = 1.0 }
 
@@ -114,7 +114,7 @@ pub struct App {
     opened: bool = false
     lining: bool = false
     more: bool = false
-    rivals: Vec<u64> = []
+    rivals: Vec<Past> = []
     held: bool = false
     fold: Fold = .None
     folded: Fold = .Sort
@@ -165,6 +165,12 @@ pub struct App {
     rung: f64 = 0.0
     awake: f64 = 0.0
     drawn: f64 = 0.0
+    larder: str = ""
+    asks: Vec<Chore> = []
+    market: Market = Market {}
+    crates: Vec<Crate> = []
+    gate: Gate = Gate {}
+    ranks: Ranks = Ranks {}
     loud: Loud = Loud {}
     fresh: Fresh = Fresh {}
     herald: Herald = Herald {}
@@ -821,6 +827,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     if a.screen is .Intro { a.tick_intro(c.room) }
     if a.screen is .Intro | .Menu | .Select {
         a.take_dropped()
+        a.open_parcels()
         a.keep_music()
     }
     a.swell()
@@ -855,6 +862,8 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.tuned.flow(a.passed)
     a.tuned_to.flow(a.passed)
     a.sunk.flow(a.passed)
+    a.mind_market(c.room)
+    a.mind_ranks()
     a.tick_meters()
     a.tell_still()
     if a.screen is .Select { a.dress(c.room) }
@@ -917,6 +926,7 @@ fn App.take_library(mut a: App, move library: Library) needs { Mac, std.sys.Fs }
         }
     }
     if !a.hidden.is_empty() { a.library.songs = spared(a.library.songs, a.hidden) }
+    a.note_owned()
     a.list_bare()
     if !a.library.trouble.is_empty() { a.say(a.library.trouble.clone()) }
 }
@@ -961,7 +971,7 @@ fn App.move_library(mut a: App, roots: Vec<str>, path: str) needs { Mac, std.sys
 fn App.astray(a: App) -> bool { if a.heard is .Some(i) { i != a.song || a.library.songs[i].sound(a.chart) != a.tune } else { true } }
 
 fn App.keep_music(mut a: App) needs { Mac, std.sys.Fs } {
-    if a.library.songs.is_empty() || a.held || a.greets() { return }
+    if a.hums() || a.library.songs.is_empty() || a.held || a.greets() { return }
     let stale = a.astray()
     let mods = if a.screen is .Select && a.settings.mod_music { a.mods } else { Mods {} }
     let speed = Speed { pitch: mods.pitch(mods.rate()), rate: mods.rate() }
@@ -1112,7 +1122,7 @@ fn report() -> str needs { Mac } {
 
 fn App.stir(mut a: App, now: f64) { a.awake = a.awake.max(now + 0.7) }
 
-pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>, brought: Vec<str>, watched: str, measured: bool) needs { Mac, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Broken } {
+pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>, brought: Vec<str>, watched: str, measured: bool) needs { Mac, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { Broken } {
     if Mac.open(1280.0, 800.0) == 0 { fail .NoScreen }
     if Mac.audio_open() == 0 { std.sys.Stdio.eprintln("no sound device, playing without sound") }
     load_sounds()
@@ -1134,20 +1144,46 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     if a.settings.news && ask_version(home) { a.herald.errand = .Number }
     let c = Paint {}
     let t = Touch {}
-    loop {
-        let flags = Mac.wait()
-        if flags & CLOSED != 0 || a.quit { break }
-        if flags & TOUCHED != 0 { a.stir(Mac.now()) }
-        Mac.size(mut c.room)
-        while Mac.event(mut t) != 0 { a.touch(t, c.room) }
-        if flags & TICKED != 0 {
-            a.tick(mut c, Mac.now(), Mac.due())
-            a.look_for_maps(roots)
-            a.hear_version()
-            if a.herald.go { a.upgrade() }
+    let w = Wire.new(home, larder_of())
+    a.larder = w.larder.clone()
+    w.tidy()
+    let me = read_member(home) catch {
+        std.sys.IoError { .. } | std.Malformed { .. } | std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("cannot read ${member_file(home)}, sign in again")
+            Member {}
         }
-        if a.moved.take() is .Some(path) { a.move_library(roots, path) }
     }
+    a.remember_me(me)
+    let (swift, heavy, news) = (std.sync.Channel.new<Chore>(0), std.sync.Channel.new<Chore>(0), std.sync.Channel.new<News>(0))
+    scope {
+        let hands = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
+        for _ in 0..SWIFT { hands.push_linear(fork { w.serve(swift, news) }) }
+        for _ in 0..HEAVY { hands.push_linear(fork { w.serve(heavy, news) }) }
+        loop {
+            let flags = Mac.wait()
+            if flags & CLOSED != 0 || a.quit { break }
+            if flags & TOUCHED != 0 { a.stir(Mac.now()) }
+            Mac.size(mut c.room)
+            while Mac.event(mut t) != 0 { a.touch(t, c.room) }
+            if flags & TICKED != 0 {
+                a.tick(mut c, Mac.now(), Mac.due())
+                a.look_for_maps(roots)
+                a.hear_version()
+                if a.herald.go { a.upgrade() }
+            }
+            if a.moved.take() is .Some(path) { a.move_library(roots, path) }
+            if a.gate.proof.is_empty() { a.gate.proof = fresh_proof() }
+            w.turn.store(a.gate.turn, .Release)
+            a.pass_on(swift, heavy, news)
+        }
+        w.stop.store(true, .Release)
+        swift.close()
+        heavy.close()
+        Vec.drain_with(move hands) { move hand => hand.join_ok() }
+    }
+    swift.release()
+    heavy.release()
+    news.release()
     let full = Mac.full(2) == 1
     if full != a.settings.full || a.loud.unsaved {
         a.settings.full = full

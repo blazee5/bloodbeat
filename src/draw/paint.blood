@@ -59,6 +59,7 @@ extern service Mac {
     fn dropped(mut out: [u8]) -> u64 = "bc_dropped";
     fn pick(folder: u32) = "bc_pick";
     fn visit(url: [u8]) = "bc_visit";
+    fn copy(text: [u8]) = "bc_copy";
     fn yield() = "bc_yield";
     fn full(on: u32) -> u32 = "bc_full";
     fn zoom(k: f32) = "bc_zoom";
