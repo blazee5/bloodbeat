@@ -1,0 +1,220 @@
+namespace bloosu
+
+const SHELF: f32 = 40.0
+const CROWN_PAD: f32 = 3.0
+const CROWN_TONE: u32 = 0xFF1A1516
+const CROWN_DEEP: u32 = 0xFF231B1D
+const CROWN_SHADE: f32 = 80.0
+const CHOSEN_RULE: u32 = 0xFF00FFAA
+const DIAL: f32 = 11.0
+const RULES: [(bool, str, u32, str); 2] = [(false, "osu!", ICON_RING, "Ctrl+1"), (true, "osu!mania", ICON_LANES, "Ctrl+4")]
+
+@derive(Copy, Eq) enum Watch { Full, Running, Digital, Analog }
+
+fn face_of(clock: u64) -> Watch {
+    match clock {
+        0 => .Full,
+        1 => .Running,
+        2 => .Digital,
+        _ => .Analog,
+    }
+}
+
+fn App.crowned(a: App) -> bool {
+    if a.retro() || a.uncrowned { return false }
+    match a.screen {
+        .Intro | .Play => false,
+        .Menu => a.opened,
+        _ => true,
+    }
+}
+
+fn App.crop(mut a: App, mut c: Paint) {
+    let brow = (SHELF * a.flow.crown * c.room.scale).round() / c.room.scale
+    c.low = brow
+    c.room.h -= brow
+    let moved = a.brow - brow
+    a.pointer.y += moved
+    a.rest.y += moved
+    a.palm.from.y += moved
+    a.brow = brow
+}
+
+fn App.may_rule(a: App) -> bool { a.screen is .Menu | .Select }
+
+fn clock_wide(face: Watch) -> f32 {
+    match face {
+        .Full => 122.0,
+        .Running | .Digital => 95.0,
+        .Analog => DIAL * 2.0 + 26.0,
+    }
+}
+
+fn App.crown_spots(a: App, r: Room) -> Vec<Button> {
+    let clock = clock_wide(face_of(a.settings.clock))
+    let out = [
+        Button { id: SPOT_GEAR, area: Area { x: r.pad, y: -SHELF, w: 56.0, h: SHELF }, lean: false },
+        Button { id: SPOT_HOME, area: Area { x: r.pad + 56.0, y: -SHELF, w: 56.0, h: SHELF }, lean: false },
+        Button { id: SPOT_NOTE, area: Area { x: r.w - clock - 59.0, y: -SHELF, w: 59.0, h: SHELF }, lean: false },
+        Button { id: SPOT_CLOCK, area: Area { x: r.w - clock, y: -SHELF, w: clock, h: SHELF }, lean: false },
+    ]
+    for i in 0..RULES.len() { out.push(Button { id: SPOT_RULE + i, area: Area { x: r.pad + 112.0 + i.to_f32() * SHELF, y: -SHELF, w: SHELF, h: SHELF }, lean: false }) }
+    out
+}
+
+fn App.on_crown(a: App) -> bool { a.brow > 0.0 && a.pointer.y < 0.0 && a.crowned() }
+
+fn App.crown_at(a: App, r: Room) -> Option<u64> {
+    for s in a.crown_spots(r) { if s.area.holds(a.pointer) { return .Some(s.id) } }
+    .None
+}
+
+fn App.choose_rule(mut a: App, falls: bool, r: Room) needs { Mac, std.sys.Fs } {
+    if !a.may_rule() || a.falls() == falls { return }
+    if !(a.panel is .None | .Mods | .Options | .Radio) { a.panel = .None }
+    a.flip_mode()
+    if a.turns().is_empty() { a.tuning = false }
+    if a.panel is .Mods { a.row = if a.probing() { a.best_mod() } else { std.u64.MAX } }
+    if a.panel is .Radio { a.look_up("", r) }
+}
+
+fn App.go_home(mut a: App) needs { Mac } {
+    a.panel = .None
+    if !(a.screen is .Menu) { a.go(.Menu) }
+}
+
+fn App.do_crown(mut a: App, id: u64, r: Room) needs { Mac, std.sys.Fs } {
+    a.hinted = id
+    match id {
+        SPOT_GEAR => a.toggle_panel(.Options),
+        SPOT_HOME => a.go_home(),
+        SPOT_NOTE => if a.may_rule() { a.toggle_radio(r) },
+        SPOT_CLOCK => {
+            a.settings.clock = (a.settings.clock + 1) % 4
+            a.keep()
+        }
+        _ => a.choose_rule(RULES[id - SPOT_RULE].0, r),
+    }
+}
+
+fn App.touch_crown(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    if a.hinted != NOWHERE && t.kind == MOVED && (!a.on_crown() || a.crown_at(r) != .Some(a.hinted)) { a.hinted = NOWHERE }
+    if t.kind != PRESSED || t.code < MOUSE || !a.on_crown() { return false }
+    if t.code == MOUSE && a.crown_at(r) is .Some(id) { a.do_crown(id, r) }
+    true
+}
+
+fn App.shade_crown(mut a: App) {
+    a.flow.crown = glide(a.flow.crown, on(a.crowned()), a.passed, 0.09)
+    a.flow.shade = glide(a.flow.shade, on(a.on_crown()), a.passed, if a.on_crown() { 0.45 } else { 0.05 })
+    let goal: f32 = 0.0
+    for i in 0..RULES.len() { if RULES[i].0 == a.falls() { goal = i.to_f32() } }
+    a.flow.rule = glide(a.flow.rule, goal, a.passed, 0.08)
+}
+
+fn told_spot(id: u64) -> (str, str, str) {
+    match id {
+        SPOT_GEAR => ("settings", "change the way Bloosu behaves", "Ctrl+O"),
+        SPOT_HOME => ("home", "return to the main menu", "Alt+Home"),
+        SPOT_NOTE => ("now playing", "manage the currently playing track", "F6"),
+        SPOT_CLOCK => ("", "", ""),
+        _ => (RULES[id - SPOT_RULE].1.clone(), "play some ${RULES[id - SPOT_RULE].1}", RULES[id - SPOT_RULE].3.clone()),
+    }
+}
+
+fn App.draw_hint(a: App, mut c: Paint, spot: Button) needs { Mac } {
+    let k = if a.hinted == spot.id { 0.0 } else { a.warm[spot.id] }
+    let (title, about, key) = told_spot(spot.id)
+    if k <= 0.01 || title.is_empty() { return }
+    let veil = c.veil
+    c.veil = veil * k
+    let right = spot.id == SPOT_NOTE
+    let wide = measure(key, 11.0, .Bold) + 12.0
+    let x = if right { spot.area.x + spot.area.w - 5.0 } else { spot.area.x + 5.0 }
+    let from = if right { x - wide } else { x + measure(about, 15.0, .Plain) + 7.0 }
+    c.print(title, P { x, y: 19.0 }, 22.0, .Bold, WHITE, if right { 1.0 } else { 0.0 })
+    c.print(about, P { x: if right { from - 7.0 } else { x }, y: 42.0 }, 15.0, .Plain, WHITE, if right { 1.0 } else { 0.0 })
+    c.plate(Area { x: from, y: 33.0, w: wide, h: 18.0 }, 4.0, 0x50FFFFFF)
+    c.write(key, P { x: from + wide / 2.0, y: 42.0 }, 11.0, .Bold, WHITE, 0.5)
+    c.veil = veil
+}
+
+fn Paint.ticking(mut c: Paint, text: str, at: P, size: f32, weight: Weight, tone: u32) needs { Mac } {
+    let cell = measure("0", size, weight)
+    let x = at.x
+    for code in text.chars() {
+        let one = ""
+        std.text.push_scalar(mut one, code)
+        let wide = if one == ":" { cell * 0.5 } else { cell }
+        c.write(one, P { x: x + wide / 2.0, y: at.y }, size, weight, tone, 0.5)
+        x += wide
+    }
+}
+
+fn Paint.pointed(mut c: Paint, at: P, turn: f64, from: f32, long: f32, width: f32, tone: u32) {
+    let angle = (turn * std.f64.TAU - std.f64.PI / 2.0).to_f32()
+    c.bar(at, angle, from, long, width, tone)
+}
+
+fn App.draw_clock(a: App, mut c: Paint, box: Area) needs { Mac } {
+    let face = face_of(a.settings.clock)
+    let day = (Mac.wall() + Mac.zone()) % 86400
+    let gone = (a.now - a.born).max(0.0).to_i64()
+    let y = box.y + box.h / 2.0
+    let x = box.x + 13.0
+    if face is .Full | .Analog {
+        let at = P { x: x + DIAL, y }
+        let second = (day % 60).to_f64() / 60.0
+        let minute = ((day / 60 % 60).to_f64() + second) / 60.0
+        c.ring(at, DIAL, 2.0, WHITE)
+        c.pointed(at, ((day / 3600 % 12).to_f64() + minute) / 12.0, 0.0, 5.5, 2.2, WHITE)
+        c.pointed(at, minute, 0.0, 8.5, 2.2, WHITE)
+        c.pointed(at, second, -3.0, 11.0, 1.4, TIP_TONE)
+        c.disc(at, 1.4, TIP_TONE)
+        x += DIAL * 2.0 + 5.0
+    }
+    if face is .Analog { return }
+    let up: f32 = if face is .Digital { 0.0 } else { -6.0 }
+    c.ticking("${two(day / 3600)}:${two(day / 60 % 60)}:${two(day % 60)}", P { x, y: y + up }, 15.0, .Plain, WHITE)
+    if face is .Digital { return }
+    c.write("running", P { x, y: y + 8.5 }, 9.5, .Bold, TIP_TONE, 0.0)
+    c.ticking("${two(gone / 3600)}:${two(gone / 60 % 60)}:${two(gone % 60)}", P { x: x + measure("running ", 9.5, .Bold), y: y + 8.5 }, 9.5, .Bold, TIP_TONE)
+}
+
+fn App.draw_crown(a: App, mut c: Paint) needs { Mac } {
+    if a.brow <= 0.0 { return }
+    let r = c.room
+    let veil = c.veil
+    c.ramp(Area { x: 0.0, y: 0.0, w: r.w, h: CROWN_SHADE }, 0.0, faded(0xB2000000, a.flow.shade), 0, false, 0.0)
+    c.plate(Area { x: 0.0, y: -SHELF, w: r.w, h: SHELF }, 0.0, CROWN_TONE)
+    let may: f32 = if a.may_rule() { 1.0 } else { 0.5 }
+    c.plate(Area { x: r.pad + 112.0, y: -SHELF, w: SHELF * RULES.len().to_f32(), h: SHELF }, 0.0, CROWN_DEEP)
+    for s in a.crown_spots(r) {
+        let plate = s.area.inset(CROWN_PAD)
+        let open = (s.id == SPOT_GEAR && a.panel is .Options) || (s.id == SPOT_NOTE && a.panel is .Radio)
+        let rule = s.id >= SPOT_RULE
+        let near: f32 = a.warm[s.id] * (if rule || s.id == SPOT_NOTE { may } else { 1.0 })
+        c.plate(plate, 6.0, faded(WHITE, (0.2 * near).max(if open { 0.36 } else { 0.0 }) + 0.35 * a.heat(s.id).flash))
+        let at = P { x: s.area.x + s.area.w / 2.0, y: s.area.y + s.area.h / 2.0 }
+        match s.id {
+            SPOT_GEAR => c.icon(ICON_GEAR, at, 20.0, WHITE),
+            SPOT_HOME => c.icon(ICON_HOME, at, 20.0, WHITE),
+            SPOT_CLOCK => a.draw_clock(mut c, s.area),
+            SPOT_NOTE => {
+                let left = s.area.x + 13.0
+                c.icon(ICON_NOTE, P { x: left + 10.0, y: at.y }, 20.0, faded(WHITE, may * (if a.held { 0.5 } else { 1.0 })))
+                let bar = Area { x: left + 27.5, y: at.y - 10.0, w: 3.0, h: 20.0 }
+                let tall = bar.h * a.settings.master.to_f32().clamp(0.0, 1.0)
+                c.plate(bar, 1.5, 0x40FFFFFF)
+                c.plate(Area { x: bar.x, y: bar.y + bar.h - tall, w: bar.w, h: tall }, 1.5, WHITE)
+            }
+            _ => {
+                let one = RULES[s.id - SPOT_RULE]
+                c.icon(one.2, P { x: at.x, y: at.y - 1.0 }, 20.0, faded(if one.0 == a.falls() { CHOSEN_RULE } else { WHITE }, may))
+            }
+        }
+    }
+    c.plate(Area { x: r.pad + 112.0 + a.flow.rule * SHELF + 11.0, y: -4.0, w: 18.0, h: 3.0 }, 1.5, faded(WHITE, may))
+    for s in a.crown_spots(r) { a.draw_hint(mut c, s) }
+    c.veil = veil
+}

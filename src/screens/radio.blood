@@ -12,7 +12,7 @@ const GOLD: u32 = 0xFFFFCC22
 
 fn App.radio_area(a: App, r: Room) -> Area {
     let s = r.sheet()
-    if a.retro() { s.area(s.w - 470.0, 88.0, 460.0, JUMP_HEAD) } else { Area { x: r.w - RADIO.2 - RADIO.0, y: RADIO.2 + (if a.screen is .Menu { SHELF } else { 0.0 }), w: RADIO.0, h: RADIO.1 } }
+    if a.retro() { s.area(s.w - 470.0, 88.0, 460.0, JUMP_HEAD) } else { Area { x: r.w - RADIO.2 - RADIO.0, y: RADIO.2, w: RADIO.0, h: RADIO.1 } }
 }
 
 fn App.tune_line(a: App) -> f32 { if a.retro() { 30.0 * a.grow } else { TUNE_LINE } }

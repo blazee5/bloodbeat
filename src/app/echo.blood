@@ -55,6 +55,7 @@ fn App.ring_out(mut a: App, id: u32) needs { Mac } {
 
 fn App.touching(a: App, r: Room) -> u64 {
     if a.meter_at(r) is .Some(_) { return NOWHERE }
+    if a.on_crown() { return a.crown_at(r) ?? NOWHERE }
     if a.screen is .Load { return if a.side_at(r) is .Some(s) { DRAG_ASIDE + s.handle.code() } else { NOWHERE } }
     if a.panel is .Mods && !a.retro() { if a.preset_heat(r) is .Some(id) { return id } }
     if a.spot_at(r) is .Some(id) { return id }

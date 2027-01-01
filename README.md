@@ -71,6 +71,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
 - the whole interface in the layout of osu!stable, from the main menu and the options to the score and the pause during
   play, with the pictures of your skin or two flat colour sets: Settings → Menus
+- the bar of osu!lazer at the top of its look: settings, the main menu, the mode, now playing and a clock with four faces that
+  a click changes; it hides while you play, and Ctrl+T hides it everywhere
 - an intro when the game starts, as in osu!: triangles in the lazer look, the welcome screen in the stable look; any key or
   click goes on to the menu, Settings → Menus → Intro picks one of them for both looks, and Settings → Audio → Interface
   voices turns the voice off
@@ -155,7 +157,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | F2, or Shift+F2 | random song, or back to the one before it |
 | F3 | what to do with the map: collections, hide or delete it, clear its scores |
 | F4 | settings |
-| F5, or Ctrl+1 and Ctrl+4 | standard or mania maps |
+| F5, or Ctrl+1 and Ctrl+4 | standard or mania maps; the last two also in the menu of the lazer look |
 | F6 | now playing and the list of songs |
 | click + or − at a collection | add or remove the chosen difficulty |
 | right click there | add or remove the whole song |
@@ -171,6 +173,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | Alt and the mouse wheel | volume, also over a list |
 | F12 | save a screenshot |
 | Ctrl+O | settings |
+| in the lazer look: Ctrl+T | hide or show the bar at the top |
 | Ctrl+Shift+R | a random skin |
 | Ctrl+Shift+E and Ctrl+Shift+T | previous and next skin |
 | Ctrl+F4 | no sound, and back |

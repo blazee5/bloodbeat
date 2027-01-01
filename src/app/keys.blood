@@ -66,7 +66,7 @@ fn App.touch_keys(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs
         return true
     }
     if with == ALT && t.code == HOME {
-        if idle || a.screen is .Load { a.go(.Menu) }
+        if idle || a.screen is .Load { a.go_home() }
         return true
     }
     if t.code == F6 && a.screen is .Menu | .Select && a.panel is .None | .Radio {
@@ -74,7 +74,15 @@ fn App.touch_keys(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs
         return true
     }
     if with == CTRL && t.code == KEY_O {
-        if a.screen is .Menu | .Select { a.toggle_panel(.Options) }
+        if a.screen is .Menu | .Select || (!a.retro() && a.screen is .Load | .Results) { a.toggle_panel(.Options) }
+        return true
+    }
+    if with == CTRL && t.code == KEY_T && !a.retro() && (idle || a.screen is .Load) {
+        a.uncrowned = !a.uncrowned
+        return true
+    }
+    if with == CTRL && (t.code == KEY_ONE || t.code == KEY_FOUR) && a.screen is .Menu {
+        a.choose_rule(t.code == KEY_FOUR, r)
         return true
     }
     false

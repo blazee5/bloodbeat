@@ -88,7 +88,7 @@ fn App.listen(mut a: App) needs { Mac } {
 
 fn App.carry_mark(mut a: App, r: Room) {
     let (x, y, d): (f32, f32, f32) = match a.screen {
-        .Menu => if a.retro() { (r.w / 2.0 + (if a.opened { COOKIE.0 * a.grow } else { 0.0 }), r.h / 2.0, COOKIE.1 * a.grow) } else if a.opened { (r.w / 2.0 - 188.0, r.h / 2.0 + 18.0, 262.0) } else { (r.w / 2.0, r.h / 2.0 + 18.0, 470.0) },
+        .Menu => if a.retro() { (r.w / 2.0 + (if a.opened { COOKIE.0 * a.grow } else { 0.0 }), r.h / 2.0, COOKIE.1 * a.grow) } else if a.opened { (r.w / 2.0 - 188.0, r.h / 2.0, 262.0) } else { (r.w / 2.0, r.h / 2.0, 470.0) },
         .Select => if a.retro() { (r.w - 67.0 * a.grow, r.h - 46.0 * a.grow, 200.0 * a.grow) } else { (r.w - 78.0, r.h - 66.0, 178.0) },
         .Load => (r.w / 2.0, r.h / 2.0 - 235.0, 150.0),
         _ => (r.w / 2.0, r.h + 160.0, 120.0),
