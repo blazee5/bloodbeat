@@ -162,7 +162,7 @@ const KNOBS: [Knob; 75] = [
     Knob { part: 8, id: .Lean, name: "Background parallax", dial: .Slide(0.0, 2.0, 0.01, .Percent) },
     Knob { part: 8, id: .LeanTo, name: "Direction of the parallax", dial: .Words("against the mouse|with the mouse") },
     Knob { part: 8, id: .Soft, name: "Blurred background in song select, lazer look", dial: .Flag },
-    Knob { part: 8, id: .News, name: "Tell about new versions of Bloosu", dial: .Flag },
+    Knob { part: 8, id: .News, name: "Download new versions of Bloosu", dial: .Flag },
     Knob { part: 9, id: .Folder, name: "osu! folder", dial: .Folder },
 ]
 

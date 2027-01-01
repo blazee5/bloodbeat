@@ -1,0 +1,84 @@
+namespace bloosu
+
+const TRIAL_KEY: str = "d55daa060fcc16697ef4d1141c729dda414d25e772c8f3bf02408f46be04ebf6"
+const TRIAL_LIST: str = """
+bloosu 0.11.0
+6818342 0000000000000000000000000000000000000000000000000000000000000001 Bloosu-0.11.0-linux-x64.tar.gz
+5158018 0000000000000000000000000000000000000000000000000000000000000002 Bloosu-0.11.0-macos-arm64.dmg
+7575045 0000000000000000000000000000000000000000000000000000000000000003 Bloosu-0.11.0-windows-x64.zip
+
+"""
+const TRIAL_SEAL: str = "4e4d33a052529b22d84a47c1dee8a3481d1b15025f1636b7e13abcb2809a90a8d93eee7633dcb7388c93877143af5b7adb1e322dc02f30a40494f01ebb20ae04"
+
+fn trial_list() -> str { "${TRIAL_LIST.trim()}\nsigned $TRIAL_SEAL\n" }
+
+test "a list signed with our key names the file of each system" {
+    for (os, name, size) in [(std.os.Os.Linux, "Bloosu-0.11.0-linux-x64.tar.gz", 6818342u64), (std.os.Os.MacOs, "Bloosu-0.11.0-macos-arm64.dmg", 5158018), (std.os.Os.Windows, "Bloosu-0.11.0-windows-x64.zip", 7575045)] {
+        let .Some(p) = read_parcel(trial_list(), TRIAL_KEY, ending_for(os)) else { assert false }
+        assert p.version == "0.11.0" && p.name == name && p.size == size && p.hash.len() == 64
+    }
+}
+
+test "a list that was changed, cut or signed by someone else is refused" {
+    let ending = ending_for(.Linux)
+    assert read_parcel(trial_list().replace("0.11.0", "0.12.0"), TRIAL_KEY, ending) is .None
+    assert read_parcel(trial_list().replace("000001", "000009"), TRIAL_KEY, ending) is .None
+    assert read_parcel(trial_list().replace("6818342", "6818343"), TRIAL_KEY, ending) is .None
+    assert read_parcel("${trial_list()}1 2 3\n", TRIAL_KEY, ending) is .None
+    assert read_parcel(trial_list(), RELEASE_KEY, ending) is .None
+    assert read_parcel(TRIAL_LIST.trim(), TRIAL_KEY, ending) is .None
+    let whole = trial_list()
+    for n in 0..whole.len() - 1 { assert read_parcel(whole[..n], TRIAL_KEY, ending) is .None }
+    assert read_parcel(whole, TRIAL_KEY, "amiga.lha") is .None
+}
+
+test "what is replaced is the app on a Mac and the program elsewhere" {
+    assert replaced_by("/Applications/Bloosu.app/Contents/MacOS/bloosu", .MacOs) == .Some("/Applications/Bloosu.app")
+    assert replaced_by("/work/build/bloosu", .MacOs) is .None
+    assert replaced_by("/Volumes/Bloosu/Bloosu.app/Contents/MacOS/bloosu", .MacOs) is .None
+    assert replaced_by("/home/me/bloosu-linux-x64/bloosu", .Linux) == .Some("/home/me/bloosu-linux-x64/bloosu")
+    assert replaced_by("/nix/store/abc-bloosu-0.11.0/bin/bloosu", .Linux) is .None
+    assert replaced_by("/usr/bin/bloosu", .Linux) is .None
+    assert replaced_by("C:\\Games\\bloosu.exe", .Windows) == .Some("C:\\Games\\bloosu.exe")
+}
+
+test "the next start gets the chosen library and no opened files" {
+    assert kept_args(["--library", "/osu", "map.osz"]) == ["--library", "/osu"]
+    assert kept_args(["map.osz"]).is_empty()
+    assert kept_args(["--library"]).is_empty()
+    assert kept_args([]).is_empty()
+}
+
+fn lay_text(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.write(path, std.bytes.of_str(text))? }
+
+test "new files take the places of the old ones, and the old ones go at the next start" {
+    provide { std.sys.MemFs } {
+        let home = "/me"
+        std.sys.Fs.make_dir_all(home)?
+        let dir = upgrade_dir(home)
+        std.sys.Fs.make_dir_all(dir)?
+        lay_text("$home/a", "old a")?
+        lay_text("$home/a.new", "new a")?
+        lay_text("$home/b.new", "new b")?
+        swap_all(["$home/a", "$home/b"])?
+        assert std.sys.Fs.read_text("$home/a")? == "new a" && std.sys.Fs.read_text("$home/b")? == "new b"
+        assert std.sys.Fs.read_text("$home/a.old")? == "old a"
+        assert !clear_up(home)
+        lay_text("$dir/old.txt", "$home/a.old\n$home/b.old\n$home/b")?
+        assert clear_up(home)
+        assert !is_there("$home/a.old") && is_there("$home/a") && is_there("$home/b") && !is_there(dir)
+        assert !clear_up(home)
+    }
+}
+
+test "when one file cannot be replaced, all the old ones come back" {
+    provide { std.sys.MemFs } {
+        let home = "/me"
+        std.sys.Fs.make_dir_all(home)?
+        for name in ["a", "b", "c"] { lay_text("$home/$name", "old $name")? }
+        lay_text("$home/a.new", "new a")?
+        lay_text("$home/c.new", "new c")?
+        assert (try swap_all(["$home/a", "$home/b", "$home/c"])) is .Err(_)
+        for name in ["a", "b", "c"] { assert std.sys.Fs.read_text("$home/$name")? == "old $name" }
+    }
+}

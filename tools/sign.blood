@@ -1,0 +1,35 @@
+namespace bloosu.sign
+
+const ENDINGS: [str; 3] = ["linux-x64.tar.gz", "macos-arm64.dmg", "windows-x64.zip"]
+
+fn seal(version: str, dir: str, key: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let seed = std.sys.Fs.read(key)?
+    if seed.len() != 32 {
+        std.sys.Stdio.eprintln("$key is not a key of 32 bytes")
+        return
+    }
+    let list = "bloosu $version\n"
+    for ending in ENDINGS {
+        let name = "Bloosu-$version-$ending"
+        let bytes = std.sys.Fs.read("$dir/$name")?
+        list.push("${bytes.len()} ${std.enc.hex_str(std.crypto.sha256(bytes))} $name\n")
+    }
+    let mark = std.crypto.ed25519_sign_slice(seed, std.bytes.of_str(list))
+    std.sys.Fs.write("$dir/update.txt", std.bytes.of_str("${list}signed ${std.enc.hex_str(mark)}\n"))?
+    std.sys.Stdio.eprintln("signed $dir/update.txt with the key ${std.enc.hex_str(std.crypto.ed25519_public_slice(seed))}")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 3 {
+            std.sys.Stdio.eprintln("sign VERSION DIR KEY")
+            return 2
+        }
+        seal(args[0], args[1], args[2]) catch { std.sys.IoError { path, .. } => {
+            std.sys.Stdio.eprintln("cannot use $path")
+            return 1
+        } }
+        0
+    }
+}

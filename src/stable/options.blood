@@ -3,7 +3,7 @@ namespace bloosu
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
 const OLD_ROWS: [(u64, str, Tweak, str); 73] = [
     (0, "osu! folder", .Folder, "osu! folder"),
-    (0, "Updates", .News, "Tell about new versions of Bloosu"),
+    (0, "Updates", .News, "Download new versions of Bloosu"),
     (0, "Interface", .Style, "Look"),
     (1, "Renderer", .Frames, "Frame limiter"),
     (1, "Renderer", .Fps, "Show FPS counter"),
