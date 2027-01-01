@@ -139,7 +139,7 @@ fn App.draw_quit(a: App, mut c: Paint) needs { Mac } {
     let k = a.flow.quit
     if k <= 0.01 { return }
     let r = c.room
-    let asks = a.sure is .Song | .Clear
+    let asks = a.sure is .Song | .Clear | .Drop
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0xC2000000, k))
     c.veil = k
     c.slide = P { y: (1.0 - k) * -30.0 }

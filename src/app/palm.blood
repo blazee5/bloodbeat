@@ -7,8 +7,8 @@ const HAND_SPINS: f32 = 80.0
 const HAND_FLOATS: f32 = 60.0
 const HAND_IDLE: f64 = 6.0
 const HAND_SLOW: f64 = 16.755
-const HAND_EDGE: [(f32, f32); 3] = [(0.0, 3.8), (-4.2, 15.4), (4.2, 15.4)]
-const HAND_ROUND: f32 = 3.2
+const HAND_EDGE: [(f32, f32); 5] = [(0.0, 4.4), (-5.4, 19.0), (5.4, 19.0), (0.0, 4.4), (0.0, 16.0)]
+const HAND_ROUND: f32 = 3.8
 const HAND_TONE: u32 = 0xFFB3336F
 const HAND_LIT: u32 = 0xFFFF66AB
 const HOLD_WIDE: f32 = 60.0
@@ -95,7 +95,7 @@ fn App.draw_hand(a: App, mut c: Paint) {
     if a.retro() { a.draw_old_hand(mut c) } else {
         let k = a.settings.hand_size.to_f32() * h.size(a.now) * (0.6 + 0.4 * h.veil)
         let turn = h.turn - HAND_LEANS
-        let edge = [a.pointer.plus(P { x: x * k, y: y * k }.rotated(turn)) for (x, y) in [HAND_EDGE[0], HAND_EDGE[1], HAND_EDGE[2], HAND_EDGE[0]]]
+        let edge = [a.pointer.plus(P { x: x * k, y: y * k }.rotated(turn)) for (x, y) in HAND_EDGE]
         c.tube(edge, HAND_ROUND * k, mixed(HAND_TONE, HAND_LIT, h.lit(a.now)), WHITE, 1.4 * k, 1.0)
     }
     c.veil = 1.0

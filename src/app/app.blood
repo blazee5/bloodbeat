@@ -161,6 +161,9 @@ pub struct App {
     hidden: Vec<str> = []
     sure: Deed = .Cancel
     doubt: str = ""
+    of_past: Option<u64> = .None
+    pinned: Option<P> = .None
+    spare_mods: Option<Mods> = .None
     folded_deeds: Vec<Deed> = []
     with: u32 = 0
     gagged: f64 = 0.0
@@ -794,6 +797,11 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.appraise()
     if now >= a.wears_at { a.wear() }
     if a.screen is .Select && now >= a.sifts_at { a.resift() }
+    if a.screen is .Select && a.spare_mods is .Some(m) {
+        a.mods = m
+        a.spare_mods = .None
+        a.peek()
+    }
     a.calm()
     if a.suit.look() { a.stir(now) }
     if a.screen is .Load | .Play { a.play.album.read(now + (gone / 2.0).clamp(READING, 0.2)) }
@@ -854,6 +862,7 @@ fn App.adopt(mut a: App, path: str) { a.moved = .Some(if plain(path).ends_with("
 fn App.take_library(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
     a.library = move library
     a.draws = []
+    a.of_past = .None
     let own = read_own(a.home) catch {
         std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
             a.say("your saved scores cannot be read")

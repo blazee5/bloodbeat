@@ -25,7 +25,7 @@ const TIPS: [str; 20] = [
     "Press Ctrl-Shift-S in play to move and resize every part of the interface.",
     "Press Ctrl-Enter in song select to watch the beatmap played by osu!.",
     "Right click a beatmap in song select to hide it or to put it in a collection.",
-    "Right click a score to take its mods, to save its replay or to delete it.",
+    "Right click a score to take its mods, to watch its replay or to delete it.",
     "Seek in replays by dragging the progress bar or with the left and right arrows.",
     "Press Ctrl and the up or down arrow in song select to change the speed of the song.",
     "Many mods have settings of their own. Press Customise on the mods screen to see them.",

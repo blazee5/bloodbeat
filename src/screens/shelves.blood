@@ -96,9 +96,12 @@ pub fn status_label(status: i64) -> Label {
 pub fn source_label(source: str) -> Label { if source.is_empty() { Label { order: 1, name: "Unsourced" } } else { Label { order: 0, name: source.clone() } } }
 
 fn App.last_of(a: App, c: Chart) -> i64 {
-    let memo = if a.memos.get_view(c.hash) is .Some(m) { m.last } else { 0 }
-    std.num.max(std.num.max(memo, c.played), std.num.max(a.lasts.lookup(c.hash) ?? 0, a.lasts.lookup(c.md5) ?? 0))
+    let (memo, unseen): (i64, i64) = if a.memos.get_view(c.hash) is .Some(m) { (m.last, m.unseen) } else { (0, 0) }
+    let last = std.num.max(std.num.max(memo, c.played), std.num.max(a.lasts.lookup(c.hash) ?? 0, a.lasts.lookup(c.md5) ?? 0))
+    if last > unseen { last } else { 0 }
 }
+
+fn App.last_here(a: App) -> i64 { a.last_of(a.library.songs[a.song].charts[a.chart]) }
 
 fn App.labels(a: App, song: u64, chart: u64) -> Vec<Label> {
     let s = a.library.songs[song]

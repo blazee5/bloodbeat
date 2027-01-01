@@ -208,7 +208,7 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
         SPOT_BACK => if a.panel is .Mods { a.panel = .None } else { a.go(.Menu) },
         SPOT_MODS => a.toggle_panel(.Mods),
         SPOT_RANDOM => if a.with & SHIFT != 0 { a.go_back() } else { a.surprise() },
-        SPOT_OPTIONS => a.toggle_panel(.Deeds),
+        SPOT_OPTIONS => a.show_deeds(),
         SPOT_MORE => {
             a.more = !a.more
             a.row = std.u64.MAX
@@ -341,6 +341,22 @@ fn App.click(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
     }
 }
 
+fn App.ask_here(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    match a.item_at(r) {
+        .Chart(i) => {
+            let (song, chart) = (a.song, a.shown[i])
+            if chart != a.chart { a.land(song, chart, .Some((a.shelf, a.entry))) }
+        }
+        .Song(i) => {
+            let e = a.shelves[a.shelf].entries[i]
+            let (song, chart) = (e.song, e.charts[0])
+            if i != a.entry { a.land(song, chart, .Some((a.shelf, i))) }
+        }
+        _ => return,
+    }
+    a.ask_about(.None)
+}
+
 fn App.drag_stars(mut a: App, r: Room) {
     let bar = star_area(r)
     let stars = (((a.pointer.x - bar.x - 18.0) / (bar.w - 36.0)).to_f64() * MOST * 10.0).round().clamp(0.0, MOST * 10.0) / 10.0
@@ -366,6 +382,21 @@ fn App.start_chosen(mut a: App) needs { Mac, std.sys.Fs } {
     a.enter()
 }
 
+fn App.start_auto(mut a: App) needs { Mac, std.sys.Fs } {
+    a.sift_now()
+    if !a.mods.has(.Auto) {
+        a.spare_mods = .Some(a.mods)
+        a.mods = a.mods.toggled(.Auto)
+    }
+    a.enter()
+}
+
+fn App.show_deeds(mut a: App) needs { Mac } {
+    a.of_past = .None
+    a.pinned = .None
+    a.toggle_panel(.Deeds)
+}
+
 fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if t.kind == PRESSED || t.kind == RELEASED { a.mute = false }
     if a.dragged is .Some(DRAG_LOW | DRAG_HIGH) {
@@ -375,6 +406,7 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     }
     if a.grip is .Some(g) && a.panel is .None {
         if t.kind == MOVED { a.haul(r, t.at) }
+        if g.freed(t) && g.right && !g.moved { a.ask_here(r) }
         if g.freed(t) && a.let_go(r, t.at) {
             let under = a.touching(r)
             a.strike(under)
@@ -391,7 +423,7 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if t.kind == TYPED && !a.mute { a.type_in(t.code) }
     if t.kind != PRESSED { return }
     match t.code {
-        ENTER | KEYPAD_ENTER => if t.with() == SHIFT { a.fold_group() } else { a.start_chosen() },
+        ENTER | KEYPAD_ENTER => if t.with() == SHIFT { a.fold_group() } else if t.with() == CTRL { a.start_auto() } else { a.start_chosen() },
         SPACE => { if a.query.is_empty() { a.start_chosen() } }
         UP => a.move_chart(false),
         DOWN => a.move_chart(true),
@@ -404,7 +436,7 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         },
         TAB | F1 => a.toggle_panel(.Mods),
         F2 => if t.with() == SHIFT { a.go_back() } else { a.surprise() },
-        F3 => a.toggle_panel(.Deeds),
+        F3 => a.show_deeds(),
         F4 => a.toggle_panel(.Options),
         F5 => a.flip_mode(),
         MOUSE => if a.roll_at(r) is .Some(roll) { a.grab(r, roll, t) } else { a.click(r) },
@@ -414,6 +446,10 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
             if id == SPOT_RANDOM { a.go_back() }
             if id >= SPOT_PLUS && id < SPOT_TAB { a.flip_pile(a.fold_from + id - SPOT_PLUS - 1, true) }
             if a.roll_at(r) is .Some(.Songs) { a.grab(r, .Songs, t) }
+            if a.roll_at(r) is .Some(.Board) && a.past_at(r) is .Some(place) {
+                let past = a.board[place]
+                a.ask_about(.Some(past))
+            }
         }
         _ => {}
     }

@@ -73,7 +73,7 @@ fn App.spots(a: App, r: Room) -> Vec<Button> {
     if a.panel is .Options | .Piles { return [] }
     if a.retro() && a.panel is .Quit | .Deeds | .Doom | .Sure { return a.ask_spots(r) }
     if a.panel is .Deeds {
-        let areas = deed_areas(r, a.deeds())
+        let areas = deed_areas(r, a.deeds(), a.pinned)
         return [Button { id: SPOT_HALT + i, area: areas[i], lean: false } for i in 0..areas.len()]
     }
     if a.panel is .Quit | .Sure { return [Button { id: SPOT_HALT + i, area: halt_area(r, i, 3) } for i in 0..2u64] }
