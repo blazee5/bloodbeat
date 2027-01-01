@@ -89,7 +89,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - maps from osu!lazer, osu!stable and `.osz` files; maps you get in osu! while Bloosu is open appear by themselves
 - delete maps you added, hide any map or difficulty, and clear the scores made in Bloosu
 - skins from your osu! library: pictures, fonts, colours and sounds; in mania too, with the `[Mania]` part of `skin.ini`
-- a built-in skin, Blood, with a pool of blood under the mania lanes: hits make waves in it, and its level is your health
+- a built-in skin, Blood: the notes are drops of blood that burst when you hit them, and the sliders fill up with it; in mania
+  there is a pool of it under the lanes: hits make waves in it, and its level is your health
 - skins from `.osk` files, and a list of skins with a search in the settings
 - the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map
