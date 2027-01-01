@@ -10,7 +10,7 @@ folder and never writes to it.
 
 > [!NOTE]
 > Bloosu is a fan project. It is not affiliated with osu! or ppy Pty Ltd and does not submit scores. It goes online only
-> to browse maps and, if you sign in, to read your profile. Blood itself is pre-alpha.
+> to browse maps and, if you sign in, to read your profile and the rankings of maps. Blood itself is pre-alpha.
 
 ## Run
 
@@ -42,7 +42,7 @@ On Linux this needs `curl`, which Windows and macOS already have.
 
 ### Account
 
-Signing in is optional. It shows your name, avatar, rank and pp. osu! lets a program in only with an OAuth application,
+Signing in is optional. It shows your name, avatar, rank and pp, and opens the online rankings in song select. osu! lets a program in only with an OAuth application,
 and its secret cannot be shipped with an open program, so you make one of your own:
 
 1. Click Guest at the top right of the menu and open the osu! settings from there.
@@ -105,6 +105,9 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - maps from osu!lazer, osu!stable and `.osz` files
 - a search for maps online, with previews and downloads; in the look of osu!stable it is osu!direct
 - your osu! profile in the menu, and in song select in the look of osu!stable
+- online rankings of a map in song select: global, global with the chosen mods, country and friends, with your best score
+  under them; in the look of osu!stable they are also the scoreboard in play. osu! gives the country and friends rankings
+  only to osu!supporters. Replays of these scores cannot be watched yet
 - skins from your osu! library: pictures, fonts, colours and sounds; in mania too, with the `[Mania]` part of `skin.ini`
 - a built-in skin, Blood, with a pool of blood under the mania lanes: hits make waves in it, and its level is your health
 - skins from `.osk` files, and a list of skins with a search in the settings
@@ -234,6 +237,9 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **A map's skin** replaces your skin piece by piece, as in osu!lazer. A piece that neither has is drawn by Bloosu.
 - **Star ratings** come from osu! first. Bloosu then counts them again by the rules of osu!lazer, with your mods, and
   does the same for maps from `.osz` files.
+- **Online rankings** are found by the checksum of the map, so a map that was changed has none. Bloosu asks only after
+  you stop on a map, keeps an answer for ten minutes and asks for at most 25 rankings a minute, because osu! wants
+  programs to stay under 60 requests a minute.
 - **Practice** never saves a score and cannot be failed. It starts at a new combo at least four seconds before the chosen
   place, and notes keep the numbers, the colours and the Wind Up speed of the whole map.
 
