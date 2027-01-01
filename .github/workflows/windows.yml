@@ -64,6 +64,10 @@ jobs:
         run: |
           cp build/sdl/lib/x64/SDL3.dll build/ffmpeg/bin/*.dll /c/Windows/System32/
           blood test
+      - name: Renew
+        if: always()
+        shell: bash
+        run: .github/renew.sh
       - name: Try
         if: always()
         shell: pwsh
@@ -78,7 +82,7 @@ jobs:
           Copy-Item try\mesa\x64\*.dll try\app
           $env:GALLIUM_DRIVER = "llvmpipe"
           try\app\bloosu.exe --library "$pwd\try\osu" --verify 2>&1 | Out-String
-          .github\try.ps1 -App "$pwd\try\app" -Library "$pwd\try\osu" -Stable "$pwd\try\Old games\osu!" -Out "$pwd\try\out"
+          .github\try.ps1 -App "$pwd\try\app" -Library "$pwd\try\osu" -Stable "$pwd\try\Old games\osu!" -Renew "$pwd\try\renew" -Out "$pwd\try\out"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

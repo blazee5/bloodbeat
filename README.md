@@ -127,7 +127,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - a cursor in the menus as in osu!, or the one of your system, and the mouse kept in the window while you play
 - tips in the menu
 - screenshots with F12
-- a word in the menu when a new version is out
+- updates by a click: a new version is downloaded in the background, and a click at the bottom of the menu restarts the game with it
 - raw mouse input with sensitivity, taken from osu!lazer on the first start
 
 ## Keys
@@ -237,9 +237,15 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 ## Decisions
 
-- **New versions**: when Bloosu starts, it asks GitHub once which release is the latest. Nothing about you or your
-  maps is sent, but GitHub sees your IP address, as with any page. Settings → Menus → Tell about new versions of Bloosu
-  turns it off. Bloosu does not go online for anything else.
+- **New versions**: when Bloosu starts, it asks GitHub once which release is the latest and downloads a newer one in
+  the background. Nothing is replaced until you click, and your scores and settings stay. Nothing about you or your maps
+  is sent, but GitHub sees your IP address, as with any page. Settings → Menus → Download new versions of Bloosu turns
+  it off. Bloosu does not go online for anything else.
+- **Trust in updates**: every release has `update.txt`, made by `tools/sign.blood`, with the size and SHA-256 of each
+  download and an Ed25519 signature. The game knows only the public half of the key, so a file that was not signed by
+  the author is refused even if it lies on the release page. The new version has to start once before it takes the place
+  of the old one, and if anything fails, the old files come back. A copy from Nix or a package manager only says that
+  there is a new version.
 - **Frames** come from `CADisplayLink` with display sync off in a window and on in full screen.
   `CAMetalDisplayLink` held each frame for 41 ms on an M5 Pro at 120 Hz, this way holds it for 16 to 23 ms.
 - **MP3 without an encoder delay** gets 529 samples of silence in front. macOS cuts them off and osu! does not,

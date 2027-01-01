@@ -528,7 +528,7 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloosu", "0.10.0", "io.github.blazee5.bloosu");
+    SDL_SetAppMetadata("Bloosu", "0.11.0", "io.github.blazee5.bloosu");
     return SDL_Init(SDL_INIT_VIDEO);
 }
 
@@ -1484,6 +1484,12 @@ void bc_visit(const uint8_t *url, size_t len) {
     char *page = text_of(url, len);
     if (!SDL_OpenURL(page)) fprintf(stderr, "%s\n", SDL_GetError());
     free(page);
+}
+
+void bc_yield(void) {
+#ifdef _WIN32
+    AllowSetForegroundWindow(ASFW_ANY);
+#endif
 }
 
 void bc_shoot(const uint8_t *path, size_t len) {

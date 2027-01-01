@@ -1,6 +1,6 @@
 namespace bloosu
 
-const VERSION: str = "0.10.0"
+const VERSION: str = "0.11.0"
 const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 136.0, AMBER, ICON_RANDOM, "random"), (424.0, 136.0, LIME, ICON_FOLDER, "add map"), (560.0, 136.0, PINK, ICON_CLOSE, "exit")]
 const HIGH: f32 = 100.0
 const WIDEN: f32 = 0.3
@@ -36,7 +36,7 @@ fn App.menu_spots(a: App, r: Room) -> Vec<Button> {
     if a.retro() { return a.foyer_spots(r) }
     let out = [Button { id: SPOT_GEAR, area: Area { x: r.pad, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_HOME, area: Area { x: r.pad + 46.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_NOTE, area: Area { x: r.w - 148.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }]
     if !a.library.songs.is_empty() { for i in 0..3u64 { out.push(Button { id: SPOT_LAST + i, area: control_area(r, i), lean: false }) } }
-    if !a.herald.newer.is_empty() { out.push(Button { id: SPOT_RELEASE, area: a.signature_area(r), lean: false }) }
+    for one in a.release_spots(r) { out.push(one) }
     if a.opened { for i in 0..STRIP.len() { out.push(Button { id: SPOT_STRIP + i, area: a.strip_area(r, i) }) } }
     out
 }
@@ -105,7 +105,7 @@ fn App.do_menu(mut a: App, id: u64, r: Room) needs { Mac, std.sys.Fs } {
         SPOT_RUN => { if a.held { a.hold_music() } }
         SPOT_STOP => a.stop_music(),
         SPOT_REEL => a.seek_music(r),
-        SPOT_RELEASE => Mac.visit("$RELEASES/latest"),
+        SPOT_RELEASE => a.do_release(),
         _ if a.retro() => a.do_plank(id - SPOT_STRIP),
         _ => match id - SPOT_STRIP {
             0 => a.toggle_panel(.Options),
@@ -211,7 +211,7 @@ fn App.draw_tip(a: App, mut c: Paint) needs { Mac } {
     if gone <= 0.0 || shown <= 0.01 { return }
     let r = c.room
     let size: f32 = 16.0
-    let box = Area { x: r.w / 2.0 - measure(tip, size, .Plain) / 2.0 - 14.0, y: r.h - 104.0, w: measure(tip, size, .Plain) + 28.0, h: 58.0 }
+    let box = Area { x: r.w / 2.0 - measure(tip, size, .Plain) / 2.0 - 14.0, y: r.h - (if a.notice().is_empty() { 104.0 } else { 118.0 }), w: measure(tip, size, .Plain) + 28.0, h: 58.0 }
     let veil = c.veil
     c.veil = veil * shown
     let grown = 0.9 + 0.1 * arrives(gone, 0.0, 0.5)
@@ -233,7 +233,8 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
     a.draw_strip(mut c)
     a.draw_shelf(mut c)
     a.draw_tip(mut c)
-    c.print(a.signature(), P { x: r.w / 2.0, y: r.h - 23.0 }, 12.0, if a.herald.newer.is_empty() { .Plain } else { .Bold }, faded(WHITE, if a.herald.newer.is_empty() { 0.62 } else { 0.85 + 0.15 * a.warm[SPOT_RELEASE] }), 0.5)
+    if a.notice().is_empty() { c.print(a.signature(), P { x: r.w / 2.0, y: r.h - 23.0 }, 12.0, if a.herald.errand is .Page { .Bold } else { .Plain }, faded(WHITE, if a.herald.errand is .Page { 0.85 + 0.15 * a.warm[SPOT_RELEASE] } else { 0.62 }), 0.5) }
+    a.draw_notice(mut c)
     if a.library.songs.is_empty() {
         let y = menu_middle(r) + (if a.opened { 170.0 } else { 270.0 })
         c.print("No maps yet", P { x: r.w / 2.0, y }, 26.0, .Bold, WHITE, 0.5)

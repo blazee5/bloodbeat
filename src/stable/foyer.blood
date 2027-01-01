@@ -59,7 +59,7 @@ fn App.foyer_spots(a: App, r: Room) -> Vec<Button> {
         for i in 0..JUKE.len() { out.push(Button { id: JUKE[i].0, area: juke_area(r, i), lean: false }) }
         out.push(Button { id: SPOT_REEL, area: reel_area(r), lean: false })
     }
-    if !a.herald.newer.is_empty() { out.push(Button { id: SPOT_RELEASE, area: a.signature_area(r), lean: false }) }
+    for one in a.release_spots(r) { out.push(one) }
     if a.opened { for i in 0..planks(a.lining) { out.push(Button { id: SPOT_STRIP + i, area: a.plank_area(r, a.lining, i), lean: false }) } }
     out
 }
@@ -211,6 +211,7 @@ fn App.draw_foyer(a: App, mut c: Paint) needs { Mac } {
     c.mark(s.at(24.0, s.h - 22.0), 16.0 * s.k, 1.0, true)
     c.words(s, a.signature(), 48.0, s.h - 29.0, 13.0, .Bold, WHITE, 0.0)
     c.words(s, "github.com/blazee5/bloosu", 48.0, s.h - 14.0, 11.0, .Plain, faded(WHITE, 0.85), 0.0)
+    a.draw_notice(mut c)
     c.veil = 1.0
 }
 

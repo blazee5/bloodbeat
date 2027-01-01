@@ -3,7 +3,12 @@ namespace bloosu
 const RELEASES: str = "https://github.com/blazee5/bloosu/releases"
 const ASKS: f64 = 1.0
 
-pub struct Herald { asked: bool = false, at: f64 = 0.0, newer: str = "" }
+const LIST_WAIT: f64 = 30.0
+const PARCEL_WAIT: f64 = 900.0
+
+@derive(Copy, Eq) pub enum Errand { None, Number, List, Parcel, Ready, Done, Page }
+
+pub struct Herald { errand: Errand = .None, at: f64 = 0.0, until: f64 = 0.0, newer: str = "", parcel: Parcel = Parcel {}, got: u64 = 0, target: str = "", go: bool = false }
 
 fn herald_file(home: str) -> str { "${folder(home)}/latest.txt" }
 
@@ -30,12 +35,7 @@ pub fn is_newer(theirs: str, ours: str) -> bool {
     false
 }
 
-fn ask_version(home: str) -> bool needs { std.sys.Fs, std.sys.Process } {
-    let file = herald_file(home)
-    std.sys.Fs.remove(file) catch { std.sys.IoError { .. } => {} }
-    std.sys.Fs.make_dir_all(folder(home)) catch { std.sys.IoError { .. } => return false }
-    let order = std.sys.command("curl")
-    order.args = ["-q", "--silent", "--head", "--proto", "=https", "--max-time", "20", "--output", file, "$RELEASES/latest"]
+fn leave(order: std.sys.Command) -> bool needs { std.sys.Process } {
     let c = std.sys.spawn_io(order, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: false, detached: true }) catch { std.sys.IoError { .. } => return false }
     match move (move c).detach() {
         .Ok(_) => true
@@ -47,21 +47,146 @@ fn ask_version(home: str) -> bool needs { std.sys.Fs, std.sys.Process } {
     }
 }
 
-fn App.hear_version(mut a: App) needs { Mac, std.sys.Fs } {
-    if !a.herald.asked || a.now < a.herald.at || !(a.screen is .Menu) { return }
+fn fetch(url: str, to: str, more: Vec<str>) -> bool needs { std.sys.Process } {
+    let order = std.sys.command("curl")
+    order.args = ["-q", "--silent", "--proto", "=https", "--output", to.clone()]
+    for cell in more { order.args.push(cell.clone()) }
+    order.args.push(url.clone())
+    leave(order)
+}
+
+fn ask_version(home: str) -> bool needs { std.sys.Fs, std.sys.Process } {
+    let file = herald_file(home)
+    std.sys.Fs.remove(file) catch { std.sys.IoError { .. } => {} }
+    std.sys.Fs.make_dir_all(folder(home)) catch { std.sys.IoError { .. } => return false }
+    fetch("$RELEASES/latest", file, ["--head", "--max-time", "20"])
+}
+
+fn App.hear_version(mut a: App) needs { Mac, std.sys.Fs, std.sys.Process } {
+    if a.now < a.herald.at || !(a.screen is .Menu) { return }
     a.herald.at = a.now + ASKS
+    match a.herald.errand {
+        .Number => a.hear_number(),
+        .List => a.hear_list(),
+        .Parcel => a.hear_parcel(),
+        _ => {}
+    }
+}
+
+fn App.hear_number(mut a: App) needs { Mac, std.sys.Fs, std.sys.Process } {
     let told = std.sys.Fs.read_text(herald_file(a.home)) catch { std.sys.IoError { .. } | Malformed { .. } => return }
     let .Some(theirs) = version_in(told) else { return }
-    a.herald.asked = false
+    a.herald.errand = .None
     std.sys.Fs.remove(herald_file(a.home)) catch { std.sys.IoError { .. } => {} }
     if !is_newer(theirs, VERSION) { return }
-    a.say("Bloosu $theirs is out. Click the version at the bottom to get it.")
-    a.herald.newer = theirs
+    a.herald.newer = theirs.clone()
+    let own = std.sys.Process.self_path() catch { std.sys.IoError { .. } => "" }
+    let .Some(target) = replaced_by(own, std.os.target()) else { return a.point_to_page() }
+    a.herald.target = target
+    let _ = try std.sys.Fs.make_dir_all(upgrade_dir(a.home))
+    let _ = try std.sys.Fs.remove(list_file(a.home))
+    if !fetch("$RELEASES/download/v$theirs/update.txt", list_file(a.home), ["--fail", "--location", "--max-time", "20"]) { return a.point_to_page() }
+    a.herald.errand = .List
+    a.herald.until = a.now + LIST_WAIT
 }
+
+fn App.hear_list(mut a: App) needs { Mac, std.sys.Fs, std.sys.Process } {
+    let list = std.sys.Fs.read_text(list_file(a.home)) catch { std.sys.IoError { .. } | Malformed { .. } => "" }
+    let .Some(p) = read_parcel(list, RELEASE_KEY, ending_for(std.os.target())) else {
+        if a.now > a.herald.until { a.point_to_page() }
+        return
+    }
+    if !is_newer(p.version, VERSION) { return a.point_to_page() }
+    a.herald.newer = p.version.clone()
+    a.herald.parcel = p
+    a.herald.errand = .Parcel
+    a.herald.until = a.now + PARCEL_WAIT
+    if a.got_parcel() { return a.hear_parcel() }
+    if !fetch("$RELEASES/download/v${a.herald.newer}/${a.herald.parcel.name}", parcel_file(a.home, a.herald.parcel), ["--fail", "--location", "--max-time", "900"]) { a.point_to_page() }
+}
+
+fn App.got_parcel(mut a: App) -> bool needs { std.sys.Fs } {
+    a.herald.got = (std.sys.Fs.stat(parcel_file(a.home, a.herald.parcel)) catch { std.sys.IoError { .. } => return false }).len
+    a.herald.got == a.herald.parcel.size
+}
+
+fn App.hear_parcel(mut a: App) needs { Mac, std.sys.Fs } {
+    if !a.got_parcel() {
+        if a.now > a.herald.until { a.point_to_page() }
+        return
+    }
+    let bytes = std.sys.Fs.read(parcel_file(a.home, a.herald.parcel)) catch { std.sys.IoError { .. } => return a.point_to_page() }
+    if std.enc.hex_str(std.crypto.sha256(bytes)) == a.herald.parcel.hash {
+        a.herald.errand = .Ready
+        return
+    }
+    let _ = try std.sys.Fs.remove(parcel_file(a.home, a.herald.parcel))
+    a.point_to_page()
+}
+
+fn App.point_to_page(mut a: App) needs { Mac } {
+    a.herald.errand = .Page
+    a.say("Bloosu ${a.herald.newer} is out. Click the version at the bottom to get it.")
+}
+
+fn App.upgrade(mut a: App) needs { Mac, std.sys.Fs, std.sys.Process } {
+    a.herald.go = false
+    if install(a.home, a.herald.parcel, a.herald.target) {
+        a.herald.errand = .Done
+        a.quit = true
+        return
+    }
+    a.herald.errand = .Page
+    a.say("Bloosu cannot update itself here. Click the version at the bottom to get ${a.herald.newer}.")
+}
+
+fn App.notice(a: App) -> str {
+    match a.herald.errand {
+        .Parcel => "Downloading Bloosu ${a.herald.newer}, ${(a.herald.got.to_f64() / a.herald.parcel.size.to_f64().max(1.0) * 100.0).clamp(0.0, 100.0).to_u64()}%",
+        .Ready => "Bloosu ${a.herald.newer} is ready. Click here to restart!",
+        _ => "",
+    }
+}
+
+fn App.notice_area(a: App, r: Room) -> Area {
+    let long = a.notice().len().to_f32()
+    if a.retro() {
+        let s = r.sheet()
+        let wide = long * 9.0 + 24.0
+        return s.area((s.w - wide) / 2.0, s.h - 46.0, wide, 32.0)
+    }
+    let wide = long * 7.8 + 40.0
+    Area { x: (r.w - wide) / 2.0, y: r.h - 52.0, w: wide, h: 36.0 }
+}
+
+fn App.draw_notice(a: App, mut c: Paint) needs { Mac } {
+    let text = a.notice()
+    if text.is_empty() { return }
+    let ready = a.herald.errand is .Ready
+    let spot = a.notice_area(c.room)
+    let over = if ready { a.warm[SPOT_RELEASE] } else { 0.0 }
+    let at = P { x: spot.x + spot.w / 2.0, y: spot.y + spot.h / 2.0 }
+    if a.retro() {
+        c.write(text, at, c.room.sheet().letter(18.0), if ready { .Bold } else { .Plain }, if ready { mixed(AMBER, WHITE, over) } else { WHITE }, 0.5)
+        return
+    }
+    c.plate(spot, spot.h / 2.0, if ready { mixed(RED, WHITE, 0.15 * over) } else { 0xE8202026 })
+    c.write(text, at, 14.0, .Bold, WHITE, 0.5)
+}
+
+fn App.release_spots(a: App, r: Room) -> Vec<Button> {
+    match a.herald.errand {
+        .Page => [Button { id: SPOT_RELEASE, area: a.signature_area(r), lean: false }],
+        .Ready => [Button { id: SPOT_RELEASE, area: a.notice_area(r), lean: false }],
+        _ => [],
+    }
+}
+
+fn App.do_release(mut a: App) needs { Mac } { if a.herald.errand is .Ready { a.herald.go = true } else { Mac.visit("$RELEASES/latest") } }
 
 fn App.signature_area(a: App, r: Room) -> Area {
     let wide = a.signature().len().to_f32() * 7.5 + 20.0
     if a.retro() { r.sheet().area(38.0, r.sheet().h - 38.0, wide, 32.0) } else { Area { x: (r.w - wide) / 2.0, y: r.h - 36.0, w: wide, h: 26.0 } }
 }
 
-fn App.signature(a: App) -> str { if a.herald.newer.is_empty() { "bloosu $VERSION" } else { "bloosu $VERSION, get ${a.herald.newer}" } }
+fn App.signature(a: App) -> str { if a.herald.errand is .Page { "bloosu $VERSION, get ${a.herald.newer}" } else { "bloosu $VERSION" } }

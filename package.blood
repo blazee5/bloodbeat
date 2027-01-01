@@ -1,6 +1,6 @@
 Package {
     name: "bloosu"
-    version: "0.10.0"
+    version: "0.11.0"
     entry: "bloosu.main"
     deps: [Dep { name: "zip", source: .Blood }]
     ffi: Ffi {
@@ -26,7 +26,7 @@ Package {
             include_dirs: ["build/sdl/include", "build/ffmpeg/include"]
             c_flags: ["-std=gnu23"]
             lib_dirs: ["build/sdl/lib/x64", "build/ffmpeg/bin"]
-            libs: ["avformat", "avcodec", "swscale", "avutil", "SDL3", "advapi32"]
+            libs: ["avformat", "avcodec", "swscale", "avutil", "SDL3", "advapi32", "user32"]
             ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
         }
     }

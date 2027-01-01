@@ -224,7 +224,7 @@ const KNOBS: [Knob; 105] = [
     Knob { part: 8, id: .Hand, name: "Cursor in the menus", dial: .Words("as in osu!|of the system") },
     Knob { part: 8, id: .HandSize, name: "Size of the cursor in the menus, lazer look", dial: .Slide(0.5, 2.0, 0.01, .Times) },
     Knob { part: 8, id: .HandTurns, name: "Turn the cursor when dragging, lazer look", dial: .Flag },
-    Knob { part: 8, id: .News, name: "Tell about new versions of Bloosu", dial: .Flag },
+    Knob { part: 8, id: .News, name: "Download new versions of Bloosu", dial: .Flag },
     Knob { part: 8, id: .Intro, name: "Intro", dial: .Words("by the look|triangles|welcome|random") },
     Knob { part: 8, id: .Tips, name: "Tips in the menu", dial: .Flag },
     Knob { part: 8, id: .Snow, name: "Snow in the menu", dial: .Flag },

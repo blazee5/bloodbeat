@@ -1123,7 +1123,8 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
         a.intro.coin = a.draw_lot() % 2 == 1
         a.go(.Intro)
     }
-    a.herald.asked = a.settings.news && ask_version(home)
+    if clear_up(home) { a.say("Bloosu $VERSION is installed") }
+    if a.settings.news && ask_version(home) { a.herald.errand = .Number }
     let c = Paint {}
     let t = Touch {}
     loop {
@@ -1136,6 +1137,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
             a.tick(mut c, Mac.now(), Mac.due())
             a.look_for_maps(roots)
             a.hear_version()
+            if a.herald.go { a.upgrade() }
         }
         if a.moved.take() is .Some(path) { a.move_library(roots, path) }
     }
@@ -1146,4 +1148,8 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     }
     Mac.audio_close()
     if measured { std.sys.Stdio.eprintln(report()) }
+    if a.herald.errand is .Done {
+        Mac.yield()
+        start_again(a.herald.target, kept_args(std.os.args()))
+    }
 }
