@@ -29,6 +29,8 @@ const CREASE: f32 = 112.0
 const BASE_H: f32 = 88.0
 const THREAD: f32 = 3.0
 const OLD_FEET: [(u64, f32, f32, str, str, str); 4] = [(SPOT_MODE, 224.0, 90.0, "Mode", "F5", "selection-mode"), (SPOT_MODS, 316.0, 75.0, "Mods", "F1", "selection-mods"), (SPOT_MODS + 1, 393.0, 75.0, "Random", "F2", "selection-random"), (SPOT_MODS + 2, 470.0, 75.0, "Options", "F3", "selection-options")]
+const FEET_UPWARD: [u64; 4] = [2, 1, 0, 3]
+const SMALLEST_FOOT: f32 = 20.0
 const SHOT: (f32, f32) = (115.0, 86.0)
 const CARD_EDGE: f32 = 9.0
 const NUDGE: f32 = 16.0
@@ -143,9 +145,18 @@ fn old_foot(r: Room, i: u64) -> Area {
     s.area(OLD_FEET[i].1, s.h - BASE_H, OLD_FEET[i].2, BASE_H)
 }
 
+fn App.foot_spot(a: App, r: Room, i: u64) -> Area {
+    let plain = old_foot(r, i)
+    let over = a.pic("${OLD_FEET[i].5}-over") ?? Pic {}
+    if over.w < SMALLEST_FOOT || over.h < SMALLEST_FOOT { return plain }
+    let k = r.sheet().k
+    let h = over.h.min(150.0) * k
+    Area { x: plain.x, y: r.h - h, w: over.w.min(230.0) * k, h }
+}
+
 fn App.retro_spots(a: App, r: Room) -> Vec<Button> {
     let out = [Button { id: SPOT_BACK, area: a.old_back(r), lean: false }, Button { id: SPOT_ORDER, area: old_combo(r, .Rank), lean: false }]
-    for i in 0..OLD_FEET.len() { out.push(Button { id: OLD_FEET[i].0, area: old_foot(r, i), lean: false }) }
+    for i in FEET_UPWARD { out.push(Button { id: OLD_FEET[i].0, area: a.foot_spot(r, i), lean: false }) }
     for i in 0..TABS.len() { out.push(Button { id: SPOT_TAB + i, area: tab_area(r, i), lean: false }) }
     for i in 0..2u64 { out.push(Button { id: SPOT_SORT + i, area: old_combo(r, FOLDS[i]), lean: false }) }
     a.fold_spots(r, mut out)
