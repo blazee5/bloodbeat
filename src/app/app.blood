@@ -64,6 +64,8 @@ pub struct App {
     listed: bool = false
     shuffled: bool = true
     spouted: Option<f64> = .None
+    paused_at: f64 = BOTTOMLESS
+    warned: bool = false
     afar: bool = false
     sorting: bool = false
     carried: Option<u64> = .None
@@ -201,6 +203,8 @@ const BACKSPACE: u32 = 51
 const F1: u32 = 122
 const F2: u32 = 120
 const F3: u32 = 99
+const PAUSE_GAP: f64 = 1000.0
+const QUIETEST: f32 = 0.01
 const F4: u32 = 118
 const F5: u32 = 96
 const F12: u32 = 111
@@ -424,6 +428,7 @@ fn App.outfit(mut a: App) needs { Mac, std.sys.Fs } {
 fn App.launch(mut a: App) needs { Mac, std.sys.Fs } {
     a.outfit()
     a.halt = .None
+    a.paused_at = BOTTOMLESS
     a.quick = 1.0
     let first = a.play.game.map.objects[0].start
     let from = first - LEAD_IN * a.rate()
@@ -438,7 +443,13 @@ fn App.launch(mut a: App) needs { Mac, std.sys.Fs } {
 
 pub fn App.start(mut a: App) needs { Mac, std.sys.Fs } { if a.prepare() { a.launch() } }
 
-pub fn App.enter(mut a: App) needs { Mac, std.sys.Fs } { if a.prepare() { a.go(.Load) } }
+pub fn App.enter(mut a: App) needs { Mac, std.sys.Fs } {
+    if !a.prepare() { return }
+    a.go(.Load)
+    if a.warned || a.settings.loud() > QUIETEST { return }
+    a.warned = true
+    a.say("the music is off: turn up its volume in the settings")
+}
 
 fn App.play_song(mut a: App, from: f64, mods: Mods, rate: f64) needs { Mac } {
     let song = a.library.songs[a.song]
@@ -460,7 +471,10 @@ fn App.leave(mut a: App) needs { Mac, std.sys.Fs } {
     a.go(.Select)
 }
 
+fn App.too_soon(a: App) -> bool { a.halt is .None && !a.watches() && a.play.game.now < a.paused_at + PAUSE_GAP }
+
 fn App.stop(mut a: App, halt: Halt) needs { Mac } {
+    if halt is .Menu && a.halt is .None { a.paused_at = a.play.game.now }
     if !(a.halt is .Falling) {
         Mac.song_roll(0)
         Mac.aim(0, 0.0)
@@ -613,6 +627,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     }
     if a.touch_hold(t, r) { return }
     if (order && (t.code == ESCAPE || t.code == a.settings.pause)) || (t.kind == LOST && !a.watches()) {
+        if t.kind != LOST && a.too_soon() { return }
         a.stop(.Menu)
         return
     }
@@ -1104,7 +1119,10 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     if a.settings.full { let _ = Mac.full(1) }
     for path in brought { a.bring(path) }
     Mac.song_volume(a.settings.loud())
-    if !watched.is_empty() { a.watch(watched)? } else if brought.is_empty() { a.go(.Intro) }
+    if !watched.is_empty() { a.watch(watched)? } else if brought.is_empty() {
+        a.intro.coin = a.draw_lot() % 2 == 1
+        a.go(.Intro)
+    }
     a.herald.asked = a.settings.news && ask_version(home)
     let c = Paint {}
     let t = Touch {}

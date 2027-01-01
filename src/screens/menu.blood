@@ -10,6 +10,7 @@ const TIP_WAITS: f64 = 0.6
 const TIP_COMES: f64 = 0.8
 const TIP_LETTER: f64 = 0.08
 const TIP_TONE: u32 = 0xFFFF99C7
+const FLAKES: u64 = 90
 const KEY_P: u32 = 35
 const KEY_O: u32 = 31
 const KEY_Q: u32 = 12
@@ -254,4 +255,19 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
         }
     }
     c.veil = 1.0
+}
+
+fn flake(i: u64, now: f64, r: Room) -> (P, f32) {
+    let size = luck_in(i * 5 + 70001, 1.5, 4.5)
+    let fall = (now * luck_in(i * 5 + 70002, 0.04, 0.1).to_f64() + luck(i * 5 + 70003).to_f64()).fract().to_f32()
+    let sway = (now * luck_in(i * 5 + 70004, 0.3, 0.9).to_f64() + i.to_f64()).sin().to_f32() * 24.0
+    (P { x: luck(i * 5 + 70005) * r.w + sway, y: lerp(-10.0, r.h + 10.0, fall) }, size)
+}
+
+fn App.draw_snow(a: App, mut c: Paint) {
+    if a.flow.menu <= 0.01 { return }
+    for i in 0..FLAKES {
+        let (at, size) = flake(i, a.now, c.room)
+        c.glow(at, size, size * 0.8, faded(WHITE, 0.8 * a.flow.menu))
+    }
 }

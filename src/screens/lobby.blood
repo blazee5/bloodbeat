@@ -76,6 +76,7 @@ fn App.draw_lobby(a: App, mut c: Paint) needs { Mac } {
     a.draw_backdrop(mut c)
     if a.flow.select > 0.01 && !a.library.songs.is_empty() { a.draw_select(mut c) }
     a.draw_load(mut c)
+    if a.settings.snow { a.draw_snow(mut c) }
     a.draw_waves(mut c)
     if a.flow.menu > 0.01 {
         a.draw_jets(mut c)

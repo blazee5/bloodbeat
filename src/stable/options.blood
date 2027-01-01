@@ -1,10 +1,10 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 98] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 100] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Updates", .News, "Tell about new versions of Bloosu"),
-    (0, "Song select", .Lottery, "Random selection algorithm"),
+    (0, "Song select", .Lottery, "Random algorithm"),
     (0, "Song select", .Native, "Prefer metadata in original language"),
     (0, "Interface", .Style, "Look"),
     (1, "Renderer", .Frames, "Frame limiter"),
@@ -26,7 +26,9 @@ const OLD_ROWS: [(u64, str, Tweak, str); 98] = [
     (1, "Main menu", .LeanTo, "Parallax direction"),
     (1, "Main menu", .Hand, "Cursor in the menus"),
     (1, "Main menu", .Voices, "Interface voices"),
+    (1, "Main menu", .Intro, "Intro"),
     (1, "Main menu", .Tips, "Menu tips"),
+    (1, "Main menu", .Snow, "Snow"),
     (2, "General", .Dim, "Background dim"),
     (2, "General", .Blur, "Background blur"),
     (2, "General", .Breaks, "Don't change dim level during breaks"),

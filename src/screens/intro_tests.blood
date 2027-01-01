@@ -38,5 +38,41 @@ test "the traced logo is large first and shrinks at the end" {
 test "the settings search finds the voice by the word intro" {
     let a = App { home: "", play: Play.new(Beatmap {}), hunt: "intro" }
     let found = [KNOBS[l.at].id for l in a.lines()]
-    assert found == [Tweak.MenuMusic, .Voices]
+    assert found == [Tweak.MenuMusic, .Voices, .Intro]
+}
+
+test "the intro goes with the look unless one is chosen" {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Intro }
+    for (style, intro, coin, old) in [(0u64, 0u64, true, false), (1, 0, false, true), (1, 1, true, false), (0, 2, false, true), (0, 3, true, true), (1, 3, false, false)] {
+        a.settings.style = style
+        a.settings.intro = intro
+        a.intro.coin = coin
+        assert a.old_intro() == old
+    }
+}
+
+test "snow falls all over the window and never stops" {
+    let r = Room { w: 1280.0, h: 720.0 }
+    for now in [0.0f64, 7.3, 900.0] {
+        let high: u64 = 0
+        for i in 0..FLAKES {
+            let (at, size) = flake(i, now, r)
+            assert at.x > -30.0 && at.x < r.w + 30.0 && at.y >= -10.0 && at.y <= r.h + 10.0 && size > 0.0
+            if at.y < r.h / 2.0 { high += 1 }
+        }
+        assert high > FLAKES / 4 && high < FLAKES * 3 / 4
+    }
+}
+
+test "a second pause waits a second of the song, a replay can be paused at any time" {
+    let a = waiting("", Mods {})?
+    a.play.reach(5000.0)
+    assert !a.too_soon()
+    a.paused_at = 4500.0
+    assert a.too_soon()
+    a.play.reel = .Some(Reel { frames: [] })
+    assert !a.too_soon()
+    a.play.reel = .None
+    a.play.reach(5600.0)
+    assert !a.too_soon()
 }

@@ -13,7 +13,7 @@ const SWELLING: f64 = 2.6
 const FLARING: f64 = 1.0
 const DEEP_BLUE: u32 = 0xFF00008B
 
-@derive(Copy) pub struct Intro { spoken: bool = false, swell: f64 = BOTTOMLESS, flare: f64 = BOTTOMLESS }
+@derive(Copy) pub struct Intro { spoken: bool = false, swell: f64 = BOTTOMLESS, flare: f64 = BOTTOMLESS, coin: bool = false }
 
 @derive(Copy) pub struct Glitch { at: P, size: f32, hollow: bool, alpha: f32 }
 
@@ -55,27 +55,28 @@ fn App.swell(mut a: App) needs { Mac } {
     Mac.song_volume(a.loudness())
 }
 
-fn App.greets(a: App) -> bool { a.screen is .Intro && a.now - a.since < (if a.retro() { 0.0 } else { SONG_WAITS }) }
+fn App.old_intro(a: App) -> bool { if a.settings.intro == 3 { a.intro.coin } else if a.settings.intro == 0 { a.retro() } else { a.settings.intro == 2 } }
+
+fn App.greets(a: App) -> bool { a.screen is .Intro && a.now - a.since < (if a.old_intro() { 0.0 } else { SONG_WAITS }) }
 
 fn App.tick_intro(mut a: App, r: Room) needs { Mac } {
     let at = a.now - a.since
-    if !a.intro.spoken && (a.retro() || at >= HELLO[0].0) {
+    if !a.intro.spoken && (a.old_intro() || at >= HELLO[0].0) {
         a.intro.spoken = true
-        if a.settings.voices { Mac.hit(if a.retro() { WELCOME + 1 } else { WELCOME }, (a.settings.interface * a.settings.master).to_f32(), 0.0, 0.0) }
+        if a.settings.voices { Mac.hit(if a.old_intro() { WELCOME + 1 } else { WELCOME }, (a.settings.interface * a.settings.master).to_f32(), 0.0, 0.0) }
     }
-    if at >= (if a.retro() { OLD_MEETING } else { MEETING }) { a.meet(r) }
+    if at >= (if a.old_intro() { OLD_MEETING } else { MEETING }) { a.meet(r) }
 }
 
 fn App.meet(mut a: App, r: Room) needs { Mac } {
     a.go(.Menu)
     if !a.said.is_empty() { a.said_at = a.since }
+    if a.old_intro() { a.dark = a.since } else { a.intro.flare = a.since }
     if a.retro() {
-        a.dark = a.since
         a.pulse.at = P { x: r.w / 2.0, y: r.h / 2.0 }
         a.pulse.d = COOKIE.1 * a.grow
         return
     }
-    a.intro.flare = a.since
     a.pulse.at = P { x: r.w / 2.0, y: menu_middle(r) }
     a.pulse.d = traced(1.0) * r.h
     a.pulse.seen = 1.0
@@ -109,7 +110,7 @@ fn App.draw_intro(a: App, mut c: Paint) needs { Mac } {
     let at = a.now - a.since
     let mid = P { x: r.w / 2.0, y: r.h / 2.0 }
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xFF000000)
-    if a.retro() {
+    if a.old_intro() {
         a.draw_welcome(mut c, mid, at)
         return
     }

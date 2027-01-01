@@ -148,7 +148,7 @@ fn App.held_for(a: App, now: f64) -> f32 {
 
 fn App.tick_hold(mut a: App) needs { Mac } {
     if a.holding is .None { return }
-    if !(a.halt is .None | .Aim) { a.holding = .None } else if a.held_for(a.now) >= 1.0 {
+    if !(a.halt is .None | .Aim) { a.holding = .None } else if a.held_for(a.now) >= 1.0 && !a.too_soon() {
         a.holding = .None
         a.stop(.Menu)
     }
