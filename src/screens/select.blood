@@ -12,7 +12,6 @@ const MOST: f64 = 10.0
 const CROWD: u64 = 64
 const DRAG_LOW: u64 = 100
 const DRAG_HIGH: u64 = 101
-const SORTS: [str; 6] = ["Title", "Artist", "Stars", "Length", "BPM", "Newest"]
 const ORDERS: [str; 4] = ["Score", "Accuracy", "Combo", "Newest"]
 const FEET: [(u32, str, u32); 3] = [(ICON_MODS, "mods", 0xFFB2FF66), (ICON_RANDOM, "random", 0xFF66CCFF), (ICON_SLIDERS, "options", 0xFFB98CFF)]
 
@@ -568,6 +567,8 @@ fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
     }
 }
 
+fn dated(date: i64) -> str needs { Mac } { if date <= 0 { "–" } else { std.time.format_civil(std.time.at_offset(std.time.Timestamp { ns: date * 1000000000 }, Mac.zone()), "%d %b %Y") } }
+
 fn App.draw_facts(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
     let song = a.library.songs[a.song]
@@ -591,12 +592,17 @@ fn App.draw_facts(a: App, mut c: Paint) needs { Mac } {
     }
     let notes = a.facts.circles + a.facts.sliders + a.facts.spinners
     let seconds = (chart.length / rate / 1000.0).max(1.0)
-    let facts = [("Objects", "$notes"), ("On average", "${fixed(notes.to_f64() / seconds, 1)} a second"), ("Most combo", "${a.facts.combo}x"), ("A perfect play", a.most_pp(chart)), ("Mapped by", song.mapper.clone()), ("Added", if song.added > 0 { ago(song.added, a.today) } else { "–" })]
+    let named = if song.source.is_empty() { "–" } else { song.source.clone() }
+    let facts = [("Objects", "$notes"), ("On average", "${fixed(notes.to_f64() / seconds, 1)} a second"), ("Most combo", "${a.facts.combo}x"), ("A perfect play", a.most_pp(chart)), ("Creator", song.mapper.clone()), ("Source", named), ("Added", dated(song.added)), ("Submitted", dated(song.sent)), ("Ranked", dated(song.ranked))]
     for i in 0..facts.len() {
-        let at = P { x: 26.0 + (i % 2).to_f32() * room / 2.0, y: BOARD + 142.0 + (i / 2).to_f32() * 52.0 }
+        let at = P { x: 26.0 + (i % 3).to_f32() * room / 3.0, y: BOARD + 138.0 + (i / 3).to_f32() * 46.0 }
         c.write(facts[i].0, at, 11.5, .Plain, faded(WHITE, 0.6), 0.0)
-        c.write(fitted(facts[i].1, 16.0, .Bold, room / 2.0 - 16.0), P { x: at.x, y: at.y + 20.0 }, 16.0, .Bold, WHITE, 0.0)
+        c.write(fitted(facts[i].1, 14.0, .Bold, room / 3.0 - 12.0), P { x: at.x, y: at.y + 18.0 }, 14.0, .Bold, WHITE, 0.0)
     }
+    let words = std.text.join([t.clone() for t in song.tags.split(" ") if !t.is_empty()], " ")
+    if words.is_empty() { return }
+    c.write("Tags", P { x: 26.0, y: BOARD + 276.0 }, 11.5, .Plain, faded(WHITE, 0.6), 0.0)
+    c.write(fitted(words, 13.0, .Plain, room), P { x: 26.0, y: BOARD + 294.0 }, 13.0, .Plain, WHITE, 0.0)
 }
 
 fn Paint.badge(mut c: Paint, at: P, grade: str, k: f32) -> f32 needs { Mac } {

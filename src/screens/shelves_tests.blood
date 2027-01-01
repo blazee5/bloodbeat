@@ -33,6 +33,56 @@ test "without groups there is one list, by title or by what was asked" {
     assert a.told_groups() == ": 7th 1 Alpha 1 beta 1 7th 2 Alpha 2 beta 2; " && a.found == 3
 }
 
+test "maps are sorted by author, dates, last play and source as in osu!, a set by the most of all its maps" {
+    let a = three_songs()
+    for (i, mapper, source, added, ranked, sent) in [(0u64, "Zed", "", 30i64, 0i64, 7i64), (1, "amy", "Touhou", 20, 50, 9), (2, "Bob", "anime", 10, 90, 0)] {
+        a.library.songs[i].mapper = mapper.clone()
+        a.library.songs[i].source = source.clone()
+        a.library.songs[i].added = added
+        a.library.songs[i].ranked = ranked
+        a.library.songs[i].sent = sent
+    }
+    a.library.songs[1].charts[1].played = 40
+    a.library.songs[2].charts[0].played = 60
+    for (sort, told) in [(SORT_AUTHOR, [1u64, 2, 0]), (SORT_SOURCE, [0, 2, 1]), (SORT_ADDED, [0, 1, 2]), (SORT_RANKED, [2, 1, 0]), (SORT_SENT, [1, 0, 2]), (SORT_LAST, [2, 1, 0])] {
+        a.settings.sort = sort
+        a.sift()
+        assert [e.song for e in a.shelves[0].entries] == told.to_vec()
+    }
+    a.settings.sort = SORT_RANK
+    a.library.pasts = [Past { chart: "Alpha 2", grade: "B", total: 5 }, Past { chart: "7th 1", grade: "S", total: 4 }]
+    a.tops.insert("0 Alpha 2", 0)
+    a.tops.insert("0 7th 1", 1)
+    a.sift()
+    assert [e.song for e in a.shelves[0].entries] == [2, 0, 1]
+}
+
+test "groups by year, status and source come in the order of osu!" {
+    let a = three_songs()
+    for (i, source, ranked, status) in [(0u64, "", 0i64, 4i64), (1, "Touhou", 1262304000, 2), (2, "Anime", 1767139200, -2)] {
+        a.library.songs[i].source = source.clone()
+        a.library.songs[i].ranked = ranked
+        for k in 0..2u64 { a.library.songs[i].charts[k].status = status }
+    }
+    for (group, told) in [(GROUP_RANKED, "2025,2010,Unranked"), (GROUP_STATUS, "Ranked,Graveyard,Loved"), (GROUP_SOURCE, "Anime,Touhou,Unsourced")] {
+        a.settings.group = group
+        a.sift()
+        assert std.text.join([s.label.name.clone() for s in a.shelves], ",") == told
+    }
+}
+
+test "every sort and group of a list has a name and can be picked once" {
+    let a = three_songs()
+    for style in 0..3u64 {
+        a.settings.style = style
+        for fold in [Fold.Sort, .Group] {
+            let (codes, names) = (a.fold_codes(fold), a.fold_names(fold))
+            assert codes.len() == names.len()
+            for i in 0..codes.len() { for n in 0..i { assert codes[i] != codes[n] && names[i] != names[n] } }
+        }
+    }
+}
+
 test "a set stays whole in a group by title and comes apart by stars" {
     let a = three_songs()
     a.settings.group = 10
@@ -52,7 +102,7 @@ test "a map shows in each of its collections, and one collection can be picked" 
     a.index_piles()
     a.settings.group = GROUP_PILES
     a.sift()
-    assert a.told_groups() == "Aim: Alpha 1 beta 2; Warm: beta 1 beta 2; Not in a collection: Alpha 2 7th 1 7th 2; "
+    assert a.told_groups() == "Aim: Alpha 1 beta 2; Warm: beta 1 beta 2; Not in collection: Alpha 2 7th 1 7th 2; "
     a.pile = "Warm"
     a.index_piles()
     a.settings.group = 0

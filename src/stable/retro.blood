@@ -12,8 +12,10 @@ const DYES: [Dye; 2] = [
 ]
 const TINTS: [u32; 6] = [0xFFE9388C, 0xFFF07A21, 0xFF0096EC, 0xFFFFFFFF, 0xFF2C4A7D, 0xFF6E9BEB]
 const TABS: [(str, u64); 5] = [("Collections", GROUP_PILES), ("Recently played", GROUP_LAST), ("By artist", 1), ("By difficulty", GROUP_STARS), ("No grouping", 0)]
-const OLD_GROUPS: [str; 12] = ["No grouping", "By artist", "By mapper", "By BPM", "Collections", "By date added", "By difficulty", "Recently played", "By length", "By rank", "By title", "One collection…"]
-const OLD_SORTS: [str; 6] = ["By title", "By artist", "By difficulty", "By length", "By BPM", "By date added"]
+const OLD_GROUPS: [str; 15] = ["No grouping", "By artist", "By creator", "By BPM", "Collections", "By date added", "By difficulty", "Recently played", "By length", "By rank achieved", "By title", "By date ranked", "By ranked status", "By source", "By keys"]
+const OLD_GROUP_LIST: [u64; 12] = [0, GROUP_STARS, 1, GROUP_LAST, GROUP_PILES, 8, 3, 2, 5, 10, GROUP_RANK, GROUP_STATUS]
+const OLD_SORTS: [str; 12] = ["By title", "By artist", "By difficulty", "By length", "By BPM", "By date added", "By creator", "By date ranked", "By date submitted", "By last played", "By source", "By rank achieved"]
+const OLD_SORT_LIST: [u64; 8] = [SORT_ARTIST, SORT_BPM, SORT_AUTHOR, SORT_ADDED, SORT_STARS, SORT_LENGTH, SORT_RANK, 0]
 const OLD_ORDERS: [str; 4] = ["Local ranking, by score", "Local ranking, by accuracy", "Local ranking, by combo", "Local ranking, newest first"]
 const PAGE: (f32, f32) = (1366.0, 768.0)
 const NARROWEST: f32 = 1024.0
@@ -158,8 +160,8 @@ fn App.pick_tab(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
 
 fn App.old_names(a: App, fold: Fold) -> Vec<str> {
     match fold {
-        .Sort => OLD_SORTS.to_vec(),
-        .Group => OLD_GROUPS.to_vec(),
+        .Sort => [OLD_SORTS[i].clone() for i in a.fold_codes(fold)],
+        .Group => [if i == NOWHERE { "One collection…" } else { OLD_GROUPS[i].clone() } for i in a.fold_codes(fold)],
         _ => OLD_ORDERS.to_vec(),
     }
 }

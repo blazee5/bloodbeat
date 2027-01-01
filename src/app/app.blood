@@ -432,7 +432,7 @@ fn App.leave(mut a: App) needs { Mac, std.sys.Fs } {
     if a.halt is .Failed { a.heard = .None }
     if a.play.game.map.mods.live() { a.sung = Speed { rate: 0.0 } }
     if a.halt is .Menu | .Aim | .Still { Mac.song_roll(1) }
-    if a.settings.group == GROUP_LAST || a.settings.group == GROUP_RANK { a.resift() }
+    if a.settings.group == GROUP_LAST || a.settings.group == GROUP_RANK || a.settings.sort == SORT_LAST || a.settings.sort == SORT_RANK { a.resift() }
     a.go(.Select)
 }
 
