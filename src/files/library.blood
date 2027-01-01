@@ -24,7 +24,7 @@ pub struct Skin { name: str, maker: str, files: Map<str, str> }
 
 @derive(std.Json) pub struct Past { by: str = "", chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", rules: str = "", grade: str = "", replay: str = "", old: u64 = 0, own: bool = false, mode: u64 = 0, @std.Json(omit_empty) lost: Option<u64> = .None }
 
-pub struct Library { root: str = "", songs: Vec<Song> = [], skins: Vec<Skin> = [], pasts: Vec<Past> = [], piles: Vec<Pile> = [], trouble: str = "" }
+pub struct Library { root: str = "", songs: Vec<Song> = [], skins: Vec<Skin> = [], pasts: Vec<Past> = [], piles: Vec<Pile> = [], presets: Vec<Preset> = [], trouble: str = "" }
 
 const FILES: str = "class_RealmNamedFileUsage"
 const CHARTS: str = "class_Beatmap"
@@ -150,7 +150,11 @@ pub fn Library.read(root: str) -> Library needs { std.sys.Fs } fails { std.sys.I
         realm.Error.NoTable | realm.Error.NoColumn => []
         e => fail e
     }
-    Library { root: root.clone(), songs: gather_songs(db, files)?, skins: gather_skins(db, files)?, pasts: gather_pasts(db, files)?, piles }
+    let presets = gather_presets(db) catch {
+        realm.Error.NoTable | realm.Error.NoColumn => []
+        e => fail e
+    }
+    Library { root: root.clone(), songs: gather_songs(db, files)?, skins: gather_skins(db, files)?, pasts: gather_pasts(db, files)?, piles, presets }
 }
 
 struct Files { root: str, names: Map<u64, str>, links: Map<u64, i64>, hashes: Map<u64, str> }

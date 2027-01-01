@@ -34,6 +34,10 @@ pub struct App {
     entry: u64 = NOWHERE
     found: u64 = 0
     piles: Vec<Pile> = []
+    presets: Vec<Recipe> = []
+    presets_gone: Vec<str> = []
+    preset_from: u64 = 0
+    sketch: Option<Sketch> = .None
     piled: Map<str, Vec<u64>> = Map.new()
     gone: Vec<str> = []
     pile: str = ""
@@ -865,6 +869,7 @@ fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
     a.clear_filter()
     a.wear()
     a.fill_piles()
+    a.fill_presets()
     a.rank()
     a.sift()
     if a.library.songs.is_empty() { a.opened = true } else {

@@ -71,7 +71,7 @@ fn App.beside_gone(a: App, gone: Vec<str>) -> str {
 
 fn App.part_with(mut a: App, gone: Vec<str>) needs { Mac, std.sys.Fs } {
     let next = a.beside_gone(gone)
-    let left = Library { root: a.library.root.clone(), songs: spared(a.library.songs, gone), skins: a.library.skins.clone(), pasts: [p.clone() for p in a.library.pasts if !p.own], piles: a.library.piles.clone() }
+    let left = Library { root: a.library.root.clone(), songs: spared(a.library.songs, gone), skins: a.library.skins.clone(), pasts: [p.clone() for p in a.library.pasts if !p.own], piles: a.library.piles.clone(), presets: a.library.presets.clone() }
     let empty = left.songs.is_empty()
     a.refill(move left, next)
     if empty { a.go(.Menu) }

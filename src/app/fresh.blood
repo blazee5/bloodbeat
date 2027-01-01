@@ -67,6 +67,7 @@ fn App.refill(mut a: App, move library: Library, next: str) needs { Mac, std.sys
     a.herd = Herd {}
     a.library.open(song)
     a.fill_piles()
+    a.fill_presets()
     a.rank()
     a.sift()
     if places[0].is_none() {

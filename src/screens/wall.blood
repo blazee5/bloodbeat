@@ -23,13 +23,13 @@ fn wall_top(r: Room) -> f32 { ((r.h - 75.0 - WALL_TOP - HEAD_H - 6.0 - wall_step
 
 fn wall_wide(r: Room) -> f32 {
     let lean = SLANT * (HEAD_H + wall_step(r) * WALL_ROWS)
-    ((r.w - 36.0 - lean - WALL_GAP * (WALL_COLUMNS - 1.0)) / WALL_COLUMNS).min(300.0)
+    ((r.w - 36.0 - lean - WALL_GAP * WALL_COLUMNS) / (WALL_COLUMNS + PRESET_PART)).min(300.0)
 }
 
 fn wall_x(r: Room, column: f32, y: f32) -> f32 {
     let wide = wall_wide(r)
     let middle = wall_top(r) + WALL_TOP + (HEAD_H + wall_step(r) * WALL_ROWS) / 2.0
-    r.w / 2.0 - (wide * WALL_COLUMNS + WALL_GAP * (WALL_COLUMNS - 1.0)) / 2.0 + column * (wide + WALL_GAP) - SLANT * (y - middle)
+    r.w / 2.0 - (wide * (WALL_COLUMNS + PRESET_PART) + WALL_GAP * WALL_COLUMNS) / 2.0 + wide * PRESET_PART + WALL_GAP + column * (wide + WALL_GAP) - SLANT * (y - middle)
 }
 
 fn rank_in(n: u64, i: u64, falls: bool) -> u64 {
@@ -69,7 +69,7 @@ fn App.mod_spots(a: App, r: Room) -> Vec<Button> {
     if a.retro() { return a.charm_spots(r) }
     let out = [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_CLEAR, area: clear_area(r) }, Button { id: SPOT_TUNE, area: tune_area(r) }]
     for i in 0..3u64 { out.push(Button { id: SPOT_MODS + i, area: foot_area(r, i) }) }
-    if a.tuning && a.tuner_area(r).holds(a.pointer) { return out }
+    if (a.tuning && a.tuner_area(r).holds(a.pointer)) || (a.sketch is .Some(_) && a.sketch_area(r).holds(a.pointer)) { return out }
     for i in 0..MODS.len() { if a.offers(i) { out.push(Button { id: SPOT_MOD + i, area: mod_area(r, i, a.falls()) }) } }
     out
 }
@@ -144,7 +144,7 @@ fn App.walk_mods(mut a: App, r: Room, right: f32, down: f32) {
 }
 
 fn App.touch_mods(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
-    if a.touch_tuner(t, r) || t.kind != PRESSED { return true }
+    if a.touch_tuner(t, r) || a.touch_presets(t, r) || t.kind != PRESSED { return true }
     if a.retro() && asked(t.code) is .Some(i) && i < a.charm_asks().len() {
         a.do_select(a.charm_asks()[i].0)
         return true
@@ -171,12 +171,12 @@ fn App.draw_mod(a: App, mut c: Paint, i: u64) needs { Mac } {
     let h = a.warm[SPOT_MOD + i].max(if i == a.row { 0.6 } else { 0.0 })
     c.shadow(area, 8.0, 8.0, 0x59000000, SLANT)
     c.slab(area, 8.0, mixed(mixed(lit(BASE, h * 0.6), lit(tone, h), k), WHITE, 0.4 * a.heat(SPOT_MOD + i).flash))
-    c.slab(Area { x: area.x, y: area.y, w: 46.0, h: area.h }, 8.0, mixed(BRIGHT, mixed(tone, INK, 0.22), k))
+    c.slab(Area { x: area.x, y: area.y, w: 40.0, h: area.h }, 8.0, mixed(BRIGHT, mixed(tone, INK, 0.22), k))
     let ink = mixed(WHITE, INK, k)
     let middle = area.y + area.h / 2.0
-    c.write(m.short, P { x: area.x + 23.0, y: middle }, 15.0, .Round, mixed(tone, INK, k), 0.5)
-    c.write(fitted(m.title, 13.5, .Bold, area.w - 66.0), P { x: area.x + 57.0, y: middle - 8.5 }, 13.5, .Bold, ink, 0.0)
-    c.write(fitted(m.about, 11.5, .Plain, area.w - 62.0), P { x: area.x + 54.0, y: middle + 8.5 }, 11.5, .Plain, faded(ink, 0.65), 0.0)
+    c.write(m.short, P { x: area.x + 20.0, y: middle }, 15.0, .Round, mixed(tone, INK, k), 0.5)
+    c.write(fitted(m.title, 13.5, .Bold, area.w - 58.0), P { x: area.x + 50.0, y: middle - 8.5 }, 13.5, .Bold, ink, 0.0)
+    c.write(fitted(m.about, 11.5, .Plain, area.w - 54.0), P { x: area.x + 47.0, y: middle + 8.5 }, 11.5, .Plain, faded(ink, 0.65), 0.0)
     let key = mod_key(a.settings.mod_keys, i, a.falls())
     if !key.is_empty() { c.write(key, P { x: area.x + area.w - 9.0, y: middle - 8.5 }, 10.5, .Bold, faded(ink, 0.4), 1.0) }
 }
@@ -190,7 +190,7 @@ fn App.draw_mods(a: App, mut c: Paint) needs { Mac } {
     let top = wall_top(r)
     c.veil = veil * k
     c.slide = P { y: (1.0 - k) * 160.0 }
-    let left = wall_x(r, 0.0, top + 20.0)
+    let left = wall_x(r, 0.0, top + 20.0) - WALL_GAP - wall_wide(r) * PRESET_PART
     c.print("Mods", P { x: left, y: top + 7.0 }, 27.0, .Bold, WHITE, 0.0)
     c.print("Change how a map plays. Some raise the score, some lower it", P { x: left, y: top + 34.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.0)
     let clear = clear_area(r)
@@ -208,9 +208,13 @@ fn App.draw_mods(a: App, mut c: Paint) needs { Mac } {
     c.write(score, P { x: tag.x + wide / 2.0, y: tag.y + 18.0 }, 15.0, .Bold, if a.worth() > 1.0 { ROSE } else if a.worth() < 1.0 { 0xFFB2FF66 } else { WHITE }, 0.5)
     let stars = a.stars_of(a.library.songs[a.song].charts[a.chart])
     let _ = c.stars_tag(P { x: tag.x - 14.0 - measure(fixed(stars, 2), 16.0, .Bold) - 40.0, y: tag.y + 18.0 }, stars, 16.0)
+    let lead = stagger(k, 0)
+    c.slide = P { y: (1.0 - soften(lead)) * 200.0 }
+    c.veil = veil * lead
+    a.draw_presets(mut c)
     for n in 0..PACKS.len() {
         let p = PACKS[n]
-        let j = stagger(k, p.column)
+        let j = stagger(k, p.column + 1)
         c.slide = P { y: (1.0 - soften(j)) * 200.0 }
         c.veil = veil * j
         let head = pack_area(r, n, a.falls())
@@ -225,4 +229,6 @@ fn App.draw_mods(a: App, mut c: Paint) needs { Mac } {
     c.slide = P {}
     c.veil = veil
     a.draw_tuner(mut c)
+    a.draw_preset_note(mut c)
+    a.draw_sketch(mut c)
 }
