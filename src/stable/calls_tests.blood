@@ -1,0 +1,69 @@
+namespace bloosu
+
+fn counting(general: str) -> App fails { BadMap } {
+    let a = old_waiting("[General]\n$general\n[TimingPoints]\n0,500,4,1,0,100,1,0")?
+    a.onset = 0.0
+    a
+}
+
+test "the countdown ends at the first note and takes 4 beats, 8 when it is slow and 2 when it is fast" {
+    for (general, step) in [("Countdown: 1", 500.0f64), ("Countdown: 2", 1000.0), ("Countdown: 3", 250.0)] {
+        let m = counting(general)?.play.game.map
+        for (steps, i) in [(5.5f64, 0u64), (4.5, 0), (3.5, 1), (2.5, 2), (1.5, 3), (0.5, 4)] { assert (m.called(20000.0 - steps * step) ?? (9, 0.0)).0 == i }
+        assert m.called(20000.0 - 6.5 * step).is_none() && m.called(20000.0).is_none()
+    }
+    let early = counting("Countdown: 1\nCountdownOffset: 2")?.play.game.map
+    assert (early.called(17250.0) ?? (9, 0.0)).0 == 1 && early.called(19000.0).is_none()
+}
+
+test "a map counts down only in the stable look, when it asks for it and has the time" {
+    let a = counting("Countdown: 1")?
+    assert a.counts() && a.opens() <= a.play.game.map.call_at(0) && !counting("Countdown: 0")?.counts()
+    a.onset = 18001.0
+    assert !a.counts() && a.opens() == a.play.game.map.opening()
+    a.onset = 0.0
+    a.settings.style = 0
+    assert !a.counts() && a.opens() == a.play.game.map.opening()
+}
+
+test "a skip leaves the whole countdown to be seen" {
+    let a = counting("Countdown: 2")?
+    assert a.opens() + SKIPPABLE == 14000.0 && a.spare(13600.0).is_none()
+    let .Some(s) = a.spare(0.0) else { return }
+    assert s.left == 20000.0
+}
+
+test "pictures for a combo come at 30, 60, 100 and then every 50, from one side and then the other" {
+    let p = Play.new(Beatmap {})
+    let seen: Vec<(u64, u64)> = []
+    for n in 1..=210u64 {
+        p.streak = n
+        p.burst = .None
+        p.burst_out(n.to_f64())
+        if p.burst is .Some(b) { seen.push((b.combo, b.i)) }
+    }
+    assert [one.0 for one in seen] == [30, 60, 100, 150, 200]
+    p.burst = .None
+    for n in [30u64, 60, 100, 30] {
+        p.streak = n
+        p.burst_out(0.0)
+    }
+    assert (p.burst ?? Burst { at: 0.0, combo: 0, i: 9 }).i == 0
+}
+
+test "pictures for a combo are only in the stable look and can be turned off" {
+    let a = old_waiting("")?
+    let r = Room { w: 1280.0, h: 720.0 }
+    a.suit.leaves = [Leaf { id: 3, shrink: 1.0, pic: Pic { id: 3, w: 300.0, h: 400.0 } }, Leaf { id: 4, shrink: 1.0, pic: Pic { id: 4, w: 300.0, h: 400.0 } }]
+    a.suit.spots.insert(CREW.clone(), (0, 2))
+    a.play.burst = .Some(Burst { at: 1000.0, combo: 60, i: 1 })
+    assert a.crew(r, 1000.0 + BURST_COME).is_some()
+    let .Some(one) = a.crew(r, 1000.0 + BURST_COME) else { return }
+    assert one.pic.id == 4 && one.at.x < r.w / 2.0 && (one.at.x - 150.0 * one.k).abs() < 0.01 && (one.at.y + 200.0 * one.k - r.h).abs() < 0.01
+    assert a.crew(r, 999.0).is_none() && a.crew(r, 1000.0 + BURST_LIFE).is_none()
+    a.settings.crew = false
+    assert a.crew(r, 1100.0).is_none()
+    a.settings.crew = true
+    a.settings.style = 0
+    assert a.crew(r, 1100.0).is_none()
+}

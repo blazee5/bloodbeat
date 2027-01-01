@@ -66,6 +66,8 @@ pub struct Look {
     keyed: Option<u32> = .None
     ball_tone: u32 = WHITE
     star_tone: u32 = 0xFFFFB6C1
+    any_crew: bool = false
+    crew_calls: Vec<u64> = []
 }
 
 const SMALL: u32 = 160
@@ -148,6 +150,8 @@ fn Look.read(mut k: Look, text: str) {
             "hitcircleoverlayabovenumber" | "hitcircleoverlayabovenumer" => { k.over_number = on }
             "cursorexpand" => { k.grows = on }
             "cursorrotate" => { k.turns = on }
+            "comboburstrandom" => { k.any_crew = on }
+            "customcomboburstsounds" => { k.crew_calls = [(real(v.trim()) ?? 0.0).max(0.0).to_u64() for v in value.split(",") if !v.trim().is_empty()] }
             "version" => { k.age = real(value) ?? 2.7 }
             "songselectactivetext" => { k.ink = colour_of(value) }
             "inputoverlaytext" => { k.keyed = colour_of(value) }

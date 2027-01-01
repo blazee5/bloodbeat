@@ -9,7 +9,7 @@ const SCENE: str = "menu-background"
 const EXIT: str = "menu-back"
 const LEAPER: str = "play-skip"
 const GRADE: str = "ranking-grade"
-const BENCH: [str; 57] = ["cursor", "cursormiddle", "cursortrail", "songselect-top", "songselect-bottom", CARD, "selection-tab", "star", "selection-mode", "selection-mods", "selection-random", "selection-options", "selection-mode-over", "selection-mods-over", "selection-random-over", "selection-options-over", "mode-osu-small", "mode-mania-small", "ranking-xh-small", "ranking-x-small", "ranking-sh-small", "ranking-s-small", "ranking-a-small", "ranking-b-small", "ranking-c-small", "ranking-d-small", "score-x", "section-pass", "section-fail", "arrow-warning", "play-warningarrow", "arrow-pause", "scorebar-bg", "scorebar-marker", "scorebar-ki", "scorebar-kidanger", "scorebar-kidanger2", "inputoverlay-background", "inputoverlay-key", "selection-mod-easy", "selection-mod-nofail", "selection-mod-halftime", "selection-mod-hardrock", "selection-mod-suddendeath", "selection-mod-perfect", "selection-mod-doubletime", "selection-mod-nightcore", "selection-mod-hidden", "selection-mod-flashlight", "selection-mod-relax", "selection-mod-relax2", "selection-mod-spunout", "selection-mod-autoplay", "selection-mod-cinema", "selection-mod-random", "selection-mod-mirror", "selection-mod-target"]
+const BENCH: [str; 62] = ["ready", "count3", "count2", "count1", "go", "cursor", "cursormiddle", "cursortrail", "songselect-top", "songselect-bottom", CARD, "selection-tab", "star", "selection-mode", "selection-mods", "selection-random", "selection-options", "selection-mode-over", "selection-mods-over", "selection-random-over", "selection-options-over", "mode-osu-small", "mode-mania-small", "ranking-xh-small", "ranking-x-small", "ranking-sh-small", "ranking-s-small", "ranking-a-small", "ranking-b-small", "ranking-c-small", "ranking-d-small", "score-x", "section-pass", "section-fail", "arrow-warning", "play-warningarrow", "arrow-pause", "scorebar-bg", "scorebar-marker", "scorebar-ki", "scorebar-kidanger", "scorebar-kidanger2", "inputoverlay-background", "inputoverlay-key", "selection-mod-easy", "selection-mod-nofail", "selection-mod-halftime", "selection-mod-hardrock", "selection-mod-suddendeath", "selection-mod-perfect", "selection-mod-doubletime", "selection-mod-nightcore", "selection-mod-hidden", "selection-mod-flashlight", "selection-mod-relax", "selection-mod-relax2", "selection-mod-spunout", "selection-mod-autoplay", "selection-mod-cinema", "selection-mod-random", "selection-mod-mirror", "selection-mod-target"]
 const HALTS: [str; 5] = ["pause-continue", "pause-retry", "pause-back", "pause-overlay", "fail-background"]
 const STAGE: [str; 10] = ["ranking-panel", "ranking-graph", "ranking-maxcombo", "ranking-accuracy", "ranking-perfect", "ranking-title", "ranking-retry", "ranking-replay", "pause-retry", "pause-replay"]
 const MARKED: [[str; 6]; 2] = [["hit300", "hit300g", "hit100", "hit100k", "hit50", "hit0"], ["mania-hit300", "mania-hit300g", "mania-hit200", "mania-hit100", "mania-hit50", "mania-hit0"]]
@@ -38,7 +38,7 @@ pub fn Suit.of(files: Map<str, str>, digits: str) -> Suit needs { Mac } {
     let s = Suit {}
     for name in BENCH { s.take(files, name, if name == "score-x" { "${plain(digits)}-x" } else { name.clone() }, 0) }
     s.take(files, SCENE, SCENE, 0)
-    for name in [EXIT, LEAPER, "scorebar-colour"] { s.take(files, name, name, FRAMES) }
+    for name in [EXIT, LEAPER, "scorebar-colour", CREW, FALLING_CREW] { s.take(files, name, name, FRAMES) }
     s.own = s.leaves.len()
     s
 }
@@ -113,6 +113,12 @@ pub fn Suit.pic(s: Suit, name: str, at: f64, rate: f64) -> Option<Pic> {
     let beat = if rate > 0.0 { rate } else { n.to_f64() }
     let l = s.leaves[from + (at.max(0.0) * beat).to_u64() % n]
     if l.id < PICTURES { .Some(l.pic) } else { .None }
+}
+
+fn Suit.nth(s: Suit, name: str, i: u64) -> Option<Pic> {
+    let .Some((from, n)) = s.spots.lookup(name) else { return .None }
+    let l = s.leaves[from + i % n]
+    if l.id < PICTURES && l.pic.w > 0.0 { .Some(l.pic) } else { .None }
 }
 
 pub fn grade_file(grade: str, mods: str) -> str {

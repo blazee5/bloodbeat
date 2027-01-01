@@ -101,6 +101,7 @@ namespace bloosu
     hand: u64 = 0
     hand_size: f64 = 1.0
     hand_turns: bool = true
+    crew: bool = true
     lane_keys: Vec<Vec<u32>> = []
     perches: Vec<Perch> = []
     click_marks: bool = false
@@ -111,7 +112,7 @@ namespace bloosu
     side_panel: bool = true
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Snapped, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Faint, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, SelfShift, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, SafeHealth, Total, OldScore, Share, Combo, Pp, Progress, Marks, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Confine, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, HoldPause, HoldMs, HoldButton, Hide, Smoke, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Hand, HandSize, HandTurns, News, Tips, Folder, Lottery, Native }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Snapped, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Even, Cursor, FitCursor, Master, Faint, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, SelfShift, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, SafeHealth, Total, OldScore, Share, Combo, Pp, Progress, Marks, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, Judged, Bpm, Pushes, Longest, Rank, Aim, Tones, SnakeIn, SnakeOut, Bursts, Lights, Fountains, Crew, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Confine, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, HoldPause, HoldMs, HoldButton, Hide, Smoke, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Hand, HandSize, HandTurns, News, Tips, Folder, Lottery, Native }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -122,7 +123,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 102] = [
+const KNOBS: [Knob; 103] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -177,6 +178,7 @@ const KNOBS: [Knob; 102] = [
     Knob { part: 4, id: .Bursts, name: "Bursts when hit", dial: .Flag },
     Knob { part: 4, id: .Lights, name: "Glow under the notes that were hit", dial: .Flag },
     Knob { part: 4, id: .Fountains, name: "Star fountains", dial: .Flag },
+    Knob { part: 4, id: .Crew, name: "Combo bursts in the look of osu!stable", dial: .Flag },
     Knob { part: 4, id: .Path, name: "Dots between the notes", dial: .Flag },
     Knob { part: 4, id: .FirstRing, name: "Hidden shows the first approach circle", dial: .Flag },
     Knob { part: 4, id: .Trail, name: "Cursor trail", dial: .Flag },
@@ -353,6 +355,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Hand => s.hand.to_f64(),
         .HandSize => s.hand_size,
         .HandTurns => bit(s.hand_turns),
+        .Crew => bit(s.crew),
         .Style => s.style.to_f64(),
     }
 }
@@ -453,6 +456,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Hand => { s.hand = v.to_u64() }
         .HandSize => { s.hand_size = v }
         .HandTurns => { s.hand_turns = on }
+        .Crew => { s.crew = on }
         .Style => { s.style = v.to_u64() }
     }
 }

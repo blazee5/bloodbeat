@@ -522,9 +522,9 @@ fn App.choose_halt(mut a: App) needs { Mac, std.sys.Fs } {
 fn App.skip(mut a: App, at: f64) -> bool needs { Mac } {
     let map = a.play.game.map
     let over = a.play.game.finished()
-    let early = at < map.opening()
+    let early = at < a.opens()
     if early {
-        a.stood = map.opening() + SKIPPABLE
+        a.stood = a.opens() + SKIPPABLE
         a.play_song(a.stood, map.mods, a.rate())
     }
     if over { a.play.board.end = 0.0 }
@@ -709,6 +709,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         if !a.watches() && a.play.game.map.mods.has(.BarrelRoll) { a.play.aim(live, a.play.field(c.room, live).under(a.pointer)) } else { a.play.reach(live) }
         a.play.drain(a.kit, level, 0.0)
         a.cheer(was)
+        if a.retro() { a.call_out(was) }
         a.play.game.hum(a.kit, level)
         a.play.settle(gone * 1000.0)
         a.play.tock(a.kit, a.settings.level())
@@ -724,6 +725,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     }
     a.play.peek = glide(a.play.peek, on(a.with & CTRL != 0), a.passed, 0.05)
     let at = if a.halt is .Still { a.stood } else if !still { seen.max(a.play.game.now) } else { a.play.game.now + sunk(a.play.fall.to_f64()) * a.rate() }
+    a.play.crew = a.crew(c.room, at)
     a.play.draw(mut c, a.play.album.look, a.settings, at)
     a.draw_hud(mut c, at)
     if a.play.fall > 0.0 && a.settings.danger { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(FAIL_RED, 0.4 * (1.0 - part_of(now, a.fell, 0.9)))) }

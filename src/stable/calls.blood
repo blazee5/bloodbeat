@@ -1,0 +1,98 @@
+namespace bloosu
+
+const COUNTS: [(str, str, str, f64); 5] = [("ready", "readys", "Ready?", 6.0), ("count3", "count3s", "3", 4.0), ("count2", "count2s", "2", 3.0), ("count1", "count1s", "1", 2.0), ("go", "gos", "Go!", 1.0)]
+const BURST_LIFE: f64 = 960.0
+const BURST_COME: f64 = 250.0
+const CREW: str = "comboburst"
+const FALLING_CREW: str = "comboburst-mania"
+
+@derive(Copy) struct Burst { at: f64, combo: u64, i: u64, told: bool = false }
+@derive(Copy) struct Sidekick { pic: Pic, at: P, k: f32, tint: u32 }
+
+fn Beatmap.call_step(m: Beatmap) -> f64 { m.beat_of(m.objects[0].start).length * (if m.count == 2 { 2.0 } else if m.count == 3 { 0.5 } else { 1.0 }) }
+
+fn Beatmap.call_at(m: Beatmap, i: u64) -> f64 { m.objects[0].start - m.beat_of(m.objects[0].start).length * m.count_early - COUNTS[i].3 * m.call_step() }
+
+fn App.counts(a: App) -> bool {
+    let m = a.play.game.map
+    a.retro() && a.drill is .None && m.count > 0 && !m.objects.is_empty() && m.call_at(1) >= a.onset
+}
+
+fn App.opens(a: App) -> f64 {
+    let m = a.play.game.map
+    if a.counts() { m.opening().min(m.call_at(0) - SKIPPABLE) } else { m.opening() }
+}
+
+fn Beatmap.called(m: Beatmap, at: f64) -> Option<(u64, f64)> {
+    for n in 0..COUNTS.len() {
+        let i = COUNTS.len() - 1 - n
+        let from = m.call_at(i)
+        if at < from { continue }
+        let length = (if i + 1 < COUNTS.len() { m.call_at(i + 1) } else { from + m.call_step() }) - from
+        return if at < from + length { .Some((i, (at - from) / length)) } else { .None }
+    }
+    .None
+}
+
+fn App.draw_call(a: App, mut c: Paint, i: u64, alpha: f32) needs { Mac } {
+    let (r, k) = (c.room, c.room.sheet().k)
+    let (name, _, text, _) = COUNTS[i]
+    let tone = faded(WHITE, alpha)
+    let apart = a.look.age < 2.0
+    if a.worn(name) is .Some(p) {
+        let side: f32 = if apart && i == 1 { 0.0 } else if apart && i == 2 { 1.0 } else { 0.5 }
+        c.pin(p, P { x: r.w * side, y: r.h / 2.0 }, P { x: side, y: 0.5 }, k, tone)
+    } else { c.print(text, P { x: r.w / 2.0, y: r.h / 2.0 }, (if i == 0 || i == 4 { 110.0 } else { 170.0 }) * k, .Round, tone, 0.5) }
+}
+
+fn App.draw_calls(a: App, mut c: Paint, at: f64) needs { Mac } {
+    if !a.counts() { return }
+    let .Some((i, part)) = a.play.game.map.called(at) else { return }
+    let gone = (1.0 - part_of(part, 0.7, 0.3)).min(part_of(part, 0.0, 0.15))
+    let built = a.look.age < 2.0 && i > 0 && i < 4
+    if built { for n in 1..i { a.draw_call(mut c, n, 1.0) } }
+    a.draw_call(mut c, i, if built && i < 3 { part_of(part, 0.0, 0.15) } else { gone })
+}
+
+fn milestone(combo: u64) -> bool { combo == 30 || combo == 60 || (combo >= 100 && combo % 50 == 0) }
+
+fn Play.burst_out(mut p: Play, at: f64) {
+    if !milestone(p.streak) { return }
+    let i = if p.burst is .Some(b) && p.streak != 30 { b.i + 1 } else { 0 }
+    p.burst = .Some(Burst { at, combo: p.streak, i })
+}
+
+fn App.crew(a: App, r: Room, at: f64) -> Option<Sidekick> {
+    if !a.retro() || !a.settings.crew { return .None }
+    let .Some(b) = a.play.burst else { return .None }
+    let since = at - b.at
+    if since < 0.0 || since >= BURST_LIFE { return .None }
+    let falls = a.play.game.map.lanes > 0
+    let i = if a.look.any_crew { std.num.max(b.at, 0.0).to_u64() / 7 } else { b.i }
+    let .Some(pic) = a.suit.nth(if falls { FALLING_CREW } else { CREW }, i) else { return .None }
+    let side = if falls { a.play.album.rig.crew } else { 2 }
+    let left = side == 0 || (side == 2 && b.i % 2 == 1)
+    let k = r.sheet().k
+    let wide = pic.w * k
+    let off = wide * (1.0 - part_of(since, 0.0, BURST_COME))
+    let x = if left { wide / 2.0 - off } else { r.w - wide / 2.0 + off }
+    .Some(Sidekick { pic, at: P { x, y: r.h - pic.h * k / 2.0 }, k, tint: faded(WHITE, 0.8 - (since / 1200.0).to_f32()) })
+}
+
+fn App.call_out(mut a: App, was: f64) needs { Mac } {
+    let (now, level) = (a.play.game.now, a.settings.level())
+    if a.counts() {
+        for i in 0..COUNTS.len() {
+            let from = a.play.game.map.call_at(i)
+            if was >= from || now < from { continue }
+            let each = a.kit.named(COUNTS[i].1, SILENT)
+            Mac.hit(if i > 0 && i < 4 { a.kit.named("count", each) } else { each }, level, 0.0, 0.0)
+        }
+    }
+    let .Some(b) = a.play.burst else { return }
+    if b.told || !a.settings.crew { return }
+    a.play.burst = .Some(Burst { told: true, ..b })
+    let calls = a.look.crew_calls
+    if calls.is_empty() { Mac.hit(a.kit.named(CREW, a.kit.named("$CREW-0", SILENT)), level, 0.0, 0.0) }
+    for i in 0..calls.len() { if calls[i] == b.combo { Mac.hit(a.kit.named("$CREW-$i", a.kit.named(CREW, SILENT)), level, 0.0, 0.0) } }
+}

@@ -20,6 +20,8 @@ pub struct Play {
     popped: f64 = -1000000.0
     pressed: f64 = -1000000.0
     streak: u64 = 0
+    burst: Option<Burst> = .None
+    crew: Option<Sidekick> = .None
     broke: bool = false
     counts: Vec<u64> = Vec.filled(4, 0)
     taps: Vec<Spot> = []
@@ -243,7 +245,10 @@ pub fn Play.drain(mut p: Play, k: Kit, level: f32, tapped: f64) needs { Mac } {
         }
         if e.verdict.landed() {
             p.popped = e.at
-            if !(e.verdict is .SmallHit) { p.streak += 1 }
+            if !(e.verdict is .SmallHit) {
+                p.streak += 1
+                p.burst_out(e.at)
+            }
             p.board.happen(.Hit, p.game.now, Ear {})
         }
         if e.verdict is .Miss | .TickMiss | .Break {
@@ -857,6 +862,7 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
         p.board.draw(mut c, p.album, at, light, true)
         return
     }
+    if p.crew is .Some(one) { c.picture(one.pic, one.at, one.k, 0.0, one.tint, false) }
     if p.album.rig.on { p.draw_rack(mut c, l, s, at) } else if g.map.lanes > 0 { p.draw_stage(mut c, s, at) } else { p.draw_field(mut c, l, s, f, at) }
     if light > 0.0 { p.board.draw(mut c, p.album, at, light, true) }
     if s.fountains && g.map.kiai_began(at) is .Some(from) { draw_fountains(mut c, if s.style == 0 { [] } else { l.star }, at - from) }

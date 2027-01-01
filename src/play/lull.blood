@@ -15,7 +15,7 @@ fn seconds(ms: f64) -> str { "${(ms.max(0.0) / 1000.0).ceil().to_u64()}" }
 
 fn App.spare(a: App, at: f64) -> Option<Spare> {
     let map = a.play.game.map
-    let until = map.opening()
+    let until = a.opens()
     if at < until { return .Some(Spare { left: map.objects[0].start - at, share: 1.0 - part_of(at, a.onset, (until - a.onset).max(1.0)) }) }
     let over = map.last_end() + OUTRO * a.rate()
     let end = a.play.board.end
@@ -26,7 +26,10 @@ fn App.spare(a: App, at: f64) -> Option<Spare> {
 fn skip_area(r: Room) -> Area { Area { x: 0.0, y: r.h * 0.7 - SKIP_TALL / 2.0, w: r.w, h: SKIP_TALL } }
 
 fn App.draw_skip(a: App, mut c: Paint, at: f64, now: f64) needs { Mac } {
-    if a.retro() { a.draw_old_rest(mut c, at) }
+    if a.retro() {
+        a.draw_old_rest(mut c, at)
+        a.draw_calls(mut c, at)
+    }
     let .Some(spare) = a.spare(at) else { return }
     if a.retro() {
         a.draw_corner(mut c)

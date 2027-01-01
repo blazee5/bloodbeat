@@ -1,7 +1,7 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 97] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 98] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Updates", .News, "Tell about new versions of Bloosu"),
     (0, "Song select", .Lottery, "Random selection algorithm"),
@@ -18,6 +18,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 97] = [
     (1, "Detail settings", .Bursts, "Bursts when hit"),
     (1, "Detail settings", .Lights, "Hit lighting"),
     (1, "Detail settings", .Fountains, "Star fountains"),
+    (1, "Detail settings", .Crew, "Combo bursts"),
     (1, "Detail settings", .Path, "Follow points"),
     (1, "Detail settings", .Danger, "Red edges when health is low"),
     (1, "Detail settings", .Border, "Playfield border"),

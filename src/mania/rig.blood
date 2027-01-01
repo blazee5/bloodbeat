@@ -3,6 +3,7 @@ namespace bloosu
 pub struct Rig {
     lanes: u64 = 0
     on: bool = false
+    crew: u8 = 1
     wide: Vec<f32> = []
     gaps: Vec<f32> = []
     lines: Vec<f32> = []
@@ -75,6 +76,7 @@ fn Rig.take(mut r: Rig, key: str, value: str) {
         "barlineheight" => { if one is .Some(v) { r.bar = v.to_f32() } }
         "widthfornoteheightscale" => { if one is .Some(v) { r.note = v.to_f32() * STABLE } }
         "lightframepersecond" => { if one is .Some(v) { r.beat = if v > 0.0 { v.min(1000.0) } else { 24.0 } } }
+        "comboburststyle" => { r.crew = if value == "0" || std.text.ascii_lower_str(value) == "left" { 0 } else if value == "2" || std.text.ascii_lower_str(value) == "both" { 2 } else { 1 } }
         "judgementline" => { r.judged = value == "1" }
         "keysundernotes" => { r.under = value == "1" }
         "notebodystyle" => { r.stretched = .Some(value == "0" || std.text.ascii_lower_str(value) == "stretch") }

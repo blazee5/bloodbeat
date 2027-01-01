@@ -65,6 +65,8 @@ pub struct Beatmap {
     mods: Mods = Mods {}
     own: Level = Level {}
     bank: u8 = 1
+    count: u64 = 0
+    count_early: f64 = 0.0
     back: str = ""
     film: str = ""
     film_at: f64 = 0.0
@@ -193,6 +195,8 @@ fn Beatmap.read(mut m: Beatmap, section: str, line: str, shift: f64, mut own_app
             let (key, value) = pair(line)
             if key == "StackLeniency" { m.leniency = real(value)?.to_f32() }
             if key == "Mode" { m.mode = whole(value)?.to_u64() }
+            if key == "Countdown" { m.count = whole(value)?.to_u64() }
+            if key == "CountdownOffset" { m.count_early = real(value)? }
             if key == "LetterboxInBreaks" { m.bands = value == "1" }
             if key == "SampleSet" { m.bank = if value == "Soft" { 2 } else if value == "Drum" { 3 } else { 1 } }
         }
