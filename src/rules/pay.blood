@@ -132,15 +132,19 @@ fn Strength.pay_accuracy(s: Strength, h: Haul, mods: Mods, classic: bool, hard: 
     if mods.has(.Blinds) { out * 1.14 } else if mods.has(.Traceable) { out * (1.0 + 0.08 * unlerp(approach, 11.5, 10.0)) } else { out }
 }
 
-pub fn Strength.pp(s: Strength, m: Beatmap, given: Haul) -> f64 {
-    if m.lanes > 0 { return s.lanes_pp(m.mods, given) }
+@derive(Copy) pub struct Pay { aim: f64 = 0.0, speed: f64 = 0.0, exact: f64 = 0.0, light: f64 = 0.0, reading: f64 = 0.0, whole: f64 = 0.0 }
+
+pub fn Strength.pp(s: Strength, m: Beatmap, given: Haul) -> f64 { s.pay(m, given).whole }
+
+pub fn Strength.pay(s: Strength, m: Beatmap, given: Haul) -> Pay {
+    if m.lanes > 0 { return Pay { whole: s.lanes_pp(m.mods, given) } }
     let h = given
     let mods = m.mods
     let rate = mods.rate()
     h.accuracy = h.accuracy.clamp(0.0, 1.0)
     h.best = std.num.min(h.best, s.best)
     let hits = h.hits()
-    if hits == 0.0 { return 0.0 }
+    if hits == 0.0 { return Pay {} }
     let classic = mods.asks(.Classic, CL_HEADS)
     let base = Windows.of(m.hard)
     let w = Windows { great: base.great / rate, ok: base.ok / rate, meh: base.meh / rate }
@@ -170,5 +174,5 @@ pub fn Strength.pp(s: Strength, m: Beatmap, given: Haul) -> f64 {
         light = 25.0 * squared(s.light) * (h.best.to_f64() / s.best.to_f64()).pow(0.8).min(1.0) * (0.5 + h.accuracy / 2.0)
         if misses > 0.0 { light *= 0.97 * (1.0 - (misses / hits).pow(0.775)).pow(misses.pow(0.875)) }
     }
-    norm(PP_NORM, [aim, speed, exact, minded(reading, light)]) * scale
+    Pay { aim, speed, exact, light, reading, whole: norm(PP_NORM, [aim, speed, exact, minded(reading, light)]) * scale }
 }

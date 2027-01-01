@@ -38,6 +38,8 @@ pub struct App {
     presets_gone: Vec<str> = []
     preset_from: u64 = 0
     sketch: Option<Sketch> = .None
+    stats: bool = false
+    stats_at: f64 = 0.0
     piled: Map<str, Vec<u64>> = Map.new()
     gone: Vec<str> = []
     pile: str = ""
@@ -242,6 +244,8 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     a.dragged = .None
     a.grip = .None
     a.sorting = false
+    a.stats = false
+    a.stats_at = 0.0
     a.carried = .None
     a.fold = .None
     a.since = Mac.now()
