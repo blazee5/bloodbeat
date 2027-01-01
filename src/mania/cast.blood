@@ -1,0 +1,389 @@
+namespace bloosu
+
+const ROW_STACKS: u64 = 1
+const ROW_APART: u64 = 2
+const ROW_SINGLE: u64 = 4
+const ROW_RARE: u64 = 8
+const ROW_GATHERS: u64 = 16
+const ROW_MIRRORS: u64 = 32
+const ROW_REVERSES: u64 = 64
+const ROW_CYCLES: u64 = 128
+const ROW_CLIMBS: u64 = 256
+const ROW_DROPS: u64 = 512
+const ADDED: u8 = 14
+const FINISHED: u8 = 4
+const CLAPPED: u8 = 8
+const LOUDEST: u8 = 12
+const SPECIAL: u64 = 8
+const RECALLED: u64 = 7
+const SPARSEST: f64 = 2147483647.0
+const SAME_SPOT: f32 = 20.0
+
+@derive(Copy) struct Sown { start: f64, end: f64, lane: u64 }
+
+struct Bunch { notes: Vec<Sown> = [], taken: u64 = 0 }
+
+struct Sower {
+    dice: Lottery
+    lanes: u64
+    from: u64
+    force: f64
+    way: u64 = 0
+    stair: u64 = ROW_CLIMBS
+    last: Bunch = Bunch {}
+    times: Vec<f64> = []
+    dense: f64 = SPARSEST
+    at: f64 = 0.0
+    spot: P = P {}
+}
+
+fn Bunch.add(mut b: Bunch, lane: u64, start: f64, end: f64) {
+    b.notes.push(Sown { start, end, lane })
+    b.taken |= 1 << lane
+}
+
+fn Bunch.wide(b: Bunch) -> u64 { [k for k in 0..MOST_KEYS * 2 if b.taken & (1 << k) != 0].len() }
+
+pub fn usual_lanes(own: Level, long: i64, all: i64) -> u64 {
+    let (size, hard) = (own.size.round_ties_even(), own.hard.round_ties_even())
+    if all > 0 && long >= 0 {
+        let share = long.to_f64() / all.to_f64()
+        if share < 0.2 { return 7 }
+        if share < 0.3 || size >= 5.0 { return if hard > 5.0 { 7 } else { 6 } }
+        if share > 0.6 { return if hard > 4.0 { 5 } else { 4 } }
+    }
+    (hard + 1.0).clamp(4.0, 7.0).to_u64()
+}
+
+pub fn Beatmap.usual_keys(m: Beatmap) -> u64 { usual_lanes(m.own, [i for i in 0..m.objects.len() if m.objects[i].kind is .Slider | .Spinner].len().to_i64(), m.objects.len().to_i64()) }
+
+fn Beatmap.force(m: Beatmap) -> f64 {
+    let n = m.objects.len()
+    if n == 0 { return 0.0 }
+    let still: f64 = 0.0
+    for r in m.rests { still += r.to - r.from }
+    let seconds = ((m.objects[n - 1].start - m.objects[0].start - still) / 1000.0).trunc()
+    if seconds == 0.0 { seconds = 10000.0 }
+    (((m.own.drain + m.own.approach.clamp(4.0, 7.0)).to_f64() / 1.5 + n.to_f64() / seconds * 9.0) / 38.0 * 5.0 / 1.15).min(12.0)
+}
+
+fn Beatmap.sow(mut m: Beatmap, dice: Lottery) {
+    let s = Sower { dice, lanes: m.lanes, from: if m.lanes == SPECIAL { 1 } else { 0 }, force: m.force() }
+    let out: Vec<Object> = []
+    for o in m.objects {
+        match o.kind {
+            .Slider => s.slider(m, o, mut out),
+            .Spinner => s.spinner(o, mut out),
+            _ => s.circle(m, o, mut out),
+        }
+    }
+    out.sort_by { a, b => order(a.start, b.start) }
+    m.objects = move out
+}
+
+fn Object.sown(o: Object, n: Sown, head: u64) -> Object {
+    let last = o.sounds.len() - 1
+    let long = n.end > n.start
+    Object { kind: if long { .Hold } else { .Note }, start: n.start, end: n.end, at: o.at, tip: o.at, lane: n.lane, sounds: if long { [o.sounds[head], o.sounds[last]] } else { [o.sounds[head]] }, banks: if long { [o.banks[head], o.banks[last]] } else { [o.banks[head]] }, custom: o.custom, loud: o.loud, file: o.file.clone(), asked: o.asked }
+}
+
+fn Sower.on(s: Sower, way: u64) -> bool { s.way & way != 0 }
+
+fn Sower.note(mut s: Sower, at: f64, spot: P) {
+    s.at = at
+    s.spot = spot
+}
+
+fn Sower.crowd(mut s: Sower, at: f64) {
+    if s.times.len() == RECALLED { s.times = s.times.slice(1, RECALLED) }
+    s.times.push(at)
+    let n = s.times.len()
+    if n >= 2 { s.dense = (at - s.times[0]) / n.to_f64() }
+}
+
+fn Sower.lane_at(s: Sower, x: f32) -> u64 {
+    let n = (s.lanes - s.from).to_f32()
+    (x / (512.0 / n)).floor().clamp(0.0, n - 1.0).to_u64() + s.from
+}
+
+fn Sower.pick(mut s: Sower, low: u64, high: u64) -> u64 { (low.to_f64() + s.dice.roll() * (high - low).to_f64()).to_u64() }
+
+fn Sower.any(mut s: Sower) -> u64 { s.pick(s.from, s.lanes) }
+
+fn Sower.free(mut s: Sower, first: u64, taken: u64, low: u64, high: u64) -> u64 {
+    let open = false
+    for k in low..high { open = open || taken & (1 << k) == 0 }
+    let lane = first
+    while open && taken & (1 << lane) != 0 { lane = if !s.on(ROW_GATHERS) { s.pick(low, high) } else if lane + 1 == s.lanes { s.from } else { lane + 1 } }
+    lane
+}
+
+fn Sower.open(mut s: Sower, first: u64, taken: u64) -> u64 { s.free(first, taken, s.from, s.lanes) }
+
+fn Sower.many(mut s: Sower, two: f64, three: f64, four: f64, five: f64) -> u64 {
+    let v = s.dice.roll()
+    if v >= 1.0 - five { 5 } else if v >= 1.0 - four { 4 } else if v >= 1.0 - three { 3 } else if v >= 1.0 - two { 2 } else { 1 }
+}
+
+fn Sower.circle(mut s: Sower, m: Beatmap, o: Object, mut out: Vec<Object>) {
+    s.crowd(o.start)
+    let (gap, still) = (o.start - s.at, o.at.far(s.spot) < SAME_SPOT)
+    let thick = m.beat_of(o.start).length / 2.5
+    s.way = if gap <= 80.0 { ROW_APART | ROW_SINGLE } else if gap <= 95.0 { ROW_APART | ROW_SINGLE | s.stair } else if gap <= 105.0 { ROW_APART | ROW_RARE } else if gap <= 125.0 { ROW_APART } else if gap <= 135.0 && still { ROW_CYCLES | ROW_SINGLE } else if gap <= 150.0 && still { ROW_STACKS | ROW_RARE } else if still && s.dense >= thick { ROW_REVERSES | ROW_RARE } else if s.dense < thick || m.pace_at(o.start).kiai { 0 } else { ROW_RARE }
+    if !s.on(ROW_SINGLE) { if o.sound & FINISHED != 0 && s.lanes != SPECIAL { s.way |= ROW_MIRRORS } else if o.sound & CLAPPED != 0 { s.way |= ROW_GATHERS } }
+    s.note(o.start, o.at)
+    let row = s.answer(o)
+    for n in row.notes {
+        if s.on(ROW_CLIMBS) && n.lane + 1 == s.lanes { s.stair = ROW_DROPS }
+        if s.on(ROW_DROPS) && n.lane == s.from { s.stair = ROW_CLIMBS }
+        out.push(o.sown(n, 0))
+    }
+    s.last = move row
+}
+
+fn Sower.answer(mut s: Sower, o: Object) -> Bunch {
+    let (at, n, end) = (o.start, s.last.notes.len(), s.from + s.lanes - 1)
+    let lane = if n > 0 { s.last.notes[0].lane } else { 0 }
+    let out = Bunch {}
+    if s.lanes == 1 {
+        out.add(0, at, at)
+        return out
+    }
+    if n > 0 && s.on(ROW_REVERSES) {
+        for k in s.from..s.lanes { if s.last.taken & (1 << k) != 0 { out.add(end - k, at, at) } }
+        return out
+    }
+    if n == 1 && s.on(ROW_CYCLES) && (s.lanes != SPECIAL || lane != 0) && (s.lanes % 2 == 0 || lane != s.lanes / 2) {
+        out.add(end - lane, at, at)
+        return out
+    }
+    if n > 0 && s.on(ROW_STACKS) {
+        for k in s.from..s.lanes { if s.last.taken & (1 << k) != 0 { out.add(k, at, at) } }
+        return out
+    }
+    if n == 1 && s.on(ROW_CLIMBS) {
+        out.add(if lane + 1 == s.lanes { s.from } else { lane + 1 }, at, at)
+        return out
+    }
+    if n == 1 && s.on(ROW_DROPS) {
+        out.add(if lane <= s.from { s.lanes - 1 } else { lane - 1 }, at, at)
+        return out
+    }
+    if s.on(ROW_SINGLE) { return s.scatter(o, 1) }
+    if s.on(ROW_MIRRORS) { return if s.force > 6.5 { s.mirrored(o, 0.38, 0.12) } else if s.force > 4.0 { s.mirrored(o, 0.17, 0.0) } else { s.mirrored(o, 0.0, 0.0) } }
+    let rare = s.on(ROW_RARE)
+    let (two, three): (f64, f64) = if s.force > 6.5 { if rare { (0.78, 0.42) } else { (1.0, 0.62) } } else if s.force > 4.0 { if rare { (0.35, 0.08) } else { (0.52, 0.15) } } else if s.force > 2.0 { if rare { (0.18, 0.0) } else { (0.45, 0.0) } } else { (0.0, 0.0) }
+    s.scattered(o, two, three, 0.0, 0.0)
+}
+
+fn Sower.scatter(mut s: Sower, o: Object, want: u64) -> Bunch {
+    let (out, apart) = (Bunch {}, s.on(ROW_APART))
+    let room = s.lanes - s.from
+    let busy = if apart { s.last.taken } else { 0 }
+    let count = if apart { std.num.min(want, room - std.num.min(room, s.last.wide())) } else { want }
+    let lane = s.lane_at(o.at.x)
+    for _ in 0..count {
+        lane = s.open(lane, out.taken | busy)
+        out.add(lane, o.start, o.start)
+    }
+    out
+}
+
+fn Sower.scattered(mut s: Sower, o: Object, two: f64, three: f64, four: f64, five: f64) -> Bunch {
+    let (a, b, c, d): (f64, f64, f64, f64) = match s.lanes {
+        2 => (0.0, 0.0, 0.0, 0.0),
+        3 => (two.min(0.1), 0.0, 0.0, 0.0),
+        4 => (two.min(0.23), three.min(0.04), 0.0, 0.0),
+        5 => (two, three.min(0.15), four.min(0.03), 0.0),
+        _ => (two, three, four, five),
+    }
+    let count = s.many(if o.sound & CLAPPED != 0 { 1.0 } else { a }, b, c, d)
+    let out = s.scatter(o, count)
+    if s.from > 0 && o.sound & LOUDEST == LOUDEST { out.add(0, o.start, o.start) }
+    out
+}
+
+fn Sower.mirrored(mut s: Sower, o: Object, two: f64, three: f64) -> Bunch {
+    if s.on(ROW_APART) { return s.scattered(o, 0.5 + two / 2.0, two, (two + three) / 2.0, three) }
+    let (centre, a, b): (f64, f64, f64) = match s.lanes {
+        2 => (0.0, 0.0, 0.0),
+        3 => (0.03, 0.0, 0.0),
+        4 => (0.0, 1.0 - ((1.0 - two) * 2.0).max(0.8), 0.0),
+        5 => (0.03, two, 0.0),
+        6 => (0.0, 1.0 - ((1.0 - two) * 2.0).max(0.5), 1.0 - ((1.0 - three) * 2.0).max(0.85)),
+        _ => (0.12, two, three),
+    }
+    let (out, half, middle) = (Bunch {}, s.lanes / 2, s.dice.roll())
+    let count = s.many(a.clamp(0.0, 1.0), b.clamp(0.0, 1.0), 0.0, 0.0)
+    let lane = s.pick(s.from, half)
+    for _ in 0..count {
+        lane = s.free(lane, out.taken, s.from, half)
+        out.add(lane, o.start, o.start)
+        out.add(s.from + s.lanes - lane - 1, o.start, o.start)
+    }
+    if s.lanes % 2 == 1 && count != 3 && middle > 1.0 - centre { out.add(half, o.start, o.start) }
+    out
+}
+
+fn Sower.slider(mut s: Sower, m: Beatmap, o: Object, mut out: Vec<Object>) {
+    let pace = m.pace_at(o.start)
+    let length = m.beat_of(o.start).length * ((100.0 / pace.rate).to_f32().clamp(10.0, 10000.0).to_f64() / 100.0)
+    let spans = o.spans.to_f64()
+    let start = o.start.round_ties_even()
+    let end = (start + o.asked * length * spans * 0.01 / m.multiplier).floor()
+    let hop = ((end - start) / spans).trunc()
+    for i in 0..=o.spans {
+        s.note(o.start + hop * i.to_f64(), o.at)
+        s.crowd(s.at)
+    }
+    s.way = if pace.kiai { 0 } else { ROW_RARE }
+    let row = s.slide(o, start, end, hop)
+    let closing = Bunch {}
+    for last in [false, true] {
+        for n in row.notes {
+            if (row.notes.len() == 1 || n.end == end) != last { continue }
+            if last { closing.add(n.lane, n.start, n.end) }
+            out.push(o.sown(n, if hop == 0.0 { 0 } else { ((n.start - start) / hop).to_u64() }))
+        }
+    }
+    s.last = move closing
+}
+
+fn Sower.slide(mut s: Sower, o: Object, start: f64, end: f64, hop: f64) -> Bunch {
+    if s.lanes == 1 {
+        let out = Bunch {}
+        out.add(0, start, end)
+        return out
+    }
+    if o.spans > 1 {
+        if hop <= 90.0 { return s.held(start, end, 1) }
+        if hop <= 120.0 {
+            s.way |= ROW_APART
+            return s.run(o, start, hop, o.spans + 1)
+        }
+        if hop <= 160.0 { return s.stairs(o, start, hop) }
+        if hop <= 200.0 && s.force > 3.0 { return s.doubles(o, start, hop) }
+        if end - start >= 4000.0 { return s.held_by_chance(o, start, end, 0.23, 0.0, 0.0) }
+        return if hop > 400.0 && o.spans < s.lanes - 1 - s.from { s.tiles(o, start, hop) } else { s.held_with_notes(o, start, end, hop) }
+    }
+    if hop <= 110.0 {
+        if s.last.wide() < s.lanes { s.way |= ROW_APART }
+        return s.run(o, start, hop, if hop < 80.0 { 1 } else { 2 })
+    }
+    let rare = s.on(ROW_RARE)
+    let (two, three, four): (f64, f64, f64) = if s.force > 6.5 { if rare { (0.78, 0.3, 0.0) } else { (0.85, 0.36, 0.03) } } else if s.force > 4.0 { if rare { (0.43, 0.08, 0.0) } else { (0.56, 0.18, 0.0) } } else if s.force > 2.5 { if rare { (0.3, 0.0, 0.0) } else { (0.37, 0.08, 0.0) } } else if rare { (0.17, 0.0, 0.0) } else { (0.27, 0.0, 0.0) }
+    s.held_by_chance(o, start, end, two, three, four)
+}
+
+fn Sower.held(mut s: Sower, start: f64, end: f64, count: u64) -> Bunch {
+    let out = Bunch {}
+    let room = (s.lanes - s.from).to_i64() - s.last.wide().to_i64()
+    let lane = s.any()
+    for _ in 0..std.num.min(room, count.to_i64()) {
+        lane = s.open(lane, out.taken | s.last.taken)
+        out.add(lane, start, end)
+    }
+    for _ in 0..count.to_i64() - room {
+        lane = s.open(lane, out.taken)
+        out.add(lane, start, end)
+    }
+    out
+}
+
+fn Sower.held_by_chance(mut s: Sower, o: Object, start: f64, end: f64, two: f64, three: f64, four: f64) -> Bunch {
+    let (a, b, c): (f64, f64, f64) = match s.lanes {
+        2 => (0.0, 0.0, 0.0),
+        3 => (two.min(0.1), 0.0, 0.0),
+        4 => (two.min(0.3), three.min(0.04), 0.0),
+        5 => (two.min(0.34), three.min(0.1), four.min(0.03)),
+        _ => (two, three, four),
+    }
+    let count = s.many(if !s.on(ROW_RARE) && (o.sound | o.sounds[0]) & LOUDEST != 0 { 1.0 } else { a }, b, c, 0.0)
+    s.held(start, end, count)
+}
+
+fn Sower.run(mut s: Sower, o: Object, start: f64, hop: f64, count: u64) -> Bunch {
+    let out = Bunch {}
+    let lane = s.lane_at(o.at.x)
+    if s.on(ROW_APART) && s.last.wide() < s.lanes { lane = s.open(lane, s.last.taken) }
+    for i in 0..count {
+        let at = start + hop * i.to_f64()
+        out.add(lane, at, at)
+        lane = s.open(lane, 1 << lane)
+    }
+    out
+}
+
+fn Sower.stairs(mut s: Sower, o: Object, start: f64, hop: f64) -> Bunch {
+    let out = Bunch {}
+    let lane = s.lane_at(o.at.x)
+    let up = s.dice.roll() > 0.5
+    for i in 0..=o.spans {
+        let at = start + hop * i.to_f64()
+        out.add(lane, at, at)
+        up = if up { lane + 1 < s.lanes } else { lane <= s.from }
+        lane = if up { lane + 1 } else { lane - 1 }
+    }
+    out
+}
+
+fn Sower.doubles(mut s: Sower, o: Object, start: f64, hop: f64) -> Bunch {
+    let out = Bunch {}
+    let less: u64 = if s.lanes >= 4 && s.lanes <= SPECIAL { 1 } else { 0 }
+    let step = s.pick(1, s.lanes - less)
+    let lane = s.lane_at(o.at.x)
+    for i in 0..=o.spans {
+        let at = start + hop * i.to_f64()
+        out.add(lane, at, at)
+        lane += step
+        lane = if lane >= s.lanes - s.from { lane + less - s.lanes } else { lane + s.from }
+        if s.lanes > 2 { out.add(lane, at, at) }
+        lane = s.any()
+    }
+    out
+}
+
+fn Sower.tiles(mut s: Sower, o: Object, start: f64, hop: f64) -> Bunch {
+    let out = Bunch {}
+    let lane = s.lane_at(o.at.x)
+    for i in 0..o.spans {
+        lane = s.open(lane, out.taken)
+        out.add(lane, start + hop * i.to_f64(), start + hop * o.spans.to_f64())
+    }
+    out
+}
+
+fn Sower.held_with_notes(mut s: Sower, o: Object, start: f64, end: f64, hop: f64) -> Bunch {
+    let out = Bunch {}
+    let held = s.lane_at(o.at.x)
+    out.add(held, start, end)
+    let lane = s.any()
+    let few = s.lanes < 6
+    let count = if s.force > 6.5 { s.many(0.63, 0.0, 0.0, 0.0) } else if s.force > 4.0 { s.many(if few { 0.12 } else { 0.45 }, 0.0, 0.0, 0.0) } else if s.force > 2.5 { s.many(if few { 0.0 } else { 0.24 }, 0.0, 0.0, 0.0) } else { 0 }
+    let quiet: u64 = if o.sounds[0] & ADDED == 0 { 1 } else { 0 }
+    for i in quiet..=o.spans {
+        let at = start + hop * i.to_f64()
+        let row = 1u64 << held
+        for _ in 0..std.num.min(count, s.lanes - 1) {
+            lane = s.open(lane, row)
+            row |= 1 << lane
+            out.add(lane, at, at)
+        }
+    }
+    out
+}
+
+fn Sower.spinner(mut s: Sower, o: Object, mut out: Vec<Object>) {
+    let end = o.end.trunc()
+    let busy = if s.last.wide() == s.lanes { 0 } else { s.last.taken }
+    s.way = 0
+    let lane = if s.lanes == SPECIAL && o.sound & FINISHED != 0 && end - o.start < 1000.0 { 0 } else {
+        let first = s.any()
+        s.open(first, busy)
+    }
+    let n = o.sown(Sown { start: o.start, end: if end - o.start >= SPUN_LONG { end } else { o.start }, lane }, 0)
+    if n.kind is .Hold { n.sounds = [0, o.sound] }
+    out.push(n)
+    s.note(o.end, CENTRE)
+    s.crowd(o.end)
+}

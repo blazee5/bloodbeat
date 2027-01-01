@@ -68,7 +68,7 @@ test "the last play counts from osu! and from here" {
     let a = three_songs()
     a.library.songs[0].charts[0].played = 99 * 86400
     a.memos.insert("beta 1", Memo { chart: "beta 1", plays: 3, last: 100 * 86400 })
-    a.lasts.insert("beta 2", 50 * 86400)
+    a.lasts.insert("0 beta 2", 50 * 86400)
     a.settings.group = GROUP_LAST
     a.sift()
     assert a.told_groups() == "Today: beta 1; Yesterday: Alpha 1; 1 month ago: beta 2; Never: Alpha 2 7th 1 7th 2; "

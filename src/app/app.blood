@@ -175,6 +175,8 @@ const COMMA: u32 = 43
 const DOT: u32 = 47
 const LEFT_ARROW: u32 = 123
 const RIGHT_ARROW: u32 = 124
+const SHIFT: u32 = 56
+const RIGHT_SHIFT: u32 = 60
 const DOWN: u32 = 125
 const UP: u32 = 126
 const LEAD_IN: f64 = 1800.0
@@ -238,7 +240,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     }
     if screen is .Results {
         a.play.earn(a.play.game.map.objects.len())
-        if a.retro() { a.suit.open(a.skin_files(), grade_file(a.play.game.score.grade(), a.play.game.map.mods.names()), a.play.game.map.lanes > 0) }
+        if a.retro() { a.suit.open(a.skin_files(), grade_file(a.play.game.score.grade(), a.play.game.map.mods.names()), a.play.game.map.kind_of_play()) }
     }
     if screen is .Play && !a.watches() { a.catch_mouse() } else { Mac.aim(0, 0.0) }
     if !(screen is .Play) {
@@ -270,14 +272,14 @@ fn App.adjust(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
     true
 }
 
-fn App.worth(a: App) -> f64 { if a.falls() { a.mods.lanes_worth() } else { a.mods.worth(if a.map is .Some(m) { m.own } else { Level {} }) } }
+fn App.worth(a: App) -> f64 { a.mods.worth_in(a.mode(), if a.map is .Some(m) { m.own } else { Level {} }) }
 
 fn App.rate(a: App) -> f64 { a.play.game.rate }
 
 fn App.song_time(a: App, host: f64) -> f64 needs { Mac } { Mac.song_at(host) + a.ahead() }
 
 fn App.read_map(a: App, mods: Mods) -> Beatmap needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, BadMap } {
-    let map = Beatmap.modded(std.sys.Fs.read_text(a.library.songs[a.song].charts[a.chart].file)?, mods)?
+    let map = Beatmap.cast_to(std.sys.Fs.read_text(a.library.songs[a.song].charts[a.chart].file)?, mods, a.mode_of(a.library.songs[a.song].charts[a.chart]))?
     if map.objects.is_empty() { fail BadMap.NotMap }
     map
 }
@@ -308,13 +310,14 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
     let mods = map.mods
     let play = Play.new(move map)
     play.stage.open = 0.0
-    play.stage.pool.heave(0.012)
+    play.stage.heave(0.012)
     play.album = std.mem.replace(mut a.play.album, Album {})
     play.reel = if reel is .Some(r) { .Some(r.timed(play.game.map.version)) } else if mods.watched() { .Some(play.game.map.perform()) } else { .None }
-    if play.reel is .None && play.game.map.lanes == 0 {
+    if play.reel is .None && play.game.map.mode == 0 {
         play.game.cursor = a.play.game.cursor
         if mods.has(.Autopilot) { play.path = play.game.map.perform().frames }
     }
+    play.game.walks = play.game.map.mode == CATCH && !mods.has(.Relax) && (if play.reel is .Some(r) { r.exact } else { true })
     play.game.gentle = a.settings.first_ring
     if a.drill is .Some(_) && !mods.strict() { play.game.health.lives = std.u64.MAX }
     if a.drill is .Some(d) && d.moved {
@@ -360,7 +363,7 @@ fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     if !a.filmed || !(a.settings.video || map.mods.has(.Cinema)) { map.film = "" }
     let reel = a.watching.take()
     a.begin(move map, reel)
-    if a.play.album.song != .Some(a.song) || a.play.album.rig.lanes != a.play.game.map.lanes { a.play.album.dress(a.look, a.settings, files, a.skin_files(), a.play.game.map) }
+    if !a.play.album.suits(a.song, a.play.game.map) { a.play.album.dress(a.look, a.settings, files, a.skin_files(), a.play.game.map) }
     a.play.album.open(mut board, a.song, files, a.skin_files())
     a.play.board = move board
     a.watching = move reel
@@ -497,7 +500,7 @@ fn App.skip(mut a: App, at: f64) -> bool needs { Mac } {
 }
 
 fn App.lane_of(a: App, code: u32) -> Option<u64> {
-    let keys = a.settings.keys_for(a.play.game.map.lanes)
+    let keys = a.settings.keys_for(a.play.game.map.key_group())
     for k in 0..keys.len() { if keys[k] == code { return .Some(k) } }
     .None
 }
@@ -527,8 +530,10 @@ fn App.bit_of(a: App, code: u32) -> u8 {
 
 fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let at = P { x: t.x, y: t.y }
-    let falls = a.play.game.map.lanes > 0
-    if falls && !a.watches() {
+    let falls = a.play.game.map.mode != 0
+    let rolls = a.play.game.map.lanes > 0
+    if falls && !rolls && !a.watches() && a.touch_hands(t) { return }
+    if rolls && !a.watches() {
         if t.kind == LOST { a.play.stage.held = 0 }
         let lane: Option<u64> = if t.kind == PRESSED || t.kind == RELEASED { a.lane_of(t.code) } else { .None }
         if lane is .Some(k) {
@@ -577,7 +582,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         return
     }
     if order && !(a.watches() && (t.code == COMMA || t.code == DOT)) && a.adjust(t) { return }
-    if order && falls && (t.code == F3 || t.code == F4) {
+    if order && rolls && (t.code == F3 || t.code == F4) {
         a.pace_lanes(if t.code == F4 { 1.0 } else { -1.0 })
         return
     }
@@ -591,7 +596,10 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.touch_replay(t, r)
         return
     }
-    if falls { return }
+    if falls {
+        a.steer(t, r, when)
+        return
+    }
     if a.halt is .Aim {
         if t.kind == PRESSED && (bit != 0 || t.code == MOUSE) && (a.play.game.map.mods.has(.Autopilot) || a.pointer.far(a.play.field(r, a.play.game.now).on(a.play.game.cursor)) < RESUME) {
             a.play.resume(bit)
@@ -639,8 +647,8 @@ fn App.touch_load(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs { Mac, std.sys.Fs } {
     let (live, seen) = (a.song_time(now), a.song_time(due))
     let level = a.settings.level() * a.play.hit_level()
-    if a.halt is .Aim && a.play.game.map.lanes > 0 && now - a.since > COUNTDOWN {
-        a.play.free_lanes()
+    if a.halt is .Aim && a.play.game.map.mode != 0 && now - a.since > COUNTDOWN {
+        if a.play.game.map.lanes > 0 { a.play.free_lanes() } else { a.play.resume(a.play.held) }
         Mac.song_roll(1)
         a.halt = .None
     }
@@ -900,7 +908,7 @@ fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
     }
     let songs = read_folder(dir)
     if songs.is_empty() {
-        a.say("there are no osu! standard or mania maps in this file")
+        a.say("there are no osu! maps in this file")
         a.discard(dir)
         return
     }
@@ -955,6 +963,7 @@ pub fn App.open_past(mut a: App, i: u64, results: bool) -> bool needs { Mac, std
             return false
         }
     }
+    if past.mode != a.mode_of(a.library.songs[found.0].charts[found.1]) { a.enter_mode(past.mode) }
     a.choose(found.0, found.1)
     a.watched = mods
     a.watching = .Some(move reel)

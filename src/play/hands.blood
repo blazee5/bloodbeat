@@ -1,0 +1,57 @@
+namespace bloosu
+
+const DRUM_BITS: [u8; 4] = [2, 1, 4, 8]
+const PLATE_BITS: [u8; 3] = [GOES_LEFT, GOES_RIGHT, DASHES]
+const OWN_PADS: [(str, u8); 4] = [("K1", 17), ("K2", 34), ("M1", 4), ("M2", 8)]
+const DRUM_PADS: [(str, u8); 4] = [("K1", 34), ("D1", 17), ("D2", 4), ("K2", 8)]
+const PLATE_PADS: [(str, u8); 3] = [("L", GOES_LEFT), ("R", GOES_RIGHT), ("D", 17)]
+
+fn Play.pads(p: Play) -> Vec<(str, u8)> {
+    if p.game.map.mode == TAIKO { return DRUM_PADS.to_vec() }
+    if p.game.map.mode == CATCH { return PLATE_PADS.to_vec() }
+    if p.reel is .Some(_) { OWN_PADS[..2].to_vec() } else { OWN_PADS.to_vec() }
+}
+
+fn Play.keys_held(p: Play) -> u8 { if p.game.map.mode == 0 { keys_of(p.held) } else { (p.held | (p.held >> 4)) & 15 } }
+
+fn Play.steers(p: Play) -> bool { p.game.map.mode == CATCH && p.game.map.mods.has(.Relax) }
+
+fn App.hand_of(a: App, code: u32) -> u8 {
+    let drums = a.play.game.map.mode == TAIKO
+    let keys = a.settings.keys_for(if drums { DRUM } else { PLATE })
+    for i in 0..keys.len() { if keys[i] == code { return if drums { DRUM_BITS[i] } else { PLATE_BITS[i] } } }
+    if !a.settings.clicks { return 0 }
+    if code == MOUSE { 16 } else if code == CLICK_RIGHT && drums { 32 } else { 0 }
+}
+
+fn App.touch_hands(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
+    if t.kind == LOST { a.play.held = 0 }
+    if t.kind != PRESSED && t.kind != RELEASED { return false }
+    let bit = a.hand_of(t.code)
+    if bit == 0 { return false }
+    let down = t.kind == PRESSED
+    if a.halt is .None {
+        let when = a.song_time(t.at)
+        if down && t.code == a.settings.skip && a.skip(when) { return true }
+        if down == (a.play.held & bit != 0) || a.play.steers() { return true }
+        a.play.press(when, bit, down)
+        a.play.drain(a.kit, a.settings.level() * a.play.hit_level(), if down { t.at } else { 0.0 })
+        if a.play.lost() { a.lose() }
+        return true
+    }
+    if !down { a.play.held = a.play.held & (255 - bit) } else if a.halt is .Aim { a.play.held = a.play.held | bit }
+    a.halt is .Aim || (!down && t.code < MOUSE)
+}
+
+fn App.steer(mut a: App, t: Touch, r: Room, when: f64) needs { Mac, std.sys.Fs } {
+    if !(a.halt is .None) || !a.play.steers() || !t.points() { return }
+    a.play.aim(when, a.play.field(r, when).under(P { x: t.x, y: t.y }))
+    a.play.drain(a.kit, a.settings.level() * a.play.hit_level(), 0.0)
+    if a.play.lost() { a.lose() }
+}
+
+fn Play.keys_from(p: Play, r: Room, y: f32) -> f32 {
+    if p.game.map.mode != TAIKO { return y }
+    let b = Band.of(r)
+    b.y + (BAND_TALL + 12.0) * b.u
+}

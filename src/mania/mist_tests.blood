@@ -1,0 +1,54 @@
+namespace bloosu
+
+const BIG_ROOM: Room = Room { w: 1366.0, h: 768.0 }
+
+fn misty(mods: Mods) -> Play fails { BadMap } {
+    let p = Play.new(Beatmap.modded("${FALLS.replace("[TimingPoints]", "[Events]\n2,2000,6000\n\n[TimingPoints]")}0,192,1000,1,0\n0,192,7000,1,0\n", mods)?)
+    p.game.now = 1000.0
+    p
+}
+
+fn alike(a: f32, b: f32) -> bool { (a - b).abs() < 0.001 }
+
+test "the cover of Hidden and Fade In grows with the combo and opens in a break" {
+    for one in [Mod.Hidden, .FadeIn] {
+        let p = misty(Mods {}.toggled(one))?
+        for (combo, pixels) in [(0u64, 160.0f32), (100, 210.0), (480, 400.0), (2000, 400.0)] {
+            p.game.score.combo = combo
+            assert alike(p.covering() * TALLEST, pixels)
+        }
+        p.game.now = 4000.0
+        assert p.covering() == 0.0
+    }
+    assert misty(Mods {})?.covering() == 0.0
+}
+
+test "Cover hides the same part whatever the combo is" {
+    let p = misty(Mods {}.toggled(.Cover).with(CO_DEEP, 0.7))?
+    for combo in [0u64, 300] {
+        p.game.score.combo = combo
+        assert alike(p.covering(), 0.7)
+    }
+}
+
+test "the cover moves half of the way in 25 ms" {
+    let p = misty(Mods {}.toggled(.Hidden))?
+    p.settle_cover(25.0)
+    assert alike(p.stage.cover * TALLEST, 80.0)
+    p.settle_cover(25.0)
+    assert alike(p.stage.cover * TALLEST, 120.0)
+}
+
+test "Hidden covers the lanes at the keys and Fade In at the far end" {
+    let d = Deck.of(BIG_ROOM, 0, 4, 1, Settings {}, 1.0, 1.0)
+    let top = d.high()
+    for (mods, at_keys) in [(Mods {}.toggled(.Hidden), true), (Mods {}.toggled(.FadeIn), false), (Mods {}.toggled(.Cover).with(CO_WAY, 1.0), true), (Mods {}.toggled(.Cover).with(CO_WAY, 0.0), false)] {
+        let p = misty(mods)?
+        p.settle_cover(10000.0)
+        let (m, deep) = (p.mist(d), if mods.has(.Cover) { top * 0.5 } else { 160.0 })
+        for (from, want) in [(deep - 1.0, 0.0f32), (deep + top * 0.125, 0.5), (deep + top * 0.25 + 1.0, 1.0)] {
+            assert alike(m.at(if at_keys { from } else { top - from }), want)
+        }
+    }
+    assert misty(Mods {})?.mist(d).at(10.0) == 1.0
+}

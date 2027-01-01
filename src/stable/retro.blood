@@ -233,7 +233,7 @@ fn App.draw_facts_of(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     c.words(s, "Circles: ${f.circles} Sliders: ${f.sliders} Spinners: ${f.spinners}", 6.0, 69.0, 15.0, .Plain, WHITE, 0.0)
     if a.map is .Some(m) {
         let (approach, hard) = quick_level(m)
-        c.words(s, "${if m.lanes > 0 { "Keys:${m.lanes}" } else { "CS:${brief(m.size.to_f64())} AR:${brief(approach)}" }} OD:${brief(hard)} HP:${brief(m.drain.to_f64())} Stars:${fixed(a.stars_of(chart), 2)}", 6.0, 86.0, 12.5, .Plain, WHITE, 0.0)
+        c.words(s, "${if m.lanes > 0 { "Keys:${m.lanes}" } else if m.mode == TAIKO { "" } else { "CS:${brief(m.size.to_f64())} AR:${brief(approach)}" }} OD:${brief(hard)} HP:${brief(m.drain.to_f64())} Stars:${fixed(a.stars_of(chart), 2)}", 6.0, 86.0, 12.5, .Plain, WHITE, 0.0)
     }
 }
 
@@ -413,7 +413,7 @@ fn App.draw_level(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, song: u64,
     let room = s.w - from - 14.0
     c.cut(s, one.title, from, y - 26.0, 21.0, .Plain, soft, room)
     c.cut(s, "${one.artist} // ${one.mapper}", from, y - 6.0, 15.0, .Plain, soft, room)
-    c.cut(s, level.title(), x, y + 12.0, 15.0, .Bold, ink, s.w - x - 14.0)
+    c.cut(s, level.title(a.lanes_on(level)), x, y + 12.0, 15.0, .Bold, ink, s.w - x - 14.0)
     let stars = if chosen { a.stars_of(level) } else { level.stars }
     let star = a.pic("star")
     for n in 0..10u64 {
@@ -537,7 +537,7 @@ fn App.draw_way_back(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
 fn App.draw_old_feet(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     let r = c.room
     let tones = [d.line, d.feet[0], d.feet[1], d.feet[2]]
-    let own = a.pic(if a.falls() { "mode-mania-small" } else { "mode-osu-small" })
+    let own = a.pic("mode-${MODE_FILES[a.mode()]}-small")
     for i in 0..OLD_FEET.len() {
         let area = old_foot(r, i)
         let (id, _, _, word, key, name) = OLD_FEET[i]
@@ -553,8 +553,8 @@ fn App.draw_old_feet(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
         c.write(key, P { x: area.x + area.w - 7.0 * s.k, y: area.y + 76.0 * s.k }, s.letter(12.0), .Plain, faded(WHITE, 0.7), 1.0)
     }
     let middle = P { x: 270.0 * s.k, y: r.h - (if own is .None { 42.0 } else { 57.0 }) * s.k }
-    if own is .Some(p) { c.pin(p, middle, P { x: 0.5, y: 0.5 }, s.k, WHITE) } else { c.icon(if a.falls() { ICON_LANES } else { ICON_RING }, middle, s.letter(28.0), WHITE) }
-    if a.mods.bits == 0 { return }
+    if own is .Some(p) { c.pin(p, middle, P { x: 0.5, y: 0.5 }, s.k, WHITE) } else { c.icon(MODE_ICONS[a.mode()], middle, s.letter(28.0), WHITE) }
+    if a.mods.none() { return }
     let place = old_foot(r, 0)
     a.draw_badges(mut c, a.mods, P { x: place.x + CHARM.0 * 0.3 * s.k, y: place.y - 26.0 * s.k }, 0.6 * s.k, 1.0, 420.0 * s.k)
 }

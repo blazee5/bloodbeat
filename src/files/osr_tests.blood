@@ -55,8 +55,14 @@ test "a play saved as an osr file opens with the same score" {
 test "mods of osu!stable replays are understood" {
     let old = Replay { mode: 0, version: 20260101, map: "", legacy: Tally {}, total: 0, best: 0, bits: 576 + 16 + 16416 }
     assert (old.asked() ?? Mods {}).names() == "HRPFNCCL"
-    assert Mods.from_old(0) == .Some(Mods {}) && Mods.from_old(4 + (1 << 18)) == .Some(Mods {})
-    for unknown in [1u64 << 20, 1 << 21, 1 << 29] { assert Mods.from_old(unknown) is .None }
+    assert Mods.from_old(0) == .Some(Mods {}) && Mods.from_old(4 + (1 << 18)) == .Some(Mods {}.toggled(.SevenKeys))
+    for (mode, names) in [(0u8, "CL"), (3, "CL7K")] {
+        let keyed = Replay { mode, version: 20260101, map: "", legacy: Tally {}, total: 0, best: 0, bits: 1 << 18 }
+        assert (keyed.asked() ?? Mods {}).names() == names
+    }
+    let coop = Replay { mode: 3, version: 20260101, map: "", legacy: Tally {}, total: 0, best: 0, bits: 1 << 20 | 1 << 25 }
+    assert (coop.asked() ?? Mods {}).names() == "FICLDS" && Replay { mode: 0, ..coop.clone() }.asked() is .None
+    for unknown in [1u64 << 21, 1 << 29] { assert Mods.from_old(unknown) is .None }
     for (one, _) in OLD_MODS { assert Mods.from_old(Mods {}.toggled(one).old_bits()) == .Some(Mods {}.toggled(one)) }
 }
 
@@ -126,4 +132,24 @@ test "a mania play saved as an osr file opens with the same score" {
     assert g.score.tally == t && g.total() == p.game.total()
     let s = r.score(g.full)
     assert s.accuracy() == g.score.accuracy() && s.grade() == g.score.grade()
+}
+
+test "a play on twenty lanes saved as an osr file opens with the same score" {
+    let mods = Mods {}.toggled(.DualStages).toggled(.TenKeys)
+    let map = Beatmap.cast_to(TO_CAST, mods, MANIA)?
+    let turns: Vec<(f64, u64, bool)> = []
+    for o in map.objects {
+        turns.push((o.start + 3.4 + o.lane.to_f64() * 2.0, o.lane, true))
+        turns.push((if o.end > o.start { o.end + 22.8 } else { o.start + 50.1 }, o.lane, false))
+    }
+    turns.sort_by { a, b => order(a.0, b.0) }
+    let p = Play.new(map.clone())
+    for (at, k, down) in turns { p.press_lane(at, k, down) }
+    p.reach(20000.0)
+    let r = Replay.parse(p.game.osr(p.tape, "0123456789abcdef0123456789abcdef", "Guest", 1))?
+    assert r.asked() == .Some(mods) && p.game.score.tally.miss == 0 && p.game.score.tally.great > 0
+    let g = Game.new(move map)
+    let reel = r.reel()
+    g.follow(mut reel, std.f64.INFINITY)
+    assert g.score.tally == p.game.score.tally && g.total() == p.game.total()
 }

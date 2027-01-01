@@ -17,7 +17,7 @@ fn halt_area(r: Room, i: u64, n: u64) -> Area {
 fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
     if a.halt is .None | .Still { return }
     let r = c.room
-    if a.halt is .Aim && a.play.game.map.lanes > 0 {
+    if a.halt is .Aim && a.play.game.map.mode != 0 {
         let left = (COUNTDOWN - (a.now - a.since)).max(0.0)
         let at = P { x: r.w / 2.0, y: r.h * 0.42 }
         c.glow(at, 40.0, 40.0, 0xA0000000)
@@ -48,7 +48,7 @@ fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
     c.slide = P { y: (1.0 - k) * -30.0 }
     c.print(if failed { "failed" } else if a.drill is .Some(_) { "practice" } else { "paused" }, P { x: r.w / 2.0, y: top - 106.0 }, 40.0, .Bold, if failed { 0xFFFF7088 } else { WHITE }, 0.5)
     c.print(fitted("${song.artist} – ${song.title}", 16.0, .Plain, r.w * 0.7), P { x: r.w / 2.0, y: top - 64.0 }, 16.0, .Plain, faded(WHITE, 0.75), 0.5)
-    c.print(song.charts[a.chart].title(), P { x: r.w / 2.0, y: top - 40.0 }, 14.0, .Bold, faded(WHITE, 0.75), 0.5)
+    c.print(song.charts[a.chart].title(a.play.game.map.lanes), P { x: r.w / 2.0, y: top - 40.0 }, 14.0, .Bold, faded(WHITE, 0.75), 0.5)
     for i in 0..orders.len() {
         let h = a.warm[SPOT_HALT + i]
         let place = halt_area(r, i, orders.len())
@@ -179,6 +179,19 @@ fn draw_counts(mut c: Paint, t: Tally, x: f32, y: f32, wide: f32, gone: f64, gro
     c.count(Area { x: x - 36.0 + half, y: y + 352.0, w: half, h: 68.0 }, "SLIDER ENDS", "${rolled_to(t.tails, grown)} / ${t.tails + t.tails_lost}", t.tails.to_f32() / std.num.max(t.tails + t.tails_lost, 1).to_f32() * grown.to_f32(), 0xFFB98CFF)
 }
 
+fn draw_own_counts(mut c: Paint, t: Tally, full: Tally, fruity: bool, x: f32, y: f32, wide: f32, gone: f64, grown: f64) needs { Mac } {
+    let cells: [(str, u64, u64, u32); 5] = if fruity { [("FRUITS", t.great, full.great, GREAT), ("DROPS", t.ticks, full.ticks, GOOD), ("MISS", t.miss + t.ticks_lost, 0, BAD), ("DROPLETS", t.dots, full.dots, 0xFFB98CFF), ("BANANAS", t.large, full.large, HONEY)] } else { [("GREAT", t.great, 0, GREAT), ("OK", t.ok, 0, GOOD), ("MISS", t.miss, 0, BAD), ("DRUM ROLLS", t.small, full.small, 0xFFB98CFF), ("BONUS", t.large, full.large, HONEY)] }
+    let all = if fruity { full.great + full.ticks } else { full.great }
+    for i in 0..5u64 {
+        let (name, n, most, tone) = cells[i]
+        let row = (i / 3).to_f32()
+        let across: f32 = if i < 3 { 3.0 } else { 2.0 }
+        let w = (wide - 10.0 * (across - 1.0)) / across
+        c.come(arrives(gone, 0.22 + i.to_f64() * 0.03, 0.6))
+        c.count(Area { x: x - 31.0 - row * 15.0 + (i % 3).to_f32() * (w + 10.0), y: y + 276.0 + row * 76.0, w, h: 68.0 }, name, if most > 0 { "${rolled_to(n, grown)} / $most" } else { "${rolled_to(n, grown)}" }, n.to_f32() / std.num.max(if most > 0 { most } else { all }, 1).to_f32() * grown.to_f32(), tone)
+    }
+}
+
 fn draw_lane_counts(mut c: Paint, t: Tally, at: P, wide: f32, gone: f64, grown: f64) needs { Mac } {
     let cells: [(str, u64, u32); 6] = [("PERFECT", t.perfect, PERFECT), ("GREAT", t.great, GREAT), ("GOOD", t.good, GOOD), ("OK", t.ok, OKAY), ("MEH", t.meh, WARN), ("MISS", t.miss, BAD)]
     let third = (wide - 20.0) / 3.0
@@ -222,13 +235,13 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     c.print(fitted(song.title, 32.0, .Bold, wide), P { x: x + 22.0, y: y + 22.0 }, 32.0, .Bold, WHITE, 0.0)
     c.print(fitted(song.artist, 17.0, .Plain, wide), P { x: x + 16.0, y: y + 54.0 }, 17.0, .Plain, faded(WHITE, 0.85), 0.0)
     let tag = c.stars_tag(P { x: x + 10.0, y: y + 86.0 }, p.strength.stars, 13.0)
-    let name = fitted(chart.title(), 15.0, .Bold, wide * 0.6)
+    let name = fitted(chart.title(p.game.map.lanes), 15.0, .Bold, wide * 0.6)
     c.print(name, P { x: x + 20.0 + tag, y: y + 86.0 }, 15.0, .Bold, WHITE, 0.0)
     c.print(fitted("mapped by ${song.mapper}", 13.0, .Plain, 200.0), P { x: x + 32.0 + tag + measure(name, 15.0, .Bold), y: y + 86.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.0)
     c.come(arrives(gone, 0.1, 0.6))
     c.print(grouped((p.game.total().to_f64() * grown).round().to_u64()), P { x: x - 2.0, y: y + 148.0 }, 64.0, .Bold, WHITE, 0.0)
     let after = x + 22.0 + measure(grouped(p.game.total()), 64.0, .Bold)
-    if mods.bits != 0 {
+    if !mods.none() {
         let label = mods.names()
         c.slab(Area { x: after, y: y + 128.0, w: measure(label, 15.0, .Bold) + 28.0, h: 30.0 }, 7.0, 0xFFB2FF66)
         c.write(label, P { x: after + 14.0, y: y + 143.0 }, 15.0, .Bold, INK, 0.0)
@@ -243,14 +256,19 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
         c.come(arrives(gone, 0.15 + i.to_f64() * 0.04, 0.6))
         c.count(Area { x: x - 16.0 + i.to_f32() * (third + 10.0), y: y + 200.0, w: third, h: 68.0 }, top[i].0, top[i].1, (top[i].2 * grown).to_f32(), top[i].3)
     }
-    if p.game.map.lanes > 0 { draw_lane_counts(mut c, t, P { x: x - 31.0, y: y + 276.0 }, wide, gone, grown) } else { draw_counts(mut c, t, x, y, wide, gone, grown) }
+    if p.game.map.lanes > 0 { draw_lane_counts(mut c, t, P { x: x - 31.0, y: y + 276.0 }, wide, gone, grown) } else if p.game.map.mode != 0 { draw_own_counts(mut c, t, p.game.full.tally, p.game.map.mode == CATCH, x, y, wide, gone, grown) } else { draw_counts(mut c, t, x, y, wide, gone, grown) }
     c.come(arrives(gone, 0.4, 0.6))
     let chart_area = Area { x: x - 70.0, y: y + 428.0, w: wide, h: 124.0 }
     c.slab(chart_area, 9.0, faded(BASE, 0.94))
-    let (mean, width) = spread(p.slips)
-    c.write("Timing", P { x: chart_area.x + 32.0, y: chart_area.y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
-    c.write("${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, ±${fixed(width, 1)}", P { x: chart_area.x + wide - 18.0, y: chart_area.y + 18.0 }, 12.5, .Plain, faded(WHITE, 0.75), 1.0)
-    draw_spread(mut c, p.slips, p.game.windows, Area { x: chart_area.x + 26.0, y: chart_area.y + 32.0, w: wide - 56.0, h: 58.0 }, arrives(gone, 0.5, 1.2))
+    if p.game.map.mode == CATCH {
+        c.write("Health", P { x: chart_area.x + 32.0, y: chart_area.y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
+        a.draw_life(mut c, Area { x: chart_area.x + 26.0, y: chart_area.y + 36.0, w: wide - 56.0, h: 72.0 }, 3.0, GOOD, arrives(gone, 0.5, 1.2))
+    } else {
+        let (mean, width) = spread(p.slips)
+        c.write("Timing", P { x: chart_area.x + 32.0, y: chart_area.y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
+        c.write("${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, ±${fixed(width, 1)}", P { x: chart_area.x + wide - 18.0, y: chart_area.y + 18.0 }, 12.5, .Plain, faded(WHITE, 0.75), 1.0)
+        draw_spread(mut c, p.slips, p.game.windows, Area { x: chart_area.x + 26.0, y: chart_area.y + 32.0, w: wide - 56.0, h: 58.0 }, arrives(gone, 0.5, 1.2))
+    }
     c.veil = 1.0
     c.slide = P { y: (1.0 - arrives(gone, 0.0, 0.5)) * 110.0 }
     c.foot()

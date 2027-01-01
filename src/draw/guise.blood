@@ -12,19 +12,21 @@ const SLACK: f32 = 0.05
 const OPENS: f64 = 500.0
 const SHUTS: f64 = 250.0
 
-fn Beatmap.snap_tone(m: Beatmap, at: f64) -> u32 {
+fn Beatmap.snap_of(m: Beatmap, at: f64) -> (f64, u32) {
     let b = m.beat_of(at)
-    let (least, tone) = (std.f64.INFINITY, WHITE)
+    let (least, snap): (f64, (f64, u32)) = (std.f64.INFINITY, (1.0, WHITE))
     for (parts, one) in SNAPS {
         let step = b.length / parts
         let far = (b.at + ((at.max(0.0) - b.at) / step).round() * step - at).abs()
         if least - far > 0.0000001 {
             least = far
-            tone = one
+            snap = (parts, one)
         }
     }
-    tone
+    snap
 }
+
+fn Beatmap.snap_tone(m: Beatmap, at: f64) -> u32 { m.snap_of(at).1 }
 
 fn Beatmap.combo_tone(m: Beatmap, i: u64) -> u32 {
     let n = m.objects[i].colour
@@ -36,6 +38,7 @@ fn Beatmap.tones(m: Beatmap) -> Vec<(u32, u32)> { if m.mods.has(.Synesthesia) { 
 pub fn Play.field(p: Play, r: Room, at: f64) -> Field {
     let f = Field.of(r)
     let m = p.game.map.mods
+    if p.game.map.mode == CATCH { return Field { y: f.y + FIELD_DROP * f.k, ..f } }
     if !m.has(.BarrelRoll) { return f }
     let k = f.k * SHRUNK
     let turns = (at / 60000.0 * m.dials[BR_SPEED]).fract() * (if m.on(BR_WAY) { -1.0 } else { 1.0 })

@@ -2,7 +2,7 @@ namespace bloosu
 
 @derive(Copy, Eq, Show) pub enum BadMap { NotMap, Line { at: u64 } }
 
-@derive(Copy, Eq) pub enum Kind { Circle, Slider, Spinner, Note, Hold }
+@derive(Copy, Eq) pub enum Kind { Circle, Slider, Spinner, Note, Hold, Drum, Roll, Swell, Fruit, Drop, Dot, Banana }
 
 @derive(Copy, Eq) pub enum Stop { Tick, Repeat, Tail }
 
@@ -32,6 +32,13 @@ pub struct Object {
     lane: u64 = 0
     loud: f32 = 0.0
     file: str = ""
+    sound: u8 = 0
+    asked: f64 = 0.0
+    strong: bool = false
+    rim: bool = false
+    hyper: Option<u64> = .None
+    edge: f32 = 0.0
+    last: bool = false
 }
 
 @derive(Copy) pub struct Bank { hit: u8 = 0, more: u8 = 0 }
@@ -69,7 +76,11 @@ pub struct Beatmap {
     film: str = ""
     film_at: f64 = 0.0
     mode: u64 = 0
+    cast: bool = false
+    flow: f64 = 1.0
     lanes: u64 = 0
+    twin: bool = false
+    steady: f64 = 0.0
     bands: bool = false
 }
 
@@ -157,13 +168,15 @@ pub fn tempo(beats: Vec<Beat>, end: f64) -> f64 {
 fn Beatmap.place(m: Beatmap, x: str, y: str) -> P fails { std.Malformed } {
     let p = P { x: real(x)?.to_f32(), y: real(y)?.to_f32() }
     if m.version < LAZER { p = P { x: p.x.trunc(), y: p.y.trunc() } }
-    if m.mode == MANIA { return p }
+    if m.mode != 0 { return p }
     let axes = if m.mods.has(.Mirror) { m.mods.dials[MR_AXES] } else { 3.0 }
     P { x: if axes == 0.0 || axes == 2.0 { 512.0 - p.x } else { p.x }, y: if axes == 1.0 || axes == 2.0 || m.mods.has(.HardRock) { 384.0 - p.y } else { p.y } }
 }
 
-pub fn Beatmap.modded(text: str, mods: Mods) -> Beatmap fails { BadMap } {
-    let m = Beatmap { mods }
+pub fn Beatmap.modded(text: str, mods: Mods) -> Beatmap fails { BadMap } { Beatmap.cast_to(text, mods, 0)? }
+
+pub fn Beatmap.cast_to(text: str, mods: Mods, mode: u64) -> Beatmap fails { BadMap } {
+    let m = Beatmap { mods, mode, cast: mode != 0 }
     let lines = text.lines()
     let head = if lines.is_empty() { "" } else { lines[0].trim() }
     let mark = head.find("osu file format v") catch { NotFound => fail .NotMap }
@@ -182,6 +195,7 @@ pub fn Beatmap.modded(text: str, mods: Mods) -> Beatmap fails { BadMap } {
         let ok = try m.read(section, line, shift, mut own_approach, mut marks)
         if ok.is_err() { fail .Line { at: i + 1 } }
     }
+    m.mods = m.mods.kept(m.mode)
     m.finish(marks)
     m
 }
@@ -191,7 +205,13 @@ fn Beatmap.read(mut m: Beatmap, section: str, line: str, shift: f64, mut own_app
         "[General]" => {
             let (key, value) = pair(line)
             if key == "StackLeniency" { m.leniency = real(value)?.to_f32() }
-            if key == "Mode" { m.mode = whole(value)?.to_u64() }
+            if key == "Mode" {
+                let own = whole(value)?.to_u64()
+                if own != 0 {
+                    m.mode = own
+                    m.cast = false
+                }
+            }
             if key == "LetterboxInBreaks" { m.bands = value == "1" }
             if key == "SampleSet" { m.bank = if value == "Soft" { 2 } else if value == "Drum" { 3 } else { 1 } }
         }
@@ -277,7 +297,7 @@ fn sample_of(cell: str) -> (Bank, u64) {
 }
 
 fn Object.name_sample(mut o: Object, cells: Vec<str>) {
-    if cells.len() < 6 { return }
+    if cells.len() < 6 || o.kind is .Slider { return }
     let part = cells[cells.len() - 1].split(":")
     let from: u64 = if o.kind is .Hold { 4 } else { 3 }
     if part.len() > from { o.loud = (real(part[from]) ?? 0.0).to_f32() / 100.0 }
@@ -295,12 +315,14 @@ fn Beatmap.read_object(mut m: Beatmap, cells: Vec<str>, shift: f64) fails { std.
     let skip: u64 = if asked { (flags >> 4) & 7 } else { 0 }
     if flags & 1 != 0 {
         let (bank, custom) = sample_of(if cells.len() > 5 { cells[5] } else { "" })
-        m.objects.push(Object { kind: .Circle, start, end: start, at, tip: at, fresh: asked || after_spin, skip, sounds: [sound], banks: [bank], custom })
+        m.objects.push(Object { kind: .Circle, start, end: start, at, tip: at, fresh: asked || after_spin, skip, sound, sounds: [sound], banks: [bank], custom })
     } else if flags & 2 != 0 {
         if cells.len() < 7 { fail std.Malformed { at: 0 } }
         let spans = std.num.clamp(whole(cells[6])?, 1, 9000).to_u64()
         let length = if cells.len() > 7 { real(cells[7])?.max(0.0) } else { 0.0 }
-        let curve = Curve.build(m.read_knots(cells[5], at)?, if length > 0.0 { .Some(length) } else { .None })
+        let knots = m.read_knots(cells[5], at)?
+        let tip = if knots.is_empty() { at } else { at.plus(knots[knots.len() - 1].at) }
+        let curve = Curve.build(knots, if length > 0.0 { .Some(length) } else { .None })
         if curve.distance().abs() <= 0.0000001 { spans = 1 }
         let edges: Vec<u8> = Vec.filled(spans + 1, sound)
         if cells.len() > 8 && !cells[8].is_empty() {
@@ -313,11 +335,11 @@ fn Beatmap.read_object(mut m: Beatmap, cells: Vec<str>, shift: f64) fails { std.
             let given = cells[9].split("|")
             for i in 0..std.num.min(banks.len(), given.len()) { banks[i] = sample_of(given[i]).0 }
         }
-        m.objects.push(Object { kind: .Slider, start, end: start, at, tip: at, fresh: asked || after_spin, skip, curve, spans, sounds: edges, banks, custom })
+        m.objects.push(Object { kind: .Slider, start, end: start, at, tip, asked: length, fresh: asked || after_spin, skip, curve, spans, sound, sounds: edges, banks, custom })
     } else if flags & 8 != 0 {
         if cells.len() < 6 { fail std.Malformed { at: 0 } }
         let (bank, custom) = sample_of(if cells.len() > 6 { cells[6] } else { "" })
-        m.objects.push(Object { kind: .Spinner, start, end: start.max(real(cells[5])? + shift), at: CENTRE, tip: CENTRE, fresh: asked, sounds: [sound], banks: [bank], custom })
+        m.objects.push(Object { kind: .Spinner, start, end: start.max(real(cells[5])? + shift), at: CENTRE, tip: CENTRE, fresh: asked, sound, sounds: [sound], banks: [bank], custom })
     } else if flags & HOLDS != 0 && m.mode == MANIA {
         let (until, rest) = pair(if cells.len() > 5 { cells[5] } else { "" })
         let (bank, custom) = sample_of(rest)
@@ -406,7 +428,7 @@ fn settle_paces(marks: Vec<(Pace, bool)>) -> Vec<Pace> {
 }
 
 fn Beatmap.finish(mut m: Beatmap, marks: Vec<(Pace, bool)>) {
-    m.size = m.size.clamp(0.0, 10.0)
+    m.size = if m.mode == MANIA { m.size.clamp(1.0, MOST_LANES.to_f32()) } else { m.size.clamp(0.0, 10.0) }
     m.hard = m.hard.clamp(0.0, 10.0)
     m.approach = m.approach.clamp(0.0, 10.0)
     m.drain = m.drain.clamp(0.0, 10.0)
@@ -420,8 +442,13 @@ fn Beatmap.finish(mut m: Beatmap, marks: Vec<(Pace, bool)>) {
         m.fall()
         return
     }
+    if m.mode == TAIKO {
+        m.drum_up()
+        return
+    }
+    let fruity = m.mode == CATCH
     let shrink: f32 = 0.7
-    m.scale = (1.0 - shrink.to_f64() * ((m.size.to_f64() - 5.0) / 5.0)).to_f32() / 2.0 * 1.00041
+    m.scale = (1.0 - shrink.to_f64() * ((m.size.to_f64() - 5.0) / 5.0)).to_f32() / 2.0 * (if fruity { 1.0 } else { 1.00041 })
     m.preempt = ranged(m.approach.to_f64(), 1800.0, 1200.0, 450.0).floor()
     m.fade = 400.0 * (m.preempt / 450.0).min(1.0)
     let rest: u64 = 0
@@ -443,12 +470,16 @@ fn Beatmap.finish(mut m: Beatmap, marks: Vec<(Pace, bool)>) {
         after_spin = spin
         m.objects[i].number = number
         m.objects[i].colour = colour
+        if fruity { continue }
         match m.objects[i].kind {
-            .Circle => {}
             .Slider => m.plan_slider(i),
             .Spinner => m.plan_spinner(i),
-            .Note | .Hold => {}
+            _ => {}
         }
+    }
+    if fruity {
+        m.ripen()
+        return
     }
     if m.version >= 6 { m.stack() } else { m.stack_old() }
     m.remake()

@@ -81,11 +81,44 @@ test "every number of lanes keeps its own keys" {
         for i in 0..lanes { for k in 0..i { assert keys[i] != keys[k] } }
     }
     assert s.keys_for(7)[3] == SPACE && s.keys_for(MOST_KEYS + 1).is_empty()
-    s.bind_lanes([6, 7, 45, 46])
+    s.bind_lanes(4, [6, 7, 45, 46])
     let back = std.json.decode<Settings>(std.json.encode(s))?
     assert back.keys_for(4) == [6u32, 7, 45, 46] && back.keys_for(5) == first_keys(5)
-    s.bind_lanes(first_keys(4))
+    s.bind_lanes(4, first_keys(4))
     assert s.lane_keys.is_empty()
+}
+
+test "two stages have their own keys for every number of lanes" {
+    let s = Settings {}
+    for n in 1..=MOST_KEYS {
+        let keys = s.keys_for(TWIN + n)
+        assert keys.len() == 2 * n
+        for i in 0..keys.len() { for k in 0..i { assert keys[i] != keys[k] } }
+    }
+    s.bind_lanes(TWIN + 4, [6, 7, 8, 9, 45, 46, 43, 47])
+    let back = std.json.decode<Settings>(std.json.encode(s))?
+    assert back.keys_for(TWIN + 4) == [6u32, 7, 8, 9, 45, 46, 43, 47] && !back.is_plain(.PairFour)
+    assert back.keys_for(8) == first_keys(8) && back.keys_for(4) == first_keys(4) && back.keys_for(TWIN + 5) == first_keys(TWIN + 5)
+    back.bind_lanes(TWIN + 4, first_keys(TWIN + 4))
+    assert back.pair_keys.is_empty() && back.is_plain(.PairFour)
+}
+
+test "a map on two stages asks for the keys of two stages" {
+    let (two, one) = (Beatmap.cast_to(TO_CAST, Mods {}.toggled(.DualStages).toggled(.FourKeys), MANIA)?, Beatmap.cast_to(TO_CAST, Mods {}.toggled(.EightKeys), MANIA)?)
+    assert two.lanes == one.lanes && two.key_group() == TWIN + 4 && one.key_group() == 8
+}
+
+test "taiko and catch keep their own keys" {
+    let s = Settings {}
+    assert s.keys_for(DRUM) == [2u32, 3, 38, 40] && s.keys_for(PLATE) == [LEFT_ARROW, RIGHT_ARROW, SHIFT]
+    s.bind_lanes(DRUM, [6, 7, 45, 46])
+    s.bind_lanes(PLATE, [0, 2, 49])
+    let back = std.json.decode<Settings>(std.json.encode(s))?
+    assert back.keys_for(DRUM) == [6u32, 7, 45, 46] && back.keys_for(PLATE) == [0u32, 2, 49] && back.keys_for(4) == first_keys(4)
+    assert !back.is_plain(.DrumKeys) && !back.is_plain(.PlateKeys) && back.is_plain(.Four)
+    back.bind_lanes(DRUM, first_keys(DRUM))
+    back.bind_lanes(PLATE, first_keys(PLATE))
+    assert back.is_plain(.DrumKeys) && back.is_plain(.PlateKeys)
 }
 
 test "a background that stood still stays still" {

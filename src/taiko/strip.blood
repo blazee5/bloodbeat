@@ -1,0 +1,66 @@
+namespace bloosu
+
+const STRIP_PACE: f64 = 0.1
+const GLOOMS: f64 = 200.0
+const MOST_LOOKS: u64 = 10
+const TILE: f64 = 1200.0
+const WAVE_STEP: f32 = 12.0
+const WAVE_BACK: f64 = 0.6
+const SHADE: u32 = 0x80000000
+const SHADE_WIDE: f32 = 260.0
+const LIVELY: [u32; 3] = [0xFF3D0A14, 0xFF66101F, 0xFFA01C31]
+const GLOOMY: [u32; 3] = [0xFF1D1D25, 0xFF2D2D38, 0xFF4A4A5A]
+const BEADS: [(f64, f32, f32); 9] = [(60.0, 150.0, 7.0), (190.0, 34.0, 10.0), (330.0, 128.0, 6.0), (450.0, 56.0, 8.0), (600.0, 165.0, 9.0), (740.0, 28.0, 7.0), (850.0, 118.0, 8.0), (980.0, 46.0, 11.0), (1110.0, 142.0, 6.0)]
+
+fn Play.crowded(p: Play) -> bool { p.board.looks + (if p.game.map.film.is_empty() { 0 } else { 1 }) >= MOST_LOOKS }
+
+fn Play.settle_strip(mut p: Play, ms: f64) { p.tom.gloom = (p.tom.gloom + ((if p.tom.tripped { ms } else { -ms }) / GLOOMS).to_f32()).clamp(0.0, 1.0) }
+
+fn Play.draw_strip(p: Play, mut c: Paint, b: Band, h: Hide, at: f64) {
+    if p.crowded() { return }
+    let gone = at * STRIP_PACE
+    if h.strip.is_empty() {
+        p.draw_waves(mut c, b, gone)
+        return
+    }
+    let tall = b.y + BAND_TALL / 20.0 * b.u
+    for (pic, alpha) in [(h.strip[0], if p.tom.gloom < 1.0 { 1.0f32 } else { 0.0 }), (either(h.strip_fail, h.strip)[0], p.tom.gloom)] {
+        let w = pic.w * tall / pic.h.max(1.0)
+        if alpha <= 0.0 || w < 1.0 { continue }
+        let x = -looped(gone * (c.room.h / TALLEST).to_f64(), w.to_f64()).to_f32()
+        while x < b.w {
+            c.sprite(pic.id, P { x: x + w / 2.0, y: tall / 2.0 }, P { x: w, y: tall }, 0.0, faded(WHITE, alpha), false, 0.0, 0.0)
+            x += w
+        }
+    }
+    c.ramp(Area { x: 0.0, y: 0.0, w: b.w, h: tall * 0.4 }, 0.0, SHADE, faded(SHADE, 0.0), false, 0.0)
+    c.ramp(Area { x: b.w - SHADE_WIDE * b.u, y: 0.0, w: SHADE_WIDE * b.u, h: tall }, 0.0, faded(SHADE, 0.0), SHADE, true, 0.0)
+}
+
+fn crest(x: f64, back: bool) -> f32 {
+    let turn = x / TILE * 2.0 * std.f64.PI
+    (if back { 108.0 + 20.0 * (turn * 3.0 + 2.0).sin() + 8.0 * (turn * 4.0).sin() } else { 62.0 + 16.0 * (turn * 2.0).sin() + 7.0 * (turn * 5.0 + 1.0).sin() }).to_f32()
+}
+
+fn Play.draw_waves(p: Play, mut c: Paint, b: Band, gone: f64) {
+    let u = b.u
+    let tones = [mixed(LIVELY[i], GLOOMY[i], p.tom.gloom) for i in 0..3u64]
+    c.ramp(Area { x: 0.0, y: 0.0, w: b.w, h: b.y }, 0.0, faded(tones[0], 0.0), tones[0], false, 0.0)
+    let count = (b.w / (WAVE_STEP * u)).ceil().to_u64() + 1
+    for (tone, back) in [(tones[0], true), (tones[1], false)] {
+        let from = looped(if back { gone * WAVE_BACK } else { gone }, TILE)
+        let line = [P { x: i.to_f32() * WAVE_STEP * u, y: b.y - crest(from + i.to_f64() * WAVE_STEP.to_f64(), back) * u } for i in 0..count + 1]
+        for i in 0..count {
+            let y = line[i].y.max(line[i + 1].y)
+            c.plate(Area { x: line[i].x, y, w: WAVE_STEP * u + 1.0, h: b.y - y }, 0.0, tone)
+        }
+        c.tube(line, 4.0 * u, tone, tone, 8.0 * u, 1.0)
+    }
+    for (place, high, size) in BEADS {
+        let x = (looped(place - gone + 40.0, TILE) - 40.0).to_f32() * u
+        for k in 0..3u64 {
+            let at = P { x: x + k.to_f32() * TILE.to_f32() * u, y: b.y - high * u }
+            if at.x < b.w + size * u { c.drop(at, size * u, size * 1.45 * u, mixed(tones[2], WHITE, 0.15), tones[2]) }
+        }
+    }
+}

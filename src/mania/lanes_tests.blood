@@ -31,6 +31,23 @@ test "the lane comes from where the note stands" {
     assert [o.lane for o in m.objects] == [0, 0, 1, 3, 3]
 }
 
+fn of_size(size: str, objects: str) -> Beatmap fails { BadMap } { parsed("${FALLS.replace("CircleSize:4", "CircleSize:$size")}$objects\n")? }
+
+test "a map for more than ten keys stands on two stages" {
+    for (size, lanes, stages) in [("10", 10u64, 1u64), ("10.5", 10, 1), ("11", 10, 2), ("12", 12, 2), ("13", 12, 2), ("14", 14, 2), ("18", 18, 2), ("24", 18, 2), ("0", 1, 1)] {
+        let m = of_size(size, "0,192,1000,1,0\n511,192,1000,1,0")?
+        assert m.lanes == lanes && m.stages() == stages && m.objects[1].lane == lanes - 1
+        assert m.key_group() == (if stages == 2 { TWIN + lanes / 2 } else { lanes })
+    }
+    assert [o.lane for o in of_size("14", "18,192,1000,1,0\n237,192,1000,1,0\n274,192,1000,1,0")?.objects] == [0, 6, 7]
+}
+
+test "the key count of a wide map takes part in where its spinners fall" {
+    let spins = std.text.join(["256,192,${1000 + i * 500},12,0,${1300 + i * 500}" for i in 0..8u64], "\n")
+    assert [o.lane for o in of_size("14", spins)?.objects] == [1, 3, 6, 12, 3, 7, 10, 2]
+    assert [o.lane for o in of_size("16", spins)?.objects] == [2, 3, 6, 14, 5, 8, 13, 2]
+}
+
 test "mirror turns the lanes around and random keeps every lane once" {
     let row = "0,192,1000,1,0\n128,192,1100,1,0\n256,192,1200,1,0\n384,192,1300,1,0"
     assert [o.lane for o in falling(row, Mods {}.toggled(.Mirror))?.map.objects] == [3, 2, 1, 0]
@@ -167,11 +184,13 @@ test "a mania play is the same when it is watched again" {
 }
 
 test "mania leaves out the mods it does not have" {
-    let m = Mods { bits: Mod.Hidden.bit() | Mod.Relax.bit() | Mod.Flashlight.bit() | Mod.DoubleTime.bit() }
-    let left = m.fallen()
+    let m = Mods {}.toggled(.Hidden).toggled(.Relax).toggled(.Flashlight).toggled(.DoubleTime)
+    let left = m.fitted(MANIA)
     assert left.has(.Hidden) && left.has(.DoubleTime) && !left.has(.Relax) && !left.has(.Flashlight)
-    assert Mods { bits: Mod.Hidden.bit() | Mod.HardRock.bit() }.lanes_worth() == 1.0
-    assert left.lanes_worth() == 1.0 && Mods { bits: Mod.Classic.bit() }.lanes_worth() == 1.0 && Mods { bits: Mod.Easy.bit() }.lanes_worth() == 0.5
+    assert Mods {}.toggled(.Hidden).toggled(.HardRock).lanes_worth() == 1.0
+    assert left.lanes_worth() == 1.0 && Mods {}.toggled(.Classic).lanes_worth() == 1.0 && Mods {}.toggled(.Easy).lanes_worth() == 0.5
+    for one in [Mod.NoRelease, .ConstantSpeed, .HoldOff] { assert Mods {}.toggled(one).lanes_worth() == 0.9 }
+    for one in [Mod.FadeIn, .Cover, .Flashlight, .DualStages, .Invert] { assert Mods {}.toggled(one).lanes_worth() == 1.0 }
 }
 
 fn raining() -> str {
@@ -198,7 +217,7 @@ test "a mania skin is read for its own number of keys" {
     let text = "[General]\nVersion: 2.5\n[Mania]\nColumnLineWidth: 0,0,0,0,0\nKeys: 4 // four\nColumnWidth: 50, 40,x,60,70\nColumnSpacing: -10,5\nHitPosition: 490\nComboPosition: 85\nJudgementLine: 0\nColour1: 10,20,30,40\nColourLight1: 1,2,3\nColour2: 1,2\nKeyImage0: Mania\\Keys\\Left@2x.png\nHit300g: great\n[Mania]\nKeys: 7\nKeysUnderNotes: 1\nNoteBodyStyle: 0\n[Mania]\nKeys: 4\nColumnWidth: 1,1,1,1\n[Fonts]\nHitPosition: 300"
     let rigs = rigs_in(text)
     assert rigs.len() == 2
-    let r = Look { age: 2.5, rigs: rigs.clone() }.rig(4)
+    let r = Look { age: 2.5, rigs: rigs.clone() }.rig(4, 1)
     assert r.wide == [80.0f32, 64.0, 0.0, 96.0]
     assert r.lefts == [0.0f32, 64.0, 136.0, 136.0] && r.whole == 232.0
     assert r.hit == 0.0 && r.combo_at == 136.0 && r.call_at == 480.0
@@ -206,22 +225,22 @@ test "a mania skin is read for its own number of keys" {
     assert r.tones.lookup("colour1") == .Some(0x280A141E) && r.tones.lookup("colourlight1") == .Some(0xFF010203) && !r.tones.contains("colour2")
     assert shorn(r.names.lookup("keyimage0") ?? "") == "mania/keys/left" && r.names.lookup("hit300g") == .Some("great")
     assert r.stretched == .Some(false) && r.note == 0.0
-    let seven = Look { age: 2.5, rigs }.rig(7)
+    let seven = Look { age: 2.5, rigs }.rig(7, 1)
     assert seven.under && seven.stretched == .Some(true) && seven.whole == 336.0 && seven.note == 48.0
 }
 
 test "a skin that says nothing about mania gets the usual sizes" {
-    let r = Look {}.rig(5)
+    let r = Look {}.rig(5, 1)
     assert r.whole == 240.0 && r.hit == 124.8 && r.combo_at == 177.6 && r.judged && r.closed
     assert [place_of(k, 5) for k in 0..5u64] == ["1", "2", "s", "2", "1"]
     assert [place_of(k, 4) for k in 0..4u64] == ["1", "2", "2", "1"]
-    assert Look { age: 1.0 }.rig(5).stretched == .Some(true)
+    assert Look { age: 1.0 }.rig(5, 1).stretched == .Some(true)
 }
 
 test "a skin cannot break the reader of its mania part" {
     assert rigs_in("").is_empty()
     assert rigs_in("[Mania]\nKeys: 0\nKeys: 99\nKeys: -4\nKeys: four\nColumnWidth: 1").is_empty()
-    let r = Look { rigs: rigs_in("[Mania]\nKeys: 1\nColumnWidth: nan\nColumnSpacing: 5,5\nHitPosition: nan\nLightFramePerSecond: nan\nNoteBodyStyle: ?\nColour1: 999,1,1,abc") }.rig(1)
+    let r = Look { rigs: rigs_in("[Mania]\nKeys: 1\nColumnWidth: nan\nColumnSpacing: 5,5\nHitPosition: nan\nLightFramePerSecond: nan\nNoteBodyStyle: ?\nColour1: 999,1,1,abc") }.rig(1, 1)
     assert r.lanes == 1 && r.beat >= 1.0 && r.tones.is_empty()
     assert shot([Pic {}, Pic { w: 2.0 }], 1.0e12, 1.0, false).w == 2.0
 }

@@ -86,6 +86,8 @@ pub fn load_sounds() needs { Mac } {
 
 const BANKS: [str; 4] = ["normal", "normal", "soft", "drum"]
 const NAMES: [str; 4] = ["hitnormal", "hitwhistle", "hitfinish", "hitclap"]
+const DRUMMED: str = "taiko-"
+const DRUM_PAN: f32 = 0.2
 const SLIDE: u32 = 0
 const HUM: u32 = 1
 const WHIRL: u32 = 2
@@ -98,8 +100,9 @@ fn Kit.gather(mut k: Kit, files: Map<str, str>, all: bool) -> Map<str, u32> need
         let dot = name.len()
         for tail in [".wav", ".ogg", ".mp3"] { if name.ends_with(tail) { dot = name.len() - tail.len() } }
         let bare = name[..dot]
-        let banked = bare.starts_with("normal-") || bare.starts_with("soft-") || bare.starts_with("drum-")
-        let extra = bare == "combobreak" || bare == "failsound" || bare == "sectionpass" || bare == "sectionfail" || bare == "spinnerbonus" || bare == "spinnerspin" || bare == "catch-banana" || bare.starts_with("nightcore-")
+        let core = if bare.starts_with(DRUMMED) { bare[DRUMMED.len()..].clone() } else { bare.clone() }
+        let banked = core.starts_with("normal-") || core.starts_with("soft-") || core.starts_with("drum-")
+        let extra = bare == "combobreak" || bare == "failsound" || bare == "sectionpass" || bare == "sectionfail" || bare == "spinnerbonus" || bare == "spinnerspin" || bare == "spinner-osu" || bare == "metronomelow" || bare == "catch-banana" || bare.starts_with("nightcore-")
         if dot == name.len() || !(banked || (all && extra)) { continue }
         let path = files.lookup(name) ?? ""
         let id = k.loaded.lookup(path) ?? Mac.sample_file(path)
@@ -140,8 +143,14 @@ fn Kit.study(mut k: Kit, m: Beatmap, files: Map<str, str>) needs { Mac } {
     }
 }
 
-fn Kit.find(k: Kit, bank: u8, name: str, custom: u64, spare: u32) -> u32 {
-    let whole = "${BANKS[bank.to_u64()]}-$name"
+fn Kit.find(k: Kit, bank: u8, name: str, custom: u64, spare: u32) -> u32 { k.seek("${BANKS[bank.to_u64()]}-$name", custom, spare) }
+
+fn Kit.find_drum(k: Kit, bank: u8, n: u64, custom: u64) -> u32 {
+    let whole = "${BANKS[bank.to_u64()]}-${NAMES[n]}"
+    k.seek("$DRUMMED$whole", custom, k.seek(whole, custom, n.to_u32()))
+}
+
+fn Kit.seek(k: Kit, whole: str, custom: u64, spare: u32) -> u32 {
     if custom > 1 { if k.map.lookup("$whole$custom") is .Some(id) { return id } }
     if custom > 0 { if k.map.lookup(whole) is .Some(id) { return id } }
     k.skin.lookup(whole) ?? spare
@@ -187,14 +196,34 @@ fn Game.ring_lane(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Ma
     for (bit, n) in [(2u8, 1u64), (4, 2), (8, 3)] { if bits & bit != 0 { Mac.hit(k.find(t.more, NAMES[n], t.custom, n.to_u32()), loud, pan, 0.0) } }
 }
 
+fn Game.ring_drum(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac } {
+    let o = g.map.objects[e.object]
+    if e.verdict is .LargeBonus && o.kind is .Swell { Mac.hit(k.named("spinner-osu", SILENT), level, 0.0, 0.0) }
+    if !(e.verdict is .None) { return }
+    let t = g.map.tone(e.object, o.banks[0], g.now)
+    let rim = e.node.to_u8() & KATS != 0
+    let pan = if e.whole { 0.0 } else if e.node < 4 { -DRUM_PAN } else { DRUM_PAN }
+    Mac.hit(k.find_drum(t.hit, if rim { 3 } else { 0 }, t.custom), level * t.volume, pan * k.stereo, tapped)
+    if e.whole { Mac.hit(k.find_drum(if o.sounds[0] & 14 != 0 { t.more } else { t.hit }, if rim { 1 } else { 2 }, t.custom), level * t.volume, 0.0, 0.0) }
+}
+
 pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac } {
     if g.map.lanes > 0 {
         g.ring_lane(k, e, level, tapped)
         return
     }
+    if g.map.mode == TAIKO {
+        g.ring_drum(k, e, level, tapped)
+        return
+    }
     let o = g.map.objects[e.object]
     let pan = k.pan(e.place)
     if e.verdict is .SmallBonus { return }
+    if o.kind is .Dot { return }
+    if e.verdict is .LargeBonus && o.kind is .Banana {
+        Mac.cry(k.named("metronomelow", k.named("catch-banana", BELL)), level * 0.7, 0.77 + o.turns.to_f64() * 0.006)
+        return
+    }
     if e.verdict is .LargeBonus {
         Mac.hit(k.named("spinnerbonus", BELL), level * 0.7, 0.0, 0.0)
         return
@@ -218,16 +247,16 @@ fn Game.ear(g: Game, e: Event) -> Ear {
 pub fn hush() needs { Mac } { for slot in 0..3u32 { Mac.loop_sound(slot, SILENT, 0.0, 0.0) } }
 
 pub fn Game.hum(g: Game, k: Kit, level: f32) needs { Mac } {
-    if g.map.lanes > 0 { return }
+    if g.map.mode != 0 && g.map.lanes == 0 { return }
     let (slide, hum, whirl) = (false, false, false)
     let i = g.next
     while g.shown(i) {
         let o = g.map.objects[i]
-        if g.fates[i].tracking && !g.fates[i].done && g.now >= o.start {
+        if g.fates[i].tracking && !g.fates[i].done && g.now >= o.start && !(o.kind is .Hold && o.asked == 0.0) {
             let bank = if o.banks.is_empty() { Bank {} } else { o.banks[0] }
             let t = g.map.tone(i, bank, g.now)
-            if o.kind is .Slider {
-                let pan = k.pan(g.ball(i))
+            if o.kind is .Slider | .Hold {
+                let pan = k.pan(if o.kind is .Hold { o.at } else { g.ball(i) })
                 slide = true
                 Mac.loop_sound(SLIDE, k.find(t.hit, "sliderslide", t.custom, SILENT), level * t.volume, pan)
                 if o.sounds[0] & 2 != 0 {

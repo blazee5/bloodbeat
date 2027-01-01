@@ -1,0 +1,35 @@
+namespace bloosu
+
+pub fn Beatmap.stages(m: Beatmap) -> u64 { if m.twin { 2 } else { 1 } }
+
+fn Beatmap.invert(mut m: Beatmap) {
+    let lanes: Vec<Vec<u64>> = [[] for _ in 0..m.lanes]
+    let order_of: Vec<u64> = []
+    for long in [false, true] {
+        for i in 0..m.objects.len() { if m.objects[i].kind is .Hold == long { lanes[m.objects[i].lane].push(i) } }
+    }
+    for o in m.objects { if !order_of.contains(o.lane) { order_of.push(o.lane) } }
+    let out: Vec<Object> = []
+    for k in order_of {
+        let row: Vec<(f64, u64)> = [(m.objects[i].start, i) for i in lanes[k]]
+        row.sort_by { a, b => order(a.0, b.0) }
+        for j in 1..row.len() {
+            let (start, next) = (row[j - 1].0, row[j].0)
+            let long = ((next - start) / 2.0).max(next - start - m.beat_of(next).length / 4.0)
+            out.push(m.objects[row[j - 1].1].headed(.Hold, start + long))
+        }
+    }
+    out.sort_by { a, b => order(a.start, b.start) }
+    m.objects = move out
+    m.rests = []
+}
+
+fn Beatmap.hold_off(mut m: Beatmap) {
+    if !m.objects.is_empty() { m.steady = tempo(m.beats, m.last_end()) }
+    let out: Vec<Object> = [o.clone() for o in m.objects if !(o.kind is .Hold)]
+    for o in m.objects { if o.kind is .Hold { out.push(o.headed(.Note, o.start)) } }
+    out.sort_by { a, b => order(a.start, b.start) }
+    m.objects = move out
+}
+
+fn Object.headed(o: Object, kind: Kind, end: f64) -> Object { Object { kind, start: o.start, end, at: o.at, tip: o.at, lane: o.lane, sounds: [o.sounds[0]], banks: [o.banks[0]], custom: o.custom, loud: o.loud, file: o.file.clone() } }

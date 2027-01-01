@@ -133,7 +133,12 @@ fn Strength.pay_accuracy(s: Strength, h: Haul, mods: Mods, classic: bool, hard: 
 }
 
 pub fn Strength.pp(s: Strength, m: Beatmap, given: Haul) -> f64 {
-    if m.lanes > 0 { return s.lanes_pp(m.mods, given) }
+    match m.mode {
+        MANIA => return s.lanes_pp(m.mods, given),
+        TAIKO => return s.drum_pp(m, given),
+        CATCH => return s.plate_pp(m, given),
+        _ => {}
+    }
     let h = given
     let mods = m.mods
     let rate = mods.rate()

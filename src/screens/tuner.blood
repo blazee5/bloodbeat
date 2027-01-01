@@ -9,14 +9,12 @@ const FRINGE: f32 = 16.0
 const MOST_SEED: f64 = 2147483647.0
 const WIDEST_OWN: f64 = 11.0
 
-const NOT_FALLING: [u64; 12] = [SD_TAILS, HD_RINGS, DA_SIZE, DA_APPROACH, DA_MORE, CL_HEADS, CL_LOCK, CL_TAILS, CL_EARLY, CL_DRAIN, RD_SHARP, MR_AXES]
-
 fn App.turns(a: App) -> Vec<Turn> {
     let out: Vec<Turn> = []
     let y: f32 = 10.0
     let last: Option<Mod> = .None
     for i in 0..TWISTS.len() {
-        if !a.mods.has(TWISTS[i].of) || (a.falls() && NOT_FALLING.to_vec().contains(i)) { continue }
+        if !a.mods.has(TWISTS[i].of) || !twist_fits(i, a.mode()) { continue }
         let opens = last != .Some(TWISTS[i].of)
         last = .Some(TWISTS[i].of)
         if opens { y += TUNER_HEAD }

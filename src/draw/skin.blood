@@ -51,6 +51,9 @@ pub struct Look {
     ink: Option<u32> = .None
     faint: Option<u32> = .None
     keyed: Option<u32> = .None
+    rush: Option<u32> = .None
+    rush_fruit: Option<u32> = .None
+    rush_ghost: Option<u32> = .None
 }
 
 const SMALL: u32 = 160
@@ -137,6 +140,9 @@ fn Look.read(mut k: Look, text: str) {
             "songselectactivetext" => { k.ink = colour_of(value) }
             "inputoverlaytext" => { k.keyed = colour_of(value) }
             "songselectinactivetext" => { k.faint = colour_of(value) }
+            "hyperdash" => { k.rush = colour_of(value) }
+            "hyperdashfruit" => { k.rush_fruit = colour_of(value) }
+            "hyperdashafterimage" => { k.rush_ghost = colour_of(value) }
             "animationframerate" => { k.rate = real(value) ?? 0.0 }
             name => { if name.starts_with("combo") && name.len() == 6 && colour_of(value) is .Some(c) { combos.push((name.clone(), c)) } }
         }

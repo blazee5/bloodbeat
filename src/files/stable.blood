@@ -34,7 +34,7 @@ fn Tape.entry(mut t: Tape, version: u32) -> Entry fails { BadReplay } {
     let audio = t.text()?
     let md5 = t.text()?
     let file = t.text()?
-    let status = match t.take(7)?[0] {
+    let status = match t.take(1)?[0] {
         2 => 0,
         4 => 1,
         5 => 2,
@@ -42,6 +42,8 @@ fn Tape.entry(mut t: Tape, version: u32) -> Entry fails { BadReplay } {
         7 => 4,
         _ => NO_STATUS,
     }
+    let rings = t.short()?.to_i64()
+    let long = t.short()?.to_i64() + t.short()?.to_i64()
     let added = t.moment()?
     let four: Vec<f32> = []
     for _ in 0..4u32 { four.push(if version < WITH_STARS { t.take(1)?[0].to_f32() } else { t.small()?.to_f32() }) }
@@ -70,7 +72,8 @@ fn Tape.entry(mut t: Tape, version: u32) -> Entry fails { BadReplay } {
     let _ = t.take(1)?
     let folder = t.text()?.replace("\\", "/").trim()
     let _ = t.take(if version < WITH_STARS { 20 } else { 18 })?
-    Entry { title, artist, mapper, added, folder, file, mode, chart: Chart { name, stars, length, bpm: tempo(beats, length), hash: md5.clone(), md5, played: if unplayed { 0 } else { std.num.max(played, 0) }, lanes: if mode == 3 { lanes_in(four[1]) } else { 0 }, status, level: Level { approach: four[0], size: four[1], drain: four[2], hard: four[3] }, audio, preview }, own_title, own_artist, source, tags }
+    let level = Level { approach: four[0], size: four[1], drain: four[2], hard: four[3] }
+    Entry { title, artist, mapper, added, folder, file, mode, chart: Chart { name, stars, length, bpm: tempo(beats, length), hash: md5.clone(), md5, played: if unplayed { 0 } else { std.num.max(played, 0) }, mode: mode.to_u64(), lanes: if mode == 3 { lanes_in(four[1]) } else { 0 }, cast_lanes: if mode == 0 { usual_lanes(level, long, rings + long) } else { 0 }, status, level, audio, preview }, own_title, own_artist, source, tags }
 }
 
 pub fn read_list(bytes: [u8], songs: str) -> Vec<Song> fails { BadReplay } {
@@ -82,7 +85,7 @@ pub fn read_list(bytes: [u8], songs: str) -> Vec<Song> fails { BadReplay } {
     let places: Map<str, u64> = Map.new()
     for _ in 0..t.int()? {
         let e = t.entry(version)?
-        if !(e.mode == 0 || e.mode == 3) || e.chart.lanes > MOST_KEYS || e.folder.is_empty() { continue }
+        if e.mode > 3 || e.folder.is_empty() { continue }
         e.chart.file = "$songs/${e.folder}/${e.file}"
         if places.lookup(e.folder) is .Some(i) {
             out[i].charts.push(e.chart.clone())

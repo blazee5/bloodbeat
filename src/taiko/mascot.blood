@@ -1,0 +1,134 @@
+namespace bloosu
+
+@derive(Copy, Eq, Show) pub enum Mood { Idle, Clear, Kiai, Fail }
+
+const MOODS: [str; 4] = ["pippidonidle", "pippidonclear", "pippidonkiai", "pippidonfail"]
+const CHEERS: [u64; 15] = [0, 1, 2, 3, 4, 5, 6, 5, 6, 5, 4, 3, 2, 1, 0]
+const CHEER_STEP: f64 = 100.0
+const CHEER_EVERY: u64 = 50
+const SHORTEST_BEAT: f64 = 50.0
+const MASCOT_FOOT: f32 = 40.0
+const MASCOT_SIZE: f32 = 0.6
+const HOPS: f64 = 375.0
+const LID: u32 = 0xFF17080A
+
+fn Mood.number(m: Mood) -> u64 {
+    match m {
+        .Idle => 0,
+        .Clear => 1,
+        .Kiai => 2,
+        .Fail => 3,
+    }
+}
+
+fn Shelf.moods(mut s: Shelf, mut map: Shelf) -> Vec<Vec<Pic>> needs { Mac } {
+    let out: Vec<Vec<Pic>> = []
+    for name in MOODS {
+        let own = s.reel(name, "", MIDDLE)
+        out.push(either(map.reel(name, "", MIDDLE), own))
+    }
+    out
+}
+
+fn Hide.posed(h: Hide, m: Mood) -> Vec<Pic> { if h.moods.is_empty() { [] } else { either(h.moods[m.number()], h.moods[0]) } }
+
+fn cheered(frames: u64) -> u64 {
+    for i in 0..CHEERS.len() { if CHEERS[i] >= frames { return i } }
+    CHEERS.len()
+}
+
+fn Hide.cheer_lasts(h: Hide) -> f64 { (if h.posed(.Clear).is_empty() { CHEERS.len() } else { cheered(h.moods[1].len()) }).to_f64() * CHEER_STEP }
+
+fn Beatmap.beats_gone(m: Beatmap, at: f64) -> (f64, f64) {
+    let b = m.beat_of(at)
+    let length = b.length
+    while length > 0.0 && length < SHORTEST_BEAT { length *= 2.0 }
+    let gone = if length > 0.0 { (at - b.at) / length } else { 0.0 }
+    (gone, b.at + gone.floor() * length)
+}
+
+fn Play.cheering(p: Play, at: f64) -> bool { at >= p.tom.cheer && at - p.tom.cheer < p.album.hide.cheer_lasts() }
+
+pub fn Play.mood(p: Play, at: f64) -> Mood {
+    if p.cheering(at) { return .Clear }
+    if p.tom.sad { return .Fail }
+    let (_, beat) = p.game.map.beats_gone(at)
+    if p.game.map.pace_at(beat + 1.0).kiai { .Kiai } else { .Idle }
+}
+
+fn Play.watch_mood(mut p: Play) {
+    for e in p.game.events {
+        let kind = p.game.map.objects[e.object].kind
+        let counts = kind is .Drum && e.verdict is .Great | .Ok | .Miss
+        if counts {
+            p.tom.tripped = e.verdict is .Miss
+            p.tom.streak = if p.tom.tripped { 0 } else { p.tom.streak + 1 }
+        }
+        if (counts && p.tom.streak > 0 && p.tom.streak % CHEER_EVERY == 0) || (kind is .Swell && e.verdict is .LargeBonus) {
+            if !p.cheering(e.at) { p.tom.cheer = e.at }
+            p.tom.sad = false
+        } else if counts { p.tom.sad = e.verdict is .Miss }
+    }
+}
+
+fn Play.draw_mascot(p: Play, mut c: Paint, b: Band, h: Hide, at: f64) {
+    let mood = p.mood(at)
+    let (gone, _) = p.game.map.beats_gone(at)
+    let foot = b.y + MASCOT_FOOT * b.u
+    let frames = h.posed(mood)
+    if frames.is_empty() {
+        p.draw_drummer(mut c, b, mood, gone, foot, at)
+        return
+    }
+    let n = frames.len()
+    let pic = frames[if mood is .Clear { CHEERS[std.num.min(((at - p.tom.cheer) / CHEER_STEP).to_u64(), CHEERS.len() - 1)] % n } else { looped(gone.floor(), n.to_f64()).to_u64() % n }]
+    let k = MASCOT_SIZE * b.u
+    c.picture(pic, P { x: pic.w * k / 2.0, y: foot - pic.h * k / 2.0 }, k, 0.0, WHITE, false)
+}
+
+fn looped(v: f64, n: f64) -> f64 { v - (v / n).floor() * n }
+
+fn lifted(gone: f64, side: f64) -> f32 {
+    let off = looped(gone - side, 2.0)
+    soften((off.min(2.0 - off) * 1.6).min(1.0).to_f32())
+}
+
+fn Play.draw_drummer(p: Play, mut c: Paint, b: Band, mood: Mood, gone: f64, foot: f32, at: f64) {
+    let (u, x) = (b.u, DRUM_WIDE / 2.0 * b.u)
+    let glad = mood is .Kiai | .Clear
+    let pace = if mood is .Kiai { gone * 2.0 } else { gone }
+    let bounce = if mood is .Fail { 0.05 } else { 0.06 * (1.0 - soften(looped(pace, 1.0).to_f32())) }
+    let sway: f32 = if mood is .Fail { 0.07 } else { (pace * std.f64.PI).sin().to_f32() * (if glad { 0.05 } else { 0.03 }) }
+    let hop = if mood is .Clear { ((at - p.tom.cheer) / HOPS * std.f64.PI).sin().abs().to_f32() * 24.0 * u } else { 0.0 }
+    let (top, low) = if mood is .Fail { (0xFF94606Au32, 0xFF4B1E27u32) } else if glad { (0xFFFF6A78u32, BLOOD) } else { (0xFFF04658u32, 0xFFB50F26u32) }
+    let slide = c.slide
+    c.slide = P { x: slide.x, y: slide.y - hop }
+    c.warp = .Some(Stance { at: P { x, y: foot - 20.0 * u }, x: 1.0 + bounce, y: 1.0 - bounce, turn: sway })
+    c.drop(P { x, y: foot - 105.0 * u }, 60.0 * u, 88.0 * u, top, low)
+    c.frame(Area { x: x - 40.0 * u, y: foot - 62.0 * u, w: 80.0 * u, h: 44.0 * u }, 14.0 * u, BONE, HONEY, 6.0 * u)
+    for (side, way) in [(-1.0f32, 0.0f64), (1.0, 1.0)] {
+        let lift = match mood {
+            .Fail => 0.0,
+            .Clear => 1.0,
+            _ => lifted(pace, way),
+        }
+        let hand = P { x: x + side * 50.0 * u, y: foot - (70.0 + 12.0 * lift) * u }
+        let turn = 2.78 + 1.65 * lift
+        c.bar(hand, if side > 0.0 { turn } else { std.f32.PI - turn }, -6.0 * u, 46.0 * u, 6.0 * u, BONE)
+        c.disc(hand, 9.0 * u, top)
+    }
+    for side in [-1.0f32, 1.0] {
+        let eye = P { x: x + side * 20.0 * u, y: foot - 98.0 * u }
+        if mood is .Fail { for turn in [0.785f32, 2.356] { c.bar(eye, turn, -8.0 * u, 16.0 * u, 4.0 * u, LID) } } else if glad { c.arc(eye, 10.0 * u, 4.5 * u, 0.75, 0.5, LID) } else {
+            c.disc(eye, 9.0 * u, WHITE)
+            c.disc(P { x: eye.x, y: eye.y + 1.5 * u }, 5.0 * u, LID)
+        }
+    }
+    let mouth = P { x, y: foot - 82.0 * u }
+    if mood is .Fail { c.arc(P { x, y: mouth.y + 7.0 * u }, 9.0 * u, 4.0 * u, 0.75, 0.5, LID) } else if glad {
+        c.disc(mouth, 9.0 * u, LID)
+        c.disc(P { x, y: mouth.y + 4.0 * u }, 5.0 * u, 0xFFFF9AA6)
+    } else { c.arc(P { x, y: mouth.y - 4.0 * u }, 9.0 * u, 4.0 * u, 0.25, 0.5, LID) }
+    c.warp = .None
+    c.slide = slide
+}

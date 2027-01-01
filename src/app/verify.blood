@@ -54,7 +54,7 @@ fn verify(library: Library) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.
         let g = Game.new(move map)
         let reel = replay.reel().timed(g.map.version)
         g.follow(mut reel, std.f64.INFINITY)
-        let total = g.score.total(g.full, (if replay.version < REBALANCED { mods.once_worth() } else { g.map.worth() }))
+        let total = g.score.total(g.full, (if replay.version < REBALANCED { mods.once_worth(replay.mode.to_u64()) } else { g.map.worth() }))
         let hits = g.score.tally.hits_match(replay.tally)
         let all = hits && g.score.best == replay.best && total == replay.total
         sum.played += 1
@@ -64,7 +64,7 @@ fn verify(library: Library) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.
             sum.dead += 1
             say("${hash[..8]} ends in a fail here")?
         }
-        if mods.bits != 0 { say("${hash[..8]} with ${mods.names()}: same hits $hits, same everything $all")? }
+        if !mods.none() { say("${hash[..8]} with ${mods.names()}: same hits $hits, same everything $all")? }
         let t = g.score.tally
         for e in g.events {
             let .Some(late) = g.lateness(e) else { continue }

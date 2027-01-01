@@ -62,7 +62,7 @@ fn App.draw_load(a: App, mut c: Paint) needs { Mac } {
     let _ = c.stars_tag(P { x: x - wide / 2.0, y: y + 166.0 }, stars, 14.0)
     c.print("mapped by ${song.mapper}", P { x, y: y + 194.0 }, 14.0, .Plain, faded(WHITE, 0.75), 0.5)
     let mods = a.play.game.map.mods
-    if mods.bits != 0 { c.print(mods.names(), P { x, y: y + 220.0 }, 16.0, .Bold, GOOD, 0.5) }
+    if !mods.none() { c.print(mods.names(), P { x, y: y + 220.0 }, 16.0, .Bold, GOOD, 0.5) }
     if a.play.board.flashes { c.print("this map may have flashing lights", P { x, y: y + 306.0 }, 14.0, .Bold, WARN, 0.5) }
     let turn = (a.now * 1.1).fract().to_f32()
     c.ring(P { x, y: y + 264.0 }, 15.0, 3.0, 0x33FFFFFF)

@@ -31,7 +31,7 @@ fn App.menu_spots(a: App, r: Room) -> Vec<Button> {
 }
 
 fn App.any_song(mut a: App) -> u64 {
-    let own = [i for i in 0..a.library.songs.len() if a.library.songs[i].falls() == a.falls()]
+    let own = [i for i in 0..a.library.songs.len() if a.hosts(a.library.songs[i])]
     if own.is_empty() { return a.song }
     let next = a.draw_lot() % own.len()
     if own[next] == a.song { own[(next + 1) % own.len()] } else { own[next] }

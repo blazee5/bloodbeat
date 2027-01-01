@@ -3,6 +3,7 @@
 #import <CoreAudio/CoreAudio.h>
 #import <CoreText/CoreText.h>
 #import <GameController/GameController.h>
+#import <IOKit/hidsystem/IOLLEvent.h>
 #import <ImageIO/ImageIO.h>
 #import <Metal/Metal.h>
 #import <MetalPerformanceShaders/MetalPerformanceShaders.h>
@@ -28,7 +29,7 @@ enum { NOTHING = 7, FILED = 48 };
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
-enum { BACKSPACE = 51 };
+enum { BACKSPACE = 51, SHIFT_LEFT = 56, SHIFT_RIGHT = 60 };
 enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
 enum { EMPTY, WANTED, BUSY, SHOWN, BROKEN };
 static const double WIDE = 1280.0, TALL = 800.0;
@@ -114,7 +115,7 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  }\n"
 "  if (v.kind == 4) {\n"
 "    float r = v.half_size.x - v.p.z * 0.5;\n"
-"    float turn = fract((atan2(v.local.x, -v.local.y) / 6.2831853) - v.p.x + 1.0);\n"
+"    float turn = fract((precise::atan2(v.local.x, -v.local.y) / 6.2831853) - v.p.x + 1.0);\n"
 "    float d = abs(length(v.local) - r) - v.p.z * 0.5;\n"
 "    float ends = v.p.y >= 1.0 ? 1.0 : saturate(0.5 + min(turn, v.p.y - turn) * 6.2831853 * r / px);\n"
 "    return over(v.fill, saturate(0.5 - d / px) * ends);\n"
@@ -569,6 +570,12 @@ static void take(NSEvent *e) {
             unichar c = [text characterAtIndex:i];
             if (c >= 32 && c != 127 && c < 0xD800) push((Touch){ t.at, 0, 0, TYPED, c });
         }
+        return;
+    }
+    if (ours && type == NSEventTypeFlagsChanged && (e.keyCode == SHIFT_LEFT || e.keyCode == SHIFT_RIGHT)) {
+        t.kind = e.modifierFlags & (e.keyCode == SHIFT_LEFT ? NX_DEVICELSHIFTKEYMASK : NX_DEVICERSHIFTKEYMASK) ? PRESSED : RELEASED;
+        t.code = e.keyCode;
+        push(t);
         return;
     }
     if (ours && (type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged || type == NSEventTypeLeftMouseDown || type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseDown || type == NSEventTypeRightMouseUp || type == NSEventTypeScrollWheel)) {

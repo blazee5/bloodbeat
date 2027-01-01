@@ -30,7 +30,7 @@ fn listing(version: u32, sets: Vec<(str, str, u8)>) -> std.bytes.Bytes {
         blank(mut b, 7)
         b.push_u64_le(TICKS_2020)
         blank(mut b, 4)
-        b.push_u32_le(7.0f32.to_bits())
+        b.push_u32_le((if name == "Wide" { 14.0f32 } else { 7.0 }).to_bits())
         blank(mut b, 16)
         b.push_u32_le(2)
         let plain_stars: f64 = if name == "Hard" { 4.25 } else { 2.5 }
@@ -71,8 +71,9 @@ const SETS_TOLD: Vec<(str, str, u8)> = [("1 One", "Hard", 0), ("2 Two", "Easy", 
 test "osu!.db is read the same before and after osu! changed how it keeps stars" {
     for version in [20160316u32, 20210316, 20250108] {
         let songs = read_list(listing(version, SETS_TOLD).view_of(), "/osu/Songs")?
-        assert songs.len() == 3 && songs[0].charts.len() == 2 && songs[2].charts.len() == 1
-        assert !songs[0].falls() && songs[1].falls() && songs[1].charts[0].name == "Keys" && songs[1].charts[0].lanes == 7
+        assert songs.len() == 4 && songs[0].charts.len() == 2 && songs[3].charts.len() == 1
+        assert [s.mode() for s in songs] == [0, TAIKO, MANIA, 0]
+        assert songs[1].charts[0].name == "Taiko" && songs[2].charts[0].name == "Keys" && songs[2].charts[0].lanes == 7
         let (s, c) = (songs[0].clone(), songs[0].charts[1].clone())
         assert s.title == "Title 1 One" && s.artist == "Artist" && s.mapper == "Mapper" && c.preview == 40000.0
         assert s.folder == "/osu/Songs/1 One" && s.added == 1577836800
@@ -97,7 +98,16 @@ fn put(path: str, s: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.write(path, std.bytes.of_str(s))?
 }
 
-test "a map folder is a song: easy first, mania on its own, other modes left out, files found in any letter case" {
+test "maps for more than ten keys are in the list" {
+    let songs = read_list(listing(20250108, [("1 One", "Wide", 3)]).view_of(), "/osu/Songs")?
+    assert songs.len() == 1 && songs[0].mode() == MANIA && songs[0].charts[0].lanes == 14
+    provide { std.sys.MemFs } {
+        put("/s/1/a.osu", map_text("Wide", "100,100,1000,1,0\n").replace("[General]\n", "[General]\nMode: 3\n").replace("[HitObjects]", "[Difficulty]\nCircleSize:16\n[HitObjects]"))?
+        assert read_folders("/s")[0].charts[0].lanes == 16
+    }
+}
+
+test "a map folder is a song: easy first, the other modes on their own, files found in any letter case" {
     provide { std.sys.MemFs } {
         put("/s/1/b.osu", map_text("Dense", "100,100,1000,1,0\n200,100,1100,1,0\n300,100,1200,1,0\n400,100,1300,1,0\n").replace("AudioFilename: Song.mp3\nPreviewTime: 1500", "AudioFilename: fast/Other.ogg\nPreviewTime: 2500"))?
         put("/s/1/a.osu", map_text("Sparse", "100,100,1000,1,0\n200,100,5000,1,0\n"))?
@@ -108,9 +118,10 @@ test "a map folder is a song: easy first, mania on its own, other modes left out
         put("/s/1/Fast/other.ogg", "")?
         put("/s/1/SB/Star.png", "")?
         std.sys.Fs.make_dir_all("/s/2")?
-        assert read_folder("/s/2").is_empty() && read_folders("/s").len() == 2
-        let keys = read_folders("/s")[1].clone()
-        assert keys.falls() && keys.title == "Name" && keys.charts.len() == 1 && keys.charts[0].lanes == 4
+        assert read_folder("/s/2").is_empty() && read_folders("/s").len() == 3
+        let (drums, keys) = (read_folders("/s")[1].clone(), read_folders("/s")[2].clone())
+        assert drums.mode() == TAIKO && drums.charts.len() == 1 && drums.charts[0].name == "Drums"
+        assert keys.mode() == MANIA && keys.title == "Name" && keys.charts.len() == 1 && keys.charts[0].lanes == 4
         let s = read_folders("/s")[0].clone()
         assert s.title == "Name" && s.artist == "Band" && s.mapper == "Someone"
         assert [c.name.clone() for c in s.charts] == ["Sparse", "Dense"]
@@ -186,12 +197,12 @@ test "the tempo is the one that lasts longest" {
 
 test "a set with osu! and mania maps becomes two songs" {
     let one = Chart { name: "Insane", stars: 4.0, length: 0.0, bpm: 0.0, hash: "a", md5: "" }
-    let two = Chart { name: "Hard", stars: 3.0, length: 0.0, bpm: 0.0, hash: "b", md5: "", lanes: 7 }
+    let two = Chart { name: "Hard", stars: 3.0, length: 0.0, bpm: 0.0, hash: "b", md5: "", mode: MANIA, lanes: 7 }
     let s = Song { title: "Both", artist: "", mapper: "", back: "", charts: [one, two] }
     let parts = halved([s])
-    assert parts.len() == 2 && !parts[0].falls() && parts[1].falls()
+    assert parts.len() == 2 && parts[0].mode() == 0 && parts[1].mode() == MANIA
     assert parts[0].charts.len() == 1 && parts[0].charts[0].hash == "a" && parts[1].charts[0].hash == "b"
-    assert parts[1].charts[0].title() == "[7K] Hard" && parts[0].charts[0].title() == "Insane"
+    assert parts[1].charts[0].title(7) == "[7K] Hard" && parts[0].charts[0].title(0) == "Insane"
 }
 
 test "a score saved before mania is an osu! score" {

@@ -2,6 +2,7 @@ namespace bloosu
 
 pub struct Rig {
     lanes: u64 = 0
+    stages: u64 = 1
     on: bool = false
     wide: Vec<f32> = []
     gaps: Vec<f32> = []
@@ -41,7 +42,7 @@ pub struct Rig {
 
 const STABLE: f32 = 1.6
 const COLUMN: f32 = 48.0
-const MOST_COLUMNS: u64 = 18
+const MOST_COLUMNS: u64 = MOST_KEYS * 2
 const TALL_BODY: u32 = 65536
 const CALLED: [str; 6] = ["hit300g", "hit300", "hit200", "hit100", "hit50", "hit0"]
 
@@ -155,7 +156,8 @@ fn Rig.hang(mut r: Rig, mut s: Shelf, mut map: Shelf) needs { Mac } {
     r.tails = []
     r.bodies = []
     for k in 0..r.lanes {
-        let place = place_of(k, r.lanes)
+        let own = r.lanes / r.stages
+        let place = place_of(k % own, own)
         let up = r.hung(mut s, "keyimage$k", "mania-key$place", LARGE)
         let note = r.hung(mut s, "noteimage$k", "mania-note$place", MIDDLE)
         let head = either(r.hung(mut s, "noteimage${k}h", "mania-note${place}h", MIDDLE), note)
@@ -179,9 +181,12 @@ fn Rig.settled(move r: Rig, version: f64) -> Rig {
     let x: f32 = 0.0
     let least = r.wide[0]
     r.lefts = []
+    let own = r.lanes / r.stages
     for k in 0..r.lanes {
+        if k % own == 0 { x = 0.0 } else { x += if k % own <= r.gaps.len() { r.gaps[k % own - 1] } else { 0.0 } }
+        r.wide[k] = r.wide[k % own]
         r.lefts.push(x)
-        x += r.wide[k] + (if k < r.gaps.len() { r.gaps[k] } else { 0.0 })
+        x += r.wide[k]
         least = least.min(r.wide[k])
         let (flare, burn) = (if r.flares[k] == 0.0 { r.wide[k] } else { r.flares[k] }, if r.burns[k] == 0.0 { r.wide[k] } else { r.burns[k] })
         r.flares[k] = if version < 2.5 { 1.0 } else { flare / COLUMN }
@@ -194,13 +199,13 @@ fn Rig.settled(move r: Rig, version: f64) -> Rig {
     r
 }
 
-pub fn Look.rig(k: Look, lanes: u64) -> Rig {
-    for r in k.rigs { if r.lanes == lanes { return r.clone().settled(k.age) } }
-    Rig.bare(lanes).settled(k.age)
+pub fn Look.rig(k: Look, lanes: u64, stages: u64) -> Rig {
+    for r in k.rigs { if r.lanes == lanes { return Rig { stages, ..r.clone() }.settled(k.age) } }
+    Rig { stages, ..Rig.bare(lanes) }.settled(k.age)
 }
 
-pub fn Rig.load(k: Look, skin: Map<str, str>, map: Map<str, str>, lanes: u64) -> Rig needs { Mac } {
-    let r = k.rig(lanes)
+pub fn Rig.load(k: Look, skin: Map<str, str>, map: Map<str, str>, lanes: u64, stages: u64) -> Rig needs { Mac } {
+    let r = k.rig(lanes, stages)
     let own = Shelf { files: skin.clone() }
     let more = Shelf { files: map.clone(), sharp: false }
     r.hang(mut own, mut more)

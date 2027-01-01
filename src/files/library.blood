@@ -1,6 +1,6 @@
 namespace bloosu
 
-pub struct Chart { name: str, stars: f64, length: f64, bpm: f64, hash: str, md5: str, file: str = "", played: i64 = 0, lanes: u64 = 0, level: Level = Level {}, snap: i64 = 0, status: i64 = NO_STATUS, tags: Vec<str> = [], shift: f64 = 0.0, audio: str = "", preview: f64 = -1.0 }
+pub struct Chart { name: str, stars: f64, length: f64, bpm: f64, hash: str, md5: str, file: str = "", played: i64 = 0, mode: u64 = 0, lanes: u64 = 0, cast_lanes: u64 = 0, own_stars: f64 = -1.0, level: Level = Level {}, snap: i64 = 0, status: i64 = NO_STATUS, tags: Vec<str> = [], shift: f64 = 0.0, audio: str = "", preview: f64 = -1.0 }
 
 pub struct Song {
     title: str
@@ -46,14 +46,14 @@ pub fn Library.chart_of(l: Library, hash: str) -> Option<(u64, u64)> {
     .None
 }
 
-pub fn Song.falls(s: Song) -> bool { !s.charts.is_empty() && s.charts[0].lanes > 0 }
+pub fn Song.mode(s: Song) -> u64 { if s.charts.is_empty() { 0 } else { s.charts[0].mode } }
 
 pub fn Song.sound(s: Song, chart: u64) -> str { s.files.lookup(plain(s.charts[chart].audio)) ?? "" }
 
 fn Song.parted(s: Song) -> Vec<Song> {
     let out: Vec<Song> = []
-    for falls in [false, true] {
-        let charts: Vec<Chart> = [c.clone() for c in s.charts if (c.lanes > 0) == falls]
+    for mode in 0..4u64 {
+        let charts: Vec<Chart> = [c.clone() for c in s.charts if c.mode == mode]
         if charts.is_empty() { continue }
         let one = s.clone()
         one.charts = charts
@@ -172,7 +172,8 @@ fn gather_skins(db: realm.Db, files: Files) -> Vec<Skin> fails { realm.Error } {
 
 pub fn Past.played(p: Past) -> Option<Mods> {
     if p.rules.is_empty() { return Mods.named(p.mods) }
-    Mods.told(std.json.Cursor.new(std.bytes.of_str(p.rules))) catch { std.json.Bad { .. } => .None }
+    let told = Mods.told(std.json.Cursor.new(std.bytes.of_str(p.rules))) catch { std.json.Bad { .. } => .None }
+    if told is .Some(m) && m.all_fit(p.mode) { told } else { .None }
 }
 
 fn acronyms(json: str) -> str fails { std.json.Bad } {
@@ -279,6 +280,8 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
     let set_ups = spare(try db.ints(CHARTS, "UserSettings"))?
     let shifts = spare(try db.reals("class_BeatmapUserSettings", "Offset"))?
     let snaps = spare(try db.ints(CHARTS, "BeatDivisor"))?
+    let long = spare(try db.ints(CHARTS, "EndTimeObjectCount"))?
+    let all_notes = spare(try db.ints(CHARTS, "TotalObjectCount"))?
     let statuses = spare(try db.ints(CHARTS, "Status"))?
     let own_titles = spare(try db.texts(META, "TitleUnicode"))?
     let own_artists = spare(try db.texts(META, "ArtistUnicode"))?
@@ -290,18 +293,20 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
     let songs: Vec<Song> = []
     let where_is: Map<u64, u64> = Map.new()
     for key in names.keys_view() {
-        let .Some(mode) = linked(mode_link, key) else { continue }
+        let .Some(ruleset) = linked(mode_link, key) else { continue }
         let .Some(set) = linked(set_link, key) else { continue }
         let .Some(meta) = linked(meta_link, key) else { continue }
-        let lanes = match modes.lookup(mode) ?? -1 {
-            0 => 0,
+        let mode = modes.lookup(ruleset) ?? -1
+        let lanes = match mode {
+            0 | 1 | 2 => 0,
             3 => lanes_in(if linked(level_link, key) is .Some(l) { sizes.lookup(l) ?? 0.0 } else { 0.0 }),
             _ => continue,
         }
-        if lanes > MOST_KEYS || (hidden.lookup(key) ?? 0) != 0 || (gone.lookup(set) ?? 1) != 0 { continue }
+        if (hidden.lookup(key) ?? 0) != 0 || (gone.lookup(set) ?? 1) != 0 { continue }
         let hash = text_of(map_hash, key)
-        let chart = Chart { name: text_of(names, key), stars: stars.lookup(key) ?? 0.0, length: lengths.lookup(key) ?? 0.0, bpm: bpms.lookup(key) ?? 0.0, hash, md5: text_of(md5, key), file: stored(all.root, hash), played: played.lookup(key) ?? 0, lanes, snap: snaps.lookup(key) ?? 0, status: statuses.lookup(key) ?? NO_STATUS, tags: voted.lookup(meta) ?? [], audio: text_of(audio, meta), preview: (previews.lookup(meta) ?? -1).to_f64() }
+        let chart = Chart { name: text_of(names, key), stars: stars.lookup(key) ?? 0.0, length: lengths.lookup(key) ?? 0.0, bpm: bpms.lookup(key) ?? 0.0, hash, md5: text_of(md5, key), file: stored(all.root, hash), played: played.lookup(key) ?? 0, mode: mode.to_u64(), lanes, snap: snaps.lookup(key) ?? 0, status: statuses.lookup(key) ?? NO_STATUS, tags: voted.lookup(meta) ?? [], audio: text_of(audio, meta), preview: (previews.lookup(meta) ?? -1).to_f64() }
         if linked(level_link, key) is .Some(l) { chart.level = Level { size: sizes.lookup(l) ?? 5.0, drain: drains.lookup(l) ?? 5.0, hard: hards.lookup(l) ?? 5.0, approach: approaches.lookup(l) ?? 5.0 } }
+        if mode == 0 { chart.cast_lanes = usual_lanes(chart.level, long.lookup(key) ?? -1, all_notes.lookup(key) ?? -1) }
         if linked(set_ups, key) is .Some(u) { chart.shift = shifts.lookup(u) ?? 0.0 }
         if where_is.lookup(set) is .Some(i) {
             songs[i].charts.push(move chart)
