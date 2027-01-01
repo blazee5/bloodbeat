@@ -636,7 +636,7 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloodbeat", "0.13.0", "io.github.blazee5.bloodbeat");
+    SDL_SetAppMetadata("Bloodbeat", "0.14.0", "io.github.blazee5.bloodbeat");
     if (!SDL_Init(SDL_INIT_VIDEO)) return false;
 #ifdef __linux__
     if (!SDL_strcmp(SDL_GetCurrentVideoDriver(), "x11")) {

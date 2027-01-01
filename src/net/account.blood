@@ -2,7 +2,7 @@ namespace bloodbeat
 
 const SITE: str = "https://osu.ppy.sh"
 const USHER: str = "https://bloodbeat-login.blazee5.workers.dev"
-const OURS: str = "80795"
+const OURS: str = "80834"
 const PORT: u16 = 42870
 const SOON: i64 = 3600
 

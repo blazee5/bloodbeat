@@ -1,6 +1,6 @@
 namespace bloodbeat
 
-const VERSION: str = "0.13.0"
+const VERSION: str = "0.14.0"
 const STRIP: [(f32, f32, u32, u32, str); 6] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 102.0, 0xFF3C8FD0, ICON_RANDOM, "random"), (390.0, 102.0, AMBER, ICON_BRUSH, "edit"), (492.0, 102.0, LIME, ICON_SEARCH, "browse"), (594.0, 102.0, PINK, ICON_CLOSE, "exit")]
 const HIGH: f32 = 100.0
 const WIDEN: f32 = 0.3
