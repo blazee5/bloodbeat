@@ -23,14 +23,14 @@ const SPUN_OVER: f64 = 595.0
 const NORMAL_LIGHT: f32 = 0.6
 
 @overflow(wrap)
-fn luck(seed: u64) -> f32 {
+fn hazard(seed: u64) -> f32 {
     let v = (seed + 1) * 0x9E3779B97F4A7C15
     v = (v ^ (v >> 30)) * 0xBF58476D1CE4E5B9
     v = (v ^ (v >> 27)) * 0x94D049BB133111EB
     ((v ^ (v >> 31)) >> 40).to_f32() / 16777216.0
 }
 
-fn luck_in(seed: u64, from: f32, to: f32) -> f32 { lerp(from, to, luck(seed)) }
+fn luck_in(seed: u64, from: f32, to: f32) -> f32 { lerp(from, to, hazard(seed)) }
 
 fn eased_out(k: f32) -> f32 { 1.0 - (1.0 - k) * (1.0 - k) }
 
@@ -156,7 +156,7 @@ fn draw_crowd(mut c: Paint, speck: Pic, at: P, k: f32, since: f64, seed: u64) {
         let part = (t / luck_in(own, SPECKS_LAST.to_f32() / 3.0, SPECKS_LAST.to_f32()).to_f64()).min(1.0).to_f32()
         if part >= 1.0 { continue }
         let angle = luck_in(own + 1, 0.0, std.f32.TAU)
-        let far = luck(own + 2) * 0.5 * part * SPECKS_WIDE * k
+        let far = hazard(own + 2) * 0.5 * part * SPECKS_WIDE * k
         c.picture(speck, P { x: at.x + angle.sin() * far, y: at.y + angle.cos() * far }, k, 0.0, faded(WHITE, (1.0 - part) * whole), true)
     }
 }
@@ -272,7 +272,7 @@ fn App.draw_jets(a: App, mut c: Paint) needs { Mac } {
     c.veil = 1.0
 }
 
-fn menu_way(from: f64) -> f32 { (luck(from.max(0.0).to_u64()) * 3.0).floor().min(2.0) - 1.0 }
+fn menu_way(from: f64) -> f32 { (hazard(from.max(0.0).to_u64()) * 3.0).floor().min(2.0) - 1.0 }
 
 fn App.spout(mut a: App, began: Option<f64>, at: f64) needs { Mac } {
     if began is .Some(from) && a.spouted != began && at - from < NEAR_KIAI { Mac.hit(a.kit.named("fountain-shoot", SILENT), a.settings.level(), 0.0, 0.0) }

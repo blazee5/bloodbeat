@@ -81,7 +81,7 @@ fn Tape.play(mut t: Tape) -> Replay fails { BadReplay } {
     let bits = t.int()?.to_u64()
     let _ = t.text()?
     let date = (t.take(8)?.load_u64_le(0) / 10_000_000).to_i64() - YEAR_ONE
-    Replay { mode, version, map, legacy: if mode == 3 { Tally { great, ok, meh, miss, perfect, good } } else { Tally { great, ok, meh, miss } }, total, best, by, date, bits }
+    Replay { mode, version, map, legacy: told_tally(mode, [great, ok, meh, perfect, good, miss]), total, best, by, date, bits }
 }
 
 pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
@@ -94,8 +94,17 @@ pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
         r.read_info(info) catch { _ => fail .Malformed }
     }
     let text = lzma.unpack(packed) catch { _ => fail .Malformed }
-    r.frames = read_frames(std.text.from_utf8(text) catch { _ => fail .Malformed })?
+    r.frames = read_frames(std.text.from_utf8(text) catch { _ => fail .Malformed }, r.mode)?
     r
+}
+
+fn told_tally(mode: u8, n: [u64; 6]) -> Tally {
+    match mode {
+        1 => Tally { great: n[0], ok: n[1], large: n[3] + n[4], miss: n[5] },
+        2 => Tally { great: n[0], ticks: n[1], dots: n[2], dots_lost: n[4], miss: n[5] },
+        3 => Tally { great: n[0], ok: n[1], meh: n[2], perfect: n[3], good: n[4], miss: n[5] },
+        _ => Tally { great: n[0], ok: n[1], meh: n[2], miss: n[5] },
+    }
 }
 
 fn Replay.read_info(mut r: Replay, json: [u8]) fails { std.json.Bad } {
@@ -114,6 +123,8 @@ fn Replay.read_info(mut r: Replay, json: [u8]) fails { std.json.Bad } {
         ticks: s.u64_or("large_tick_hit", 0)?,
         ticks_lost: s.u64_or("large_tick_miss", 0)?,
         tails: s.u64_or("slider_tail_hit", 0)?,
+        dots: s.u64_or("small_tick_hit", 0)?,
+        dots_lost: s.u64_or("small_tick_miss", 0)?,
         small: s.u64_or("small_bonus", 0)?,
         large: s.u64_or("large_bonus", 0)?,
         perfect: s.u64_or("perfect", 0)?,
@@ -122,7 +133,13 @@ fn Replay.read_info(mut r: Replay, json: [u8]) fails { std.json.Bad } {
     r.detailed = true
 }
 
-fn read_frames(text: str) -> Vec<Frame> fails { BadReplay } {
+fn read_keys(bits: u64, mode: u8) -> u8 {
+    if mode == 1 { return (bits & 15).to_u8() }
+    if mode == 2 { return (bits & 1).to_u8() }
+    (if bits & 5 != 0 { LEFT } else { 0 }) | (if bits & 10 != 0 { RIGHT } else { 0 }) | (if mode == 0 && bits & 16 != 0 { SMOKE } else { 0 })
+}
+
+fn read_frames(text: str, mode: u8) -> Vec<Frame> fails { BadReplay } {
     let all: Vec<Frame> = []
     let at: f64 = 0.0
     for cell in text.split(",") {
@@ -133,11 +150,7 @@ fn read_frames(text: str) -> Vec<Frame> fails { BadReplay } {
         at += numbers[0].round_ties_even()
         for v in [at / LONGEST_PLAY, numbers[1] / OUTERMOST, numbers[2] / OUTERMOST, numbers[3] / OUTERMOST] { if !(v.abs() <= 1.0) { fail .Malformed } }
         if numbers[3] < 0.0 { fail .Malformed }
-        let bits = numbers[3].to_u64()
-        let left: u8 = if bits & 5 != 0 { LEFT } else { 0 }
-        let right: u8 = if bits & 10 != 0 { RIGHT } else { 0 }
-        let smoke: u8 = if bits & 16 != 0 { SMOKE } else { 0 }
-        all.push(Frame { at, spot: P { x: numbers[1].to_f32(), y: numbers[2].to_f32() }, keys: left | right | smoke })
+        all.push(Frame { at, spot: P { x: numbers[1].to_f32(), y: numbers[2].to_f32() }, keys: read_keys(numbers[3].to_u64(), mode) })
     }
     if all.len() >= 2 && all[1].at < all[0].at {
         all[1].at = all[0].at
@@ -153,6 +166,7 @@ fn read_frames(text: str) -> Vec<Frame> fails { BadReplay } {
         if !out.is_empty() && all[i].at < out[out.len() - 1].at { continue }
         out.push(all[i])
     }
+    if mode == 2 { for i in 1..out.len() { out[i - 1].keys = out[i - 1].keys | heading(out[i - 1].spot.x, out[i].spot.x) } }
     out
 }
 
@@ -160,7 +174,7 @@ const STEP: f64 = 2.0
 const LATEST: f64 = 5000.0
 
 pub fn Game.wait(mut g: Game, at: f64) {
-    let (cursor, keys) = (g.cursor, g.keys)
+    let (cursor, keys) = (if g.walks { g.walk(at - g.now) } else { g.cursor }, g.keys)
     g.step(at, cursor, keys)
 }
 
@@ -177,7 +191,7 @@ fn Game.repeat(mut g: Game, mut r: Reel, to: f64) {
         let f = r.frames[r.next]
         r.next += 1
         g.reach(f.at)
-        if f.keys & HELD != 0 { g.hold(f.keys & 3) } else if f.keys & IDLE_KEYS == 0 { g.step(f.at, f.spot, f.keys & (LEFT | RIGHT)) }
+        if f.keys & HELD != 0 { g.hold(f.keys & 15) } else if f.keys & IDLE_KEYS == 0 { g.step(f.at, f.spot, f.keys & 15) }
     }
 }
 

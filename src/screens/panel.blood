@@ -92,7 +92,7 @@ fn App.value_text(a: App, k: Knob) -> str {
         .Slide(_, _, _, unit) => if k.id is .Sense && !a.settings.raw { "from the system" } else { told(v, unit) },
         .Words(words) => word_of(words, v.to_u64()),
         .Key => if a.waiting is .Some(id) && id == k.id { "press a key" } else { key_name(v.to_u32()) },
-        .Lanes(n) => if a.waiting is .Some(id) && id == k.id { "press key ${a.taken.len() + 1} of $n" } else { std.text.join([key_name(code) for code in a.settings.keys_for(n)], " ") },
+        .Lanes(n) => if a.waiting is .Some(id) && id == k.id { "press key ${a.taken.len() + 1} of ${keys_in(n)}" } else { std.text.join([key_name(code) for code in a.settings.keys_for(n)], " ") },
         .Skin => if a.settings.skin.is_empty() { OWN_SKIN.clone() } else { a.settings.skin.clone() },
         .Folder => if a.settings.folder.is_empty() { "found by itself" } else { a.settings.folder.clone() },
         .Seed | .Own(_) => "",
@@ -168,6 +168,7 @@ fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
         .Full => { let _ = Mac.full(if a.settings.full { 1 } else { 0 }) }
         .MenuMusic => a.mind_music(),
         .Style => a.restyle(),
+        .Converts => a.resift(),
         _ => {}
     }
     a.keep()
@@ -234,7 +235,7 @@ fn App.revert(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
     if id is .Skin {
         a.settings.skin = ""
         a.wear()
-    } else if KNOBS[i].dial is .Lanes(n) { a.settings.bind_lanes(first_keys(n)) } else if KNOBS[i].dial is .Key { a.settings.bind(id, Settings {}.value(id).to_u32()) } else { a.settings.put(id, Settings {}.value(id)) }
+    } else if KNOBS[i].dial is .Lanes(n) { a.settings.bind_lanes(n, first_keys(n)) } else if KNOBS[i].dial is .Key { a.settings.bind(id, Settings {}.value(id).to_u32()) } else { a.settings.put(id, Settings {}.value(id)) }
     a.changed(id)
 }
 
@@ -344,8 +345,8 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         let lanes = lanes_of(id)
         if lanes > 0 && t.code < MOUSE && t.code != ESCAPE {
             if !a.taken.contains(t.code) { a.taken.push(t.code) }
-            if a.taken.len() < lanes { return true }
-            a.settings.bind_lanes(a.taken)
+            if a.taken.len() < keys_in(lanes) { return true }
+            a.settings.bind_lanes(lanes, a.taken)
             a.waiting = .None
             a.keep()
             return true

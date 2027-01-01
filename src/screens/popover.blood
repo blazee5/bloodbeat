@@ -60,7 +60,7 @@ fn App.draw_deeds(a: App, mut c: Paint) needs { Mac } {
         let (head, under) = match all[i] {
             .Piles => ("General", ""),
             .Song => ("For all difficulties", "${song.singer(a.settings.native)} - ${song.named(a.settings.native)}"),
-            .Play => ("For selected difficulty", song.charts[a.chart].title()),
+            .Play => ("For selected difficulty", song.charts[a.chart].title(a.lanes_on(song.charts[a.chart]))),
             _ => ("", ""),
         }
         if !head.is_empty() && !pinned {

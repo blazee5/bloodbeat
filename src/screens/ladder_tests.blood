@@ -110,7 +110,7 @@ test "the site is not asked more than it allows" {
     for i in 0..100u64 {
         a.song = i % 3
         a.chart = i / 3 % 2
-        a.mods.bits = 0
+        a.mods = Mods {}
         a.settings.scope = if i % 2 == 0 { WORLD } else { MODDED }
         a.wait_for(0.0)
         a.wait_for(PAUSED)
@@ -123,11 +123,11 @@ test "the site is not asked more than it allows" {
 test "only the mods of the ranking with mods matter" {
     let a = climbing()
     let plain = a.quest().key()
-    a.mods.bits = 1
+    a.mods = Mods {}.toggled(.Easy)
     assert a.quest().key() == plain
     a.settings.scope = MODDED
     let one = a.quest().key()
-    a.mods.bits = 0
+    a.mods = Mods {}
     assert a.quest().key() != one
 }
 

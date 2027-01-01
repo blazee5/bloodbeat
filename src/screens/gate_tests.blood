@@ -8,7 +8,7 @@ fn at_gate() -> App {
     a
 }
 
-fn someone() -> Member { Member { pass: Pass { id: "12", secret: "abc", token: "t", renew: "r", until: 9 }, player: Player { id: 3, name: "Someone", books: [Standing { pp: 100.0, rank: 5 }, Standing { pp: 7.0 }] } } }
+fn someone() -> Member { Member { pass: Pass { id: "12", secret: "abc", token: "t", renew: "r", until: 9 }, player: Player { id: 3, name: "Someone", books: [Standing { pp: 100.0, rank: 5 }, Standing {}, Standing {}, Standing { pp: 7.0 }] } } }
 
 fn App.typed(mut a: App, text: str) { for c in text.chars() { a.type_gate(c) } }
 

@@ -1,0 +1,82 @@
+namespace bloosu
+
+const TO_CAST: str = "osu file format v14\n\n[General]\nMode: 0\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:5\nApproachRate:9\nSliderMultiplier:1.4\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n6000,-50,4,2,0,60,0,1\n\n[HitObjects]\n64,96,1000,1,0\n200,96,1500,1,4\n330,200,1750,1,8\n330,200,2000,1,0\n332,200,2120,1,0\n100,300,2240,1,2\n140,300,2315,1,0\n180,300,2390,1,0\n220,300,2465,1,0\n300,100,2565,1,0\n100,100,3000,2,0,L|240:100,1,140,4|8\n300,200,4000,2,8,L|370:200,4,70,2|0|8|0|4\n60,60,5000,2,0,B|200:60|200:200|340:200,1,420\n256,192,6750,12,4,8000\n400,300,8500,2,2,L|435:300,3,35\n256,192,9000,1,12\n256,192,9250,12,0,9300\n20,350,9500,2,0,L|300:350,2,280,0|4|0\n"
+const SIX_LANES: str = "1000 1000 0 0 0; 1500 1500 2 4 0; 1500 1500 3 4 0; 1750 1750 3 8 0; 1750 1750 4 8 0; 2000 2000 2 0 0; 2000 2000 1 0 0; 2120 2120 3 0 0; 2240 2240 1 2 0; 2315 2315 0 0 0; 2390 2390 2 0 0; 2465 2465 1 0 0; 2565 2565 3 0 0; 3000 3500 5 4 8; 4000 4000 1 2 0; 4000 4000 0 2 0; 4000 5000 3 2 4; 4250 4250 0 0 0; 4250 4250 4 0 0; 4500 4500 4 8 0; 4500 4500 5 8 0; 4750 4750 5 0 0; 4750 4750 0 0 0; 5000 5000 0 4 0; 5000 5000 2 4 0; 5000 6500 1 0 0; 6750 8000 5 0 4; 8500 8687 4 2 2; 9000 9000 2 12 0; 9000 9000 3 12 0; 9250 9250 0 0 0; 9500 10500 0 0 0; 10000 10500 4 4 0"
+const FOUR_LANES: str = "1000 1000 0; 1500 1500 1; 1500 1500 2; 1750 1750 2; 1750 1750 3; 2000 2000 1; 2000 2000 0; 2120 2120 2; 2240 2240 0; 2315 2315 1; 2390 2390 0; 2465 2465 1; 2565 2565 2; 3000 3500 0; 4000 4000 3; 4000 5000 2; 4250 4250 3; 4500 4500 3; 4750 4750 3; 5000 5000 3; 5000 6500 0; 5000 6500 1; 6750 8000 3; 8500 8687 2; 9000 9000 1; 9000 9000 2; 9250 9250 0; 9500 10500 0; 10000 10500 3"
+const SEVEN_LANES: str = "1000 1000 0; 1500 1500 2; 1500 1500 4; 1750 1750 4; 1750 1750 5; 2000 2000 2; 2000 2000 1; 2120 2120 4; 2240 2240 1; 2315 2315 3; 2390 2390 2; 2465 2465 3; 2565 2565 4; 3000 3500 2; 3000 3500 5; 4000 4000 1; 4000 4000 6; 4000 5000 4; 4250 4250 6; 4250 4250 0; 4500 4500 0; 4500 4500 2; 4750 4750 2; 4750 4750 1; 5000 5000 1; 5000 5000 2; 5000 6500 5; 5000 6500 6; 6750 8000 3; 8500 8687 0; 9000 9000 1; 9000 9000 5; 9250 9250 3; 9500 10500 0; 10000 10500 1"
+const EIGHT_LANES: str = "1000 1000 1; 1500 1500 3; 1750 1750 5; 1750 1750 6; 2000 2000 3; 2000 2000 2; 2120 2120 5; 2120 2120 4; 2240 2240 2; 2315 2315 4; 2390 2390 3; 2465 2465 4; 2565 2565 5; 3000 3500 3; 3000 3500 6; 4000 4000 2; 4000 4000 7; 4000 5000 5; 4250 4250 7; 4250 4250 1; 4500 4500 1; 4500 4500 3; 4750 4750 3; 4750 4750 2; 5000 5000 2; 5000 5000 3; 5000 6500 6; 5000 6500 7; 6750 8000 4; 8500 8687 1; 9000 9000 4; 9000 9000 5; 9000 9000 0; 9250 9250 1; 9500 10500 1; 10000 10500 5"
+
+fn recast(mods: Mods) -> Beatmap fails { BadMap } { Beatmap.cast_to(TO_CAST, mods, MANIA)? }
+
+fn Object.noted(o: Object, loud: bool) -> str {
+    let place = "${o.start.to_u64()} ${o.end.to_u64()} ${o.lane}"
+    if loud { "$place ${o.sounds[0] & ADDED} ${if o.kind is .Hold { o.sounds[1] & ADDED } else { 0 }}" } else { place }
+}
+
+fn Beatmap.told_notes(m: Beatmap, loud: bool) -> str { std.text.join([o.noted(loud) for o in m.objects], "; ") }
+
+test "a standard map becomes the mania map osu! makes of it" {
+    let m = recast(Mods {})?
+    assert m.mode == MANIA && m.cast && m.lanes == 6
+    assert m.told_notes(true) == SIX_LANES
+    for o in m.objects { assert (o.kind is .Hold) == (o.end > o.start) }
+}
+
+test "the key mods set the number of lanes of a standard map" {
+    for (one, lanes, notes) in [(Mod.FourKeys, 4u64, FOUR_LANES), (.SevenKeys, 7, SEVEN_LANES), (.EightKeys, 8, EIGHT_LANES)] {
+        let m = recast(Mods {}.toggled(one))?
+        assert m.lanes == lanes && m.told_notes(false) == notes
+    }
+    for n in 1..=MOST_KEYS {
+        let mods = Mods {}.toggled(MODS[Mod.OneKey.place() + n - 1].id)
+        let m = recast(mods)?
+        assert mods.keys() == .Some(n) && m.lanes == n && mods.lanes_worth() == 0.9
+        for o in m.objects { assert o.lane < n }
+    }
+    let two = Mods {}.toggled(.FourKeys).toggled(.TenKeys)
+    assert two.names() == "10K" && Mods.named("HD10KNF") == .Some(two.toggled(.Hidden).toggled(.NoFail))
+}
+
+test "a map made for mania keeps its lanes with a key mod" {
+    let row = "$FALLS$HELD_LONG\n192,192,1700,1,0\n"
+    let (plain, keyed) = (Beatmap.cast_to(row, Mods {}, MANIA)?, Beatmap.cast_to(row, Mods {}.toggled(.SevenKeys), MANIA)?)
+    assert !plain.cast && keyed.lanes == 4 && keyed.told_notes(false) == plain.told_notes(false)
+}
+
+test "the number of lanes comes from the sliders, the circle size and the overall difficulty" {
+    for (long, size, hard, lanes) in [(19i64, 4.0f32, 9.0f32, 7u64), (20, 4.0, 5.0, 6), (20, 4.0, 6.0, 7), (30, 5.0, 5.0, 6), (30, 5.0, 6.0, 7), (30, 4.0, 2.0, 4), (30, 4.0, 5.0, 6), (30, 4.0, 9.0, 7), (61, 4.0, 4.0, 4), (61, 4.0, 5.0, 5), (61, 5.0, 4.0, 6)] {
+        assert usual_lanes(Level { size, hard }, long, 100) == lanes
+    }
+}
+
+test "Classic has its own hit windows on a standard map turned into mania" {
+    let (new, old) = (recast(Mods {})?, recast(Mods {}.toggled(.Classic))?)
+    assert old.told_notes(true) == new.told_notes(true)
+    let (a, b, easy) = (Windows.lanes(new), Windows.lanes(old), Windows.lanes(Beatmap.cast_to(TO_CAST.replace("OverallDifficulty:5", "OverallDifficulty:4"), Mods {}.toggled(.Classic), MANIA)?))
+    assert a.perfect == 19.5 && a.great == 49.5 && a.miss == 173.5
+    assert b.perfect == 16.5 && b.great == 34.5 && b.good == 67.5 && b.ok == 97.5 && b.meh == 121.5 && b.miss == 158.5
+    assert easy.great == 47.5 && easy.good == 77.5 && easy.ok == 97.5
+}
+
+test "a standard map turned into mania falls at one speed" {
+    for s in recast(Mods {})?.stretches() { assert s.rate == 1.0 }
+}
+
+test "autoplay hits every note of a standard map turned into mania" {
+    for mods in [Mods {}, Mods {}.toggled(.HardRock).toggled(.DoubleTime), Mods {}.toggled(.OneKey), Mods {}.toggled(.TenKeys).toggled(.Easy)] {
+        let g = Game.new(recast(mods)?)
+        let reel = g.map.perform()
+        g.follow(mut reel, std.f64.INFINITY)
+        assert g.finished() && g.score.accuracy() == 1.0 && !g.health.failed
+        assert g.score.tally.perfect == g.map.objects.len() + [o.lane for o in g.map.objects if o.kind is .Hold].len()
+    }
+}
+
+test "stars and pp of a standard map turned into mania are the ones osu! gives" {
+    for (mods, stars, pp) in [(Mods {}, 1.343448f64, 9.802f64), (Mods {}.toggled(.Easy).toggled(.DoubleTime), 1.453356, 5.949), (Mods {}.toggled(.SevenKeys), 1.400729, 11.075)] {
+        let m = recast(mods)?
+        let all = m.objects.len() + [o.lane for o in m.objects if o.kind is .Hold].len()
+        let (slips, lost) = ((all.to_f64() * 0.05).to_u64(), (all.to_f64() * 0.0125).to_u64())
+        assert m.fares(Haul { perfect: all - slips - lost, ok: slips, miss: lost }, stars, pp)
+    }
+}

@@ -1,19 +1,20 @@
 namespace bloosu
 
-struct Pack { name: str, first: u64, last: u64, column: u64, above: u64, tone: u32, keys: str = "" }
+struct Pack { name: str, first: u64, last: u64, column: u64, above: u64 = 0, tone: u32, keys: str = "" }
 
 const PACKS: [Pack; 6] = [
-    Pack { name: "Difficulty reduction", first: 0, last: 5, column: 0, above: 0, tone: 0xFFB2FF66, keys: "QWERTYUIOP" },
-    Pack { name: "Difficulty increase", first: 5, last: 18, column: 1, above: 0, tone: 0xFFFF6680, keys: "ASDFGHJKL" },
-    Pack { name: "Conversion", first: 18, last: 28, column: 2, above: 0, tone: 0xFFA58CFF },
-    Pack { name: "Automation", first: 28, last: 33, column: 0, above: 1, tone: 0xFF66CCFF, keys: "ZXCVBNM" },
-    Pack { name: "Fun", first: 33, last: 43, column: 3, above: 0, tone: 0xFFFF66AB },
-    Pack { name: "", first: 43, last: 52, column: 4, above: 0, tone: 0xFFFF66AB },
+    Pack { name: "Difficulty reduction", first: 0, last: 6, column: 0, tone: 0xFFB2FF66, keys: "QWERTYUIOP" },
+    Pack { name: "Difficulty increase", first: 6, last: 19, column: 1, tone: 0xFFFF6680, keys: "ASDFGHJKL" },
+    Pack { name: "Conversion", first: 19, last: 42, column: 2, tone: 0xFFA58CFF },
+    Pack { name: "Automation", first: 42, last: 47, column: 0, above: 1, tone: 0xFF66CCFF, keys: "ZXCVBNM" },
+    Pack { name: "Fun", first: 47, last: 57, column: 3, tone: 0xFFFF66AB },
+    Pack { name: "", first: 57, last: 68, column: 4, tone: 0xFFFF66AB },
 ]
 const OLD_KEYS: [(str, str); 10] = [("Q", "EZ"), ("W", "NF"), ("E", "HTDC"), ("A", "HR"), ("S", "SDPF"), ("D", "DTNC"), ("F", "HDTCFICO"), ("G", "FLBL"), ("Z", "RX"), ("V", "ATCN")]
 const WALL_COLUMNS: f32 = 5.0
 const WALL_ROWS: f32 = 11.0
 const WALL_GAP: f32 = 10.0
+const KEYS_A_ROW: u64 = 5
 const HEAD_H: f32 = 36.0
 const WALL_TOP: f32 = 56.0
 
@@ -32,31 +33,36 @@ fn wall_x(r: Room, column: f32, y: f32) -> f32 {
     r.w / 2.0 - (wide * (WALL_COLUMNS + PRESET_PART) + WALL_GAP * WALL_COLUMNS) / 2.0 + wide * PRESET_PART + WALL_GAP + column * (wide + WALL_GAP) - SLANT * (y - middle)
 }
 
-fn rank_in(n: u64, i: u64, falls: bool, seen: u64) -> u64 {
-    let out: u64 = 0
-    for k in PACKS[n].first..i { if sees(seen, k) && MODS[k].id.fits(falls) { out += 1 } }
-    out
+fn rank_in(n: u64, i: u64, mode: u64, seen: Vec<bool>) -> u64 {
+    let (out, keys): (u64, u64) = (0, keys_before(i, mode, seen))
+    for k in PACKS[n].first..i { if sees(seen, k) && MODS[k].id.fits(mode) && !MODS[k].id.is_key() { out += 1 } }
+    out + (if i >= MODS.len() || !MODS[i].id.is_key() { (keys + KEYS_A_ROW - 1) / KEYS_A_ROW } else { keys / KEYS_A_ROW })
 }
 
-fn count_in(n: u64, falls: bool, seen: u64) -> u64 { rank_in(n, PACKS[n].last, falls, seen) }
+fn keys_before(i: u64, mode: u64, seen: Vec<bool>) -> u64 {
+    let n = pack_of(Mod.OneKey.place())
+    if i < PACKS[n].first || i > PACKS[n].last { 0 } else { [k for k in PACKS[n].first..i if sees(seen, k) && MODS[k].id.fits(mode) && MODS[k].id.is_key()].len() }
+}
 
-fn joined(falls: bool, seen: u64) -> bool { seen != ALL_MODS && count_in(TWIN, falls, seen) + count_in(TWIN + 1, falls, seen) < WALL_ROWS.to_u64() }
+fn count_in(n: u64, mode: u64, seen: Vec<bool>) -> u64 { rank_in(n, PACKS[n].last, mode, seen) }
 
-fn pack_column(n: u64, falls: bool, seen: u64) -> u64 {
-    if seen == ALL_MODS { return PACKS[n].column }
+fn fused(mode: u64, seen: Vec<bool>) -> bool { !seen.is_empty() && count_in(FUN_PACK, mode, seen) + count_in(FUN_PACK + 1, mode, seen) < WALL_ROWS.to_u64() }
+
+fn pack_column(n: u64, mode: u64, seen: Vec<bool>) -> u64 {
+    if seen.is_empty() { return PACKS[n].column }
     let out: u64 = 0
     for column in 0..PACKS[n].column {
         let some = false
-        for k in 0..PACKS.len() { if PACKS[k].column == column && count_in(k, falls, seen) > 0 { some = true } }
+        for k in 0..PACKS.len() { if PACKS[k].column == column && count_in(k, mode, seen) > 0 { some = true } }
         if some { out += 1 }
     }
     out
 }
 
-fn pack_area(r: Room, n: u64, falls: bool, seen: u64) -> Area {
-    let over = if PACKS[n].above > 0 { count_in(0, falls, seen) } else { 0 }
+fn pack_area(r: Room, n: u64, mode: u64, seen: Vec<bool>) -> Area {
+    let over = if PACKS[n].above > 0 { count_in(0, mode, seen) } else { 0 }
     let y = wall_top(r) + WALL_TOP + (if over > 0 { (over + PACKS[n].above).to_f32() * wall_step(r) + 4.0 } else { 0.0 })
-    Area { x: wall_x(r, pack_column(n, falls, seen).to_f32(), y + HEAD_H / 2.0), y, w: wall_wide(r), h: HEAD_H }
+    Area { x: wall_x(r, pack_column(n, mode, seen).to_f32(), y + HEAD_H / 2.0), y, w: wall_wide(r), h: HEAD_H }
 }
 
 fn pack_of(i: u64) -> u64 {
@@ -64,14 +70,16 @@ fn pack_of(i: u64) -> u64 {
     0
 }
 
-fn mod_area(r: Room, i: u64, falls: bool, seen: u64) -> Area {
+fn mod_area(r: Room, i: u64, mode: u64, seen: Vec<bool>) -> Area {
     let of = pack_of(i)
     let step = wall_step(r)
-    let moved = of == TWIN + 1 && joined(falls, seen)
-    let n = if moved { TWIN } else { of }
-    let row = rank_in(of, i, falls, seen) + (if moved { count_in(TWIN, falls, seen) } else { 0 })
-    let y = pack_area(r, n, falls, seen).y + HEAD_H + 6.0 + row.to_f32() * step
-    Area { x: wall_x(r, pack_column(n, falls, seen).to_f32(), y + step / 2.0), y, w: wall_wide(r), h: step - 5.0 }
+    let moved = of == FUN_PACK + 1 && fused(mode, seen)
+    let n = if moved { FUN_PACK } else { of }
+    let row = rank_in(of, i, mode, seen) + (if moved { count_in(FUN_PACK, mode, seen) } else { 0 })
+    let y = pack_area(r, n, mode, seen).y + HEAD_H + 6.0 + row.to_f32() * step
+    let (x, w) = (wall_x(r, pack_column(n, mode, seen).to_f32(), y + step / 2.0), wall_wide(r))
+    let part = (w + 5.0) / KEYS_A_ROW.to_f32()
+    if MODS[i].id.is_key() { Area { x: x + (keys_before(i, mode, seen) % KEYS_A_ROW).to_f32() * part, y, w: part - 5.0, h: step - 5.0 } } else { Area { x, y, w, h: step - 5.0 } }
 }
 
 fn clear_area(r: Room) -> Area {
@@ -93,11 +101,11 @@ fn App.mod_spots(a: App, r: Room) -> Vec<Button> {
     out
 }
 
-fn App.offers(a: App, i: u64) -> bool { MODS[i].id.fits(a.falls()) && (a.retro() || sees(a.probe.mods, i)) }
+fn App.offers(a: App, i: u64) -> bool { MODS[i].id.fits(a.mode()) && (a.retro() || sees(a.probe.mods, i)) }
 
 fn App.flip_mod(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
     if !a.offers(i) { return }
-    a.mods = a.mods.toggled(MODS[i].id)
+    a.mods = a.mods.picked(MODS[i].id, a.mode())
     a.row = i
     a.typing = .None
     a.tuned.aim(0.0, 0.05)
@@ -106,24 +114,24 @@ fn App.flip_mod(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
     a.peek()
 }
 
-fn mod_key(style: u64, i: u64, falls: bool) -> str {
-    if !MODS[i].id.fits(falls) { return "" }
+fn mod_key(style: u64, mode: u64, i: u64) -> str {
+    if !MODS[i].id.fits(mode) { return "" }
     if style == 0 {
         let p = PACKS[pack_of(i)]
-        let k = rank_in(pack_of(i), i, falls, ALL_MODS)
+        let k = rank_in(pack_of(i), i, mode, [])
         return if k < p.keys.len() { p.keys[k..k + 1].clone() } else { "" }
     }
     for (key, names) in OLD_KEYS { for k in 0..names.len() / 2 { if names[k * 2..k * 2 + 2] == MODS[i].short { return key.clone() } } }
     ""
 }
 
-pub fn keyed_mods(style: u64, code: u32, falls: bool) -> Vec<u64> {
+pub fn keyed_mods(style: u64, mode: u64, code: u32) -> Vec<u64> {
     if code.to_u64() >= KEYS.len() { return [] }
-    [i for i in 0..MODS.len() if mod_key(style, i, falls) == KEYS[code.to_u64()]]
+    [i for i in 0..MODS.len() if mod_key(style, mode, i) == KEYS[code.to_u64()]]
 }
 
 fn App.press_mod(mut a: App, code: u32) needs { Mac, std.sys.Fs } {
-    let all = keyed_mods(if a.retro() { 1 } else { a.settings.mod_keys }, code, a.falls())
+    let all = keyed_mods(if a.retro() { 1 } else { a.settings.mod_keys }, a.mode(), code)
     if !all.is_empty() { a.cycle_mods(all) }
 }
 
@@ -139,7 +147,7 @@ fn App.cycle_mods(mut a: App, all: Vec<u64>) needs { Mac, std.sys.Fs } {
     a.row = row
 }
 
-fn App.mod_place(a: App, r: Room, i: u64) -> Area { if a.retro() { a.charm_of(r, i) ?? Area { x: -9999.0, y: -9999.0, w: 1.0, h: 1.0 } } else { mod_area(r, i, a.falls(), a.probe.mods) } }
+fn App.mod_place(a: App, r: Room, i: u64) -> Area { if a.retro() { a.charm_of(r, i) ?? Area { x: -9999.0, y: -9999.0, w: 1.0, h: 1.0 } } else { mod_area(r, i, a.mode(), a.probe.mods) } }
 
 fn App.walk_mods(mut a: App, r: Room, right: f32, down: f32) {
     if a.row >= MODS.len() || !a.offers(a.row) {
@@ -199,13 +207,17 @@ fn App.draw_mod(a: App, mut c: Paint, i: u64) needs { Mac } {
     c.shadow(area, 8.0, 8.0, 0x59000000, SLANT)
     if i == a.row && a.probing() { c.shadow(Area { x: area.x - 2.0, y: area.y - 2.0, w: area.w + 4.0, h: area.h + 4.0 }, 9.0, 10.0, tone, SLANT) }
     c.slab(area, 8.0, mixed(mixed(lit(BASE, h * 0.6), lit(tone, h), k), WHITE, 0.4 * a.heat(SPOT_MOD + i).flash))
-    c.slab(Area { x: area.x, y: area.y, w: 40.0, h: area.h }, 8.0, mixed(BRIGHT, mixed(tone, INK, 0.22), k))
     let ink = mixed(WHITE, INK, k)
     let middle = area.y + area.h / 2.0
+    if m.id.is_key() {
+        c.write(m.short, P { x: area.x + area.w / 2.0, y: middle }, 15.0, .Round, mixed(tone, INK, k), 0.5)
+        return
+    }
+    c.slab(Area { x: area.x, y: area.y, w: 40.0, h: area.h }, 8.0, mixed(BRIGHT, mixed(tone, INK, 0.22), k))
     c.write(m.short, P { x: area.x + 20.0, y: middle }, 15.0, .Round, mixed(tone, INK, k), 0.5)
     c.write(fitted(m.title, 13.5, .Bold, area.w - 58.0), P { x: area.x + 50.0, y: middle - 8.5 }, 13.5, .Bold, ink, 0.0)
-    c.write(fitted(m.about, 11.5, .Plain, area.w - 54.0), P { x: area.x + 47.0, y: middle + 8.5 }, 11.5, .Plain, faded(ink, 0.65), 0.0)
-    let key = mod_key(a.settings.mod_keys, i, a.falls())
+    c.write(fitted(m.says(a.mode()), 11.5, .Plain, area.w - 54.0), P { x: area.x + 47.0, y: middle + 8.5 }, 11.5, .Plain, faded(ink, 0.65), 0.0)
+    let key = mod_key(a.settings.mod_keys, a.mode(), i)
     if !key.is_empty() && !a.probing() { c.write(key, P { x: area.x + area.w - 9.0, y: middle - 8.5 }, 10.5, .Bold, faded(ink, 0.4), 1.0) }
 }
 
@@ -224,8 +236,8 @@ fn App.draw_mods(a: App, mut c: Paint) needs { Mac } {
     if left + measure(about, 13.0, .Plain) < probe_area(r).x - 12.0 { c.print(about, P { x: left, y: top + 34.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.0) }
     a.draw_probe(mut c)
     let clear = clear_area(r)
-    c.slab(clear, 8.0, if a.mods.bits != 0 { lit(PINK, a.warm[SPOT_CLEAR]) } else { lit(BRIGHT, a.warm[SPOT_CLEAR]) })
-    c.write("clear all", P { x: clear.x + clear.w / 2.0, y: clear.y + 18.0 }, 14.0, .Bold, faded(WHITE, if a.mods.bits != 0 { 1.0 } else { 0.5 }), 0.5)
+    c.slab(clear, 8.0, if !a.mods.none() { lit(PINK, a.warm[SPOT_CLEAR]) } else { lit(BRIGHT, a.warm[SPOT_CLEAR]) })
+    c.write("clear all", P { x: clear.x + clear.w / 2.0, y: clear.y + 18.0 }, 14.0, .Bold, faded(WHITE, if !a.mods.none() { 1.0 } else { 0.5 }), 0.5)
     let tune = tune_area(r)
     let open = !a.turns().is_empty()
     c.slab(tune, 8.0, if a.tuning { lit(PINK, a.warm[SPOT_TUNE]) } else { lit(BRIGHT, if open { a.warm[SPOT_TUNE] } else { 0.0 }) })
@@ -247,9 +259,9 @@ fn App.draw_mods(a: App, mut c: Paint) needs { Mac } {
         let j = stagger(k, p.column + 1)
         c.slide = P { y: (1.0 - soften(j)) * 200.0 }
         c.veil = veil * j
-        let head = pack_area(r, n, a.falls(), a.probe.mods)
-        let twin = n == TWIN && !joined(a.falls(), a.probe.mods)
-        if !p.name.is_empty() && count_in(n, a.falls(), a.probe.mods) + (if n == TWIN { count_in(TWIN + 1, a.falls(), a.probe.mods) } else { 0 }) > 0 {
+        let head = pack_area(r, n, a.mode(), a.probe.mods)
+        let twin = n == FUN_PACK && !fused(a.mode(), a.probe.mods)
+        if !p.name.is_empty() && count_in(n, a.mode(), a.probe.mods) + (if n == FUN_PACK { count_in(FUN_PACK + 1, a.mode(), a.probe.mods) } else { 0 }) > 0 {
             c.slab(if twin { Area { x: head.x, y: head.y, w: head.w * 2.0 + WALL_GAP, h: head.h } } else { head }, 8.0, p.tone)
             c.write(fitted(p.name, 15.0, .Bold, head.w - 32.0), P { x: head.x + 20.0, y: head.y + 18.0 }, 15.0, .Bold, INK, 0.0)
         }

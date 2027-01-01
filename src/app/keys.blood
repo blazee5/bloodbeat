@@ -13,8 +13,7 @@ const KEY_R: u32 = 15
 const KEY_E: u32 = 14
 const KEY_T: u32 = 17
 const KEY_H: u32 = 4
-const KEY_ONE: u32 = 18
-const KEY_FOUR: u32 = 21
+const MODE_KEYS: [u32; 4] = [18, 19, 20, 21]
 const TEMPO_STEP: f64 = 0.05
 const SAME_TEMPO: f64 = 0.005
 const TEMPO_MODS: [(Mod, u64); 4] = [(.HalfTime, HT_SPEED), (.Daycore, DC_SPEED), (.DoubleTime, DT_SPEED), (.Nightcore, NC_SPEED)]
@@ -81,11 +80,16 @@ fn App.touch_keys(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs
         a.uncrowned = !a.uncrowned
         return true
     }
-    if with == CTRL && (t.code == KEY_ONE || t.code == KEY_FOUR) && a.screen is .Menu {
-        a.choose_rule(t.code == KEY_FOUR, r)
+    if with == CTRL && mode_key(t.code) is .Some(mode) && a.screen is .Menu {
+        a.choose_rule(mode, r)
         return true
     }
     false
+}
+
+fn mode_key(code: u32) -> Option<u64> {
+    for i in 0..MODE_KEYS.len() { if MODE_KEYS[i] == code { return .Some(i) } }
+    .None
 }
 
 fn App.change_skin(mut a: App, code: u32) needs { Mac, std.sys.Fs } {
@@ -139,7 +143,7 @@ fn App.rush(mut a: App) needs { Mac } {
 
 fn App.go_back(mut a: App) needs { Mac, std.sys.Fs } {
     let last = a.draws.pop() ?? return
-    if last.0 >= a.library.songs.len() || a.library.songs[last.0].falls() != a.falls() { return }
+    if last.0 >= a.library.songs.len() || !a.hosts(a.library.songs[last.0]) { return }
     a.sift_now()
     a.land(last.0, last.1, a.find(last.0, last.1))
 }
@@ -164,9 +168,10 @@ fn App.touch_tempo(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
     match t.code {
         UP => a.hasten(true),
         DOWN => a.hasten(false),
-        KEY_ONE => if a.falls() { a.flip_mode() },
-        KEY_FOUR => if !a.falls() { a.flip_mode() },
-        _ => return false,
+        _ => {
+            let mode = mode_key(t.code) ?? return false
+            if mode != a.mode() { a.turn_mode(mode) }
+        }
     }
     true
 }

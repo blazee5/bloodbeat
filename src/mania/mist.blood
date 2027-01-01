@@ -1,0 +1,53 @@
+namespace bloosu
+
+@derive(Copy) struct Mist { near: f32 = -1000000.0, far: f32 = -1000000.0, ahead: bool = false }
+
+const LEAST_COVER: f32 = 160.0
+const MOST_COVER: f32 = 400.0
+const COVER_STEP: f32 = 0.5
+const COVER_EDGE: f32 = 0.25
+const COVER_HALF: f64 = 25.0
+const SLOT: f32 = 50.0
+const SLOT_EDGE: f32 = 1.1
+const DARK: u32 = 0xFF000000
+
+fn Mist.at(m: Mist, high: f32) -> f32 {
+    if m.far <= m.near { return 1.0 }
+    let part = ((high - m.near) / (m.far - m.near)).clamp(0.0, 1.0)
+    if m.ahead { 1.0 - part } else { part }
+}
+
+fn Deck.high(d: Deck) -> f32 { d.h - d.deep }
+
+fn Stage.covered(s: Stage) -> bool { s.cloud > 0.01 }
+
+fn Play.covering(p: Play) -> f32 {
+    let m = p.game.map.mods
+    if m.has(.Cover) { return m.dials[CO_DEEP].to_f32() }
+    if !(m.has(.Hidden) || m.has(.FadeIn)) || p.game.map.resting(p.game.now) { return 0.0 }
+    (LEAST_COVER + p.game.score.combo.to_f32() * COVER_STEP).min(MOST_COVER) / TALLEST
+}
+
+fn Play.settle_cover(mut p: Play, ms: f64) {
+    let (goal, left) = (p.covering(), (0.5f64).pow(ms / COVER_HALF).to_f32())
+    p.stage.cover = goal + (p.stage.cover - goal) * left
+    let cloud: f32 = if goal > 0.0 { 1.0 } else { 0.0 }
+    p.stage.cloud = cloud + (p.stage.cloud - cloud) * left
+}
+
+fn Play.mist(p: Play, d: Deck) -> Mist {
+    if !p.stage.covered() { return Mist {} }
+    let m = p.game.map.mods
+    let near = p.stage.cover * (if m.has(.Cover) { d.high() } else { TALLEST * d.unit })
+    let far = near + d.high() * COVER_EDGE * p.stage.cloud
+    if if m.has(.Cover) { m.on(CO_WAY) } else { m.has(.Hidden) } { Mist { near, far } } else { Mist { near: d.high() - far, far: d.high() - near, ahead: true } }
+}
+
+fn Play.draw_slot(p: Play, mut c: Paint) {
+    let r = c.room
+    let (middle, half) = (r.h / 2.0, p.beam / BEAM * SLOT * r.h / TALLEST)
+    let edge = half * SLOT_EDGE
+    for y in [0.0f32, middle + edge] { c.plate(Area { x: 0.0, y, w: r.w, h: (middle - edge).max(0.0) }, 0.0, DARK) }
+    c.ramp(Area { x: 0.0, y: middle - edge, w: r.w, h: edge - half }, 0.0, DARK, faded(DARK, 0.0), false, 0.0)
+    c.ramp(Area { x: 0.0, y: middle + half, w: r.w, h: edge - half }, 0.0, faded(DARK, 0.0), DARK, false, 0.0)
+}

@@ -97,7 +97,7 @@ pub fn source_label(source: str) -> Label { if source.is_empty() { Label { order
 
 fn App.last_of(a: App, c: Chart) -> i64 {
     let (memo, unseen): (i64, i64) = if a.memos.get_view(c.hash) is .Some(m) { (m.last, m.unseen) } else { (0, 0) }
-    let last = std.num.max(std.num.max(memo, c.played), std.num.max(a.lasts.lookup(c.hash) ?? 0, a.lasts.lookup(c.md5) ?? 0))
+    let last = std.num.max(std.num.max(memo, c.played), std.num.max(a.lasts.lookup("${a.mode_of(c)} ${c.hash}") ?? 0, a.lasts.lookup("${a.mode_of(c)} ${c.md5}") ?? 0))
     if last > unseen { last } else { 0 }
 }
 
@@ -122,7 +122,7 @@ fn App.labels(a: App, song: u64, chart: u64) -> Vec<Label> {
         GROUP_RANKED => [year_label(s.ranked)],
         GROUP_STATUS => [status_label(c.status)],
         GROUP_SOURCE => [source_label(s.source)],
-        GROUP_KEYS if a.falls() => [Label { order: c.lanes.to_i64(), name: "${c.lanes}K" }],
+        GROUP_KEYS if a.mode() == MANIA => [Label { order: a.lanes_on(c).to_i64(), name: "${a.lanes_on(c)}K" }],
         GROUP_KEYS => [Label { order: 0, name: "No keys" }],
         _ => [initial(s.title)],
     }
@@ -186,7 +186,7 @@ fn App.matching(mut a: App) -> Vec<Seat> {
     a.found = 0
     for i in 0..a.library.songs.len() {
         let fit = [k for k in 0..a.library.songs[i].charts.len() if a.fits(a.library.songs[i].charts[k]) && sieve.keeps(a.library.songs[i], a.library.songs[i].charts[k], a.last_of(a.library.songs[i].charts[k]))]
-        if fit.is_empty() || a.library.songs[i].falls() != a.falls() { continue }
+        if fit.is_empty() || !a.hosts(a.library.songs[i]) { continue }
         a.found += 1
         if apart { for k in fit { rows.push(Seat { song: i, charts: [k], solo: true }) } } else { rows.push(Seat { song: i, charts: fit, solo: false }) }
     }
@@ -346,7 +346,7 @@ fn App.centred(a: App) -> f32 {
 }
 
 pub fn App.choose(mut a: App, song: u64, chart: u64) needs { Mac, std.sys.Fs } {
-    if a.library.songs[song].falls() != a.falls() { a.turn_mode() }
+    if !a.hosts(a.library.songs[song]) { a.enter_mode(a.library.songs[song].mode()) }
     a.land(song, chart, a.find(song, chart))
 }
 

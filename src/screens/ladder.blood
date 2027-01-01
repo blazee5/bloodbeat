@@ -76,7 +76,7 @@ fn App.board_told(a: App) -> str {
 
 fn App.quest(a: App) -> Quest {
     let chart = a.library.songs[a.song].charts[a.chart]
-    Quest { chart: chart.md5.clone(), mode: chart.mode(), scope: a.scope(), mods: if a.scope() == MODDED { a.mods.names() } else { "" }, me: if a.gate.member is .Some(m) { m.player.id } else { 0 }, id: a.ranks.ids.lookup(chart.md5) ?? 0 }
+    Quest { chart: chart.md5.clone(), mode: a.mode_of(chart), scope: a.scope(), mods: if a.scope() == MODDED { a.mods.names() } else { "" }, me: if a.gate.member is .Some(m) { m.player.id } else { 0 }, id: a.ranks.ids.lookup(chart.md5) ?? 0 }
 }
 
 fn App.show_ladder(mut a: App, l: Ladder) {

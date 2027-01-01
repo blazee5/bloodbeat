@@ -15,7 +15,7 @@ fn App.paid(a: App) -> bool { a.settings.pp && a.play.game.map.whole is .None }
 
 fn App.line_at(a: App) -> f32 { if a.play.album.look.score.is_empty() { 88.0 } else { (a.share_at() + a.play.album.look.score[0].h * 0.29 + 12.0).max(88.0) } }
 
-fn App.crawl_at(a: App) -> f32 { a.line_at() + (20.0 * (on(a.paid()) + on(a.settings.unstable))).max(18.0) }
+fn App.crawl_at(a: App) -> f32 { a.line_at() + (20.0 * (on(a.paid()) + on(a.settings.unstable && a.belongs(.Unstable)))).max(18.0) }
 
 fn padded(total: u64, least: u64) -> str {
     let out = "$total"
@@ -108,14 +108,16 @@ fn App.draw_old_keys(a: App, mut c: Paint, s: Sheet) needs { Mac } {
     let p = a.play
     if a.worn("inputoverlay-background") is .Some(b) { c.sprite(b.id, s.at(s.w - b.h / 2.0, 320.0 + b.w * 0.525), P { x: b.w * 1.05 * s.k, y: b.h * s.k }, std.f32.PI / 2.0, WHITE, false, 0.0, 0.0) }
     let own = a.pic("inputoverlay-key")
-    for i in 0..4u64 {
+    let pads = if p.game.map.mode == 0 { OWN_PADS.to_vec() } else { p.pads() }
+    let top = p.keys_from(c.room, (KEY_SPOTS[0] - DASH_EDGE) * s.k) / s.k + DASH_EDGE
+    for i in 0..pads.len() {
         let k = p.sunk_keys[i]
         let grown = 1.0 - 0.25 * k
-        let at = s.at(s.w - 24.0, KEY_SPOTS[i])
+        let at = s.at(s.w - 24.0, KEY_SPOTS[i] + top - KEY_SPOTS[0])
         let tone = mixed(WHITE, KEY_TONES[i / 2], k)
         let half = KEY_SIDE * grown * s.k / 2.0
         if own is .Some(b) { if b.w > 0.0 { c.picture(b, at, s.k * grown, 0.0, tone, false) } } else { c.plate(Area { x: at.x - half, y: at.y - half, w: half * 2.0, h: half * 2.0 }, 6.0 * s.k, tone) }
-        c.write(if p.counts[i] > 0 { "${p.counts[i]}" } else { ["K1", "K2", "M1", "M2"][i] }, at, s.letter(19.0) * grown, .Bold, p.album.look.keyed ?? 0xFF202020, 0.5)
+        c.write(if p.counts[i] > 0 { "${p.counts[i]}" } else { pads[i].0.clone() }, at, s.letter(19.0) * grown, .Bold, p.album.look.keyed ?? 0xFF202020, 0.5)
     }
 }
 

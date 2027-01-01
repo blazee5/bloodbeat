@@ -11,7 +11,7 @@ const LAP: f64 = 500.0
 const HILLS: u64 = 120
 const HILL_TALL: f32 = 40.0
 
-fn Beatmap.starts_at(m: Beatmap, i: u64) -> bool { if m.lanes == 0 { m.objects[i].fresh } else { i == 0 || m.objects[i - 1].start < m.objects[i].start } }
+fn Beatmap.starts_at(m: Beatmap, i: u64) -> bool { if m.mode == 0 || m.mode == CATCH { m.objects[i].fresh } else { i == 0 || m.objects[i - 1].start < m.objects[i].start } }
 
 fn Beatmap.drill(m: Beatmap, spot: f64) -> Drill {
     let goal = spot - BEFORE * m.mods.rate()
@@ -23,6 +23,7 @@ fn Beatmap.drill(m: Beatmap, spot: f64) -> Drill {
 fn Beatmap.cut(mut m: Beatmap, from: u64, to: u64) {
     m.whole = .Some((m.objects[0].start, m.last_end()))
     m.objects = m.objects.slice(from, to + 1)
+    for o in mut m.objects { o.hyper = if o.hyper is .Some(j) { if j <= to { .Some(j - from) } else { .None } } else { .None } }
 }
 
 fn Mods.strict(m: Mods) -> bool { m.has(.SuddenDeath) || m.has(.Perfect) || m.has(.TargetPractice) || m.has(.AccuracyChallenge) }

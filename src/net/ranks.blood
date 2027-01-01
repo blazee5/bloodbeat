@@ -22,7 +22,7 @@ pub fn Quest.url(q: Quest, site: str, id: u64) -> str {
         FRIENDS => "friend",
         _ => "global",
     }
-    let out = "$site/api/v2/beatmaps/$id/scores?mode=${BOOKS[if q.mode == MANIA { 1 } else { 0 }]}&type=$kind&limit=50"
+    let out = "$site/api/v2/beatmaps/$id/scores?mode=${MODE_FILES[q.mode]}&type=$kind&limit=50"
     if q.scope != MODDED { return out }
     if q.mods.is_empty() { out.push("&mods%5B%5D=NM") }
     for i in 0..q.mods.len() / 2 { out.push("&mods%5B%5D=${q.mods[i * 2..i * 2 + 2]}") }

@@ -1,8 +1,8 @@
 # Bloosu
 
 A small osu! client for Windows, Linux and Mac, written in [Blood](https://github.com/anomalyco/blood). It plays the
-standard and mania maps you already have in osu!, with your skins, and the `.osz`, `.osk` and `.osr` files you give it. It only reads the osu!
-folder and never writes to it.
+standard, taiko, catch and mania maps you already have in osu!, with your skins, and the `.osz`, `.osk` and `.osr` files you give it. It only
+reads the osu! folder and never writes to it.
 
 ![The main menu of Bloosu](docs/menu.png)
 
@@ -99,6 +99,8 @@ Mac and takes the blood from `host/host_mac.m`.
 - `src/draw`: shapes, colours, skins and storyboards
 - `src/rules`: maps, judgement, score, health, mods, star rating and pp
 - `src/mania`: the mania mode and its skins
+- `src/taiko`: the taiko mode: its maps, rules, stars and drawing
+- `src/catch`: the catch mode: its maps, rules, stars and drawing
 - `src/files`: reading the libraries of osu!, `.osz` files and replays
 - `src/net`: the map mirror, signing in to osu! and downloads
 - `host`: the window, graphics, sound and video of each system in C and Objective-C, with fonts and sounds
@@ -121,13 +123,21 @@ Mac and takes the blood from `host/host_mac.m`.
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 108 settings with a search and a way back to the default for each one
+- 118 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
-- osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
-  down or go up
+- osu!mania from 1 to 10 keys, and up to 18 on two stages, with its own hit windows, long notes, health, stars, pp and scroll
+  speed; notes can fall down or go up
+- osu!taiko with big notes, drum rolls and swells, and osu!catch with hyperdashes, droplets and bananas; both with their own hit
+  windows, health, stars, pp, sounds and results
+- a drummer above the taiko lane, from your skin or the one of Bloosu: it keeps the beat, cheers at every 50 hits in a row and
+  after a swell, and is sad after a miss
+- the picture that runs behind the drummer, from your skin or the one of Bloosu: it changes after a miss and comes back with the
+  next hit; as in osu!, maps with many pictures in the storyboard do not have it
+- standard maps turned into taiko, catch and mania maps; this can be turned off in Settings → Maps
 - all 46 mods of osu!lazer for standard with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
-  Barrel Roll; the settings are kept with each score
-- the mods of osu!lazer for mania, with Invert, Hold Off, No Release, Constant Speed, Cover and Fade In
+  Barrel Roll, the mods of taiko and catch, such as Swap and Floating Fruits, and the mods of mania, such as Fade In, Cover,
+  Invert, Hold Off and No Release; the settings are kept with each score
+- standard maps in mania with 1 to 10 keys, or with Dual Stages on two stages of up to 10 keys each
 - presets of mods with a name and a description: yours, and the ones you have in osu!lazer
 - a search of mods and presets by name in the lazer look
 - mods as coloured badges in the lazer look, with the speed beside them when you changed it
@@ -147,7 +157,8 @@ Mac and takes the blood from `host/host_mac.m`.
 - online rankings of a map in song select: global, global with the chosen mods, country and friends, with your best score
   under them; they are also the scoreboard in play. osu! gives the country and friends rankings
   only to osu!supporters. Replays of these scores cannot be watched yet
-- skins from your osu! library: pictures, fonts, colours and sounds; in mania too, with the `[Mania]` part of `skin.ini`
+- skins from your osu! library: pictures, fonts, colours and sounds; in mania too, with the `[Mania]` part of `skin.ini`, and in
+  taiko and catch
 - a skin of its own to start with, Blood: the notes are drops of blood that burst when you hit them, and the sliders fill up with it; in mania
   there is a pool of it under the lanes: hits make waves in it, and its level is your health
 - skins from `.osk` files, and a list of skins with a search in the settings
@@ -203,7 +214,8 @@ Mac and takes the blood from `host/host_mac.m`.
 | F2, or Shift+F2 | random song, or back to the one before it |
 | F3 | what to do with the map: collections, hide or delete it, clear its scores |
 | F4 | settings |
-| F5, or Ctrl+1 and Ctrl+4 | standard or mania maps; the last two also in the menu of the lazer look |
+| F5 | standard, taiko, catch or mania maps |
+| Ctrl+1 to Ctrl+4 | standard, taiko, catch and mania; also in the menu of the lazer look |
 | F6 | now playing and the list of songs |
 | click + or − at a collection | add or remove the chosen difficulty |
 | right click there | add or remove the whole song |
@@ -231,7 +243,7 @@ Mac and takes the blood from `host/host_mac.m`.
 |---|---|
 | letters, then Enter | find a mod and turn it on or off (lazer look) |
 | Tab | leave the search or go back to it (lazer look); without it the keys below choose mods |
-| Q W E R | Easy, No Fail, Half Time, Daycore |
+| Q W E R | Easy, No Fail, Half Time, Daycore; in mania T is No Release |
 | A S D F G H J K L | from Hard Rock to Blinds, in order |
 | Z X C V B | from Autoplay to Spun Out, in order |
 | arrows, Enter | choose any mod |
@@ -244,6 +256,10 @@ Mac and takes the blood from `host/host_mac.m`.
 |---|---|
 | Z, X, mouse buttons | hit |
 | D F J K | hit in mania with 4 keys; with 7 keys it is S D F Space J K L |
+| F J, left mouse button | hit the centre of the drum in taiko |
+| D K, right mouse button | hit the rim of the drum |
+| ← and → | move the catcher in catch |
+| left Shift, left mouse button | dash |
 | F3 and F4 | slower or faster notes in mania |
 | Space | skip the intro, or the rest of a storyboard after the last note |
 | C | smoke |
@@ -267,7 +283,7 @@ Mac and takes the blood from `host/host_mac.m`.
 | on the results: F2 | save the replay as an `.osr` file |
 
 The keys for hitting, smoke, the intro, pause, restart and the leaderboard can be changed in the settings, and hitting can have
-two keys on each side. Mania has its own keys for 4 to 10 lanes, in Settings → Mania. The mod screen can use the keys of osu!stable instead.
+two keys on each side. Mania has its own keys for 4 to 10 lanes and for two stages of 4 to 10 lanes, in Settings → Mania, and the keys of taiko and catch are in Settings → Input. The mod screen can use the keys of osu!stable instead.
 
 Settings, scores, replays, skins and maps you added, and the `exports` and `screenshots` folders are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
 `~/Library/Application Support/Bloosu` on Mac.
@@ -329,7 +345,19 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   always those of the replay. This takes about 15 ms.
 - **Mods** follow the code of osu!lazer. Most of them were checked by playing the same maps with the same input in both.
 - **Mania** was checked the same way: 352 plays with many sets of mods gave the same verdicts, score and combo in
-  osu! 2026.1204 and in Bloosu.
+  osu! 2026.1204 and in Bloosu. Standard maps turned into mania were checked against the code of osu! 2026.1231: 276 maps
+  of one library gave the same notes, lanes and sounds with and without 1K to 10K, the same stars and pp with 6 sets of
+  mods, and 40 of them the same verdicts, score, combo and health with the same input and 8 sets of mods. The mods that
+  change the notes or their end, Invert, Hold Off, No Release and Dual Stages, gave the same notes, stars and pp on those
+  maps and on 27 mania maps, and the same plays on 18 to 20 of them for each of 7 sets of mods.
+  Maps for 11 to 18 keys were checked on 27 mania maps widened by a script, because the library had none: the same notes,
+  stars and pp, and the same plays on 23. On the other 4 the script had put two notes on one place, where osu! depends on
+  how long the sounds of the skin are.
+- **Hidden, Fade In, Cover and Flashlight in mania** hide what they hide in osu!: the numbers come from its code, and the
+  pictures were not compared side by side.
+- **Taiko and catch** were checked against the code of osu! 2026.1231: every taiko and catch map of one library and 48
+  standard maps turned into each mode, with the same input and several mods, gave the same notes, verdicts, score, combo,
+  stars and pp.
 - **A map's skin** replaces your skin piece by piece, as in osu!lazer. A piece that neither has is taken from Blood, the skin of Bloosu.
 - **Star ratings** come from osu! first. Bloosu then counts them again by the rules of osu!lazer, with your mods, and
   does the same for maps from `.osz` files.
@@ -341,7 +369,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 ## Not here
 
-Playing online, taiko and catch, standard maps turned into mania, and the editor.
+Playing online and the editor.
 
 ## Credits
 

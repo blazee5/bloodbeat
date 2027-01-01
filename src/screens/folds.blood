@@ -37,7 +37,7 @@ fn App.fold_codes(a: App, fold: Fold) -> Vec<u64> {
         .Sort => if old { OLD_SORT_LIST.to_vec() } else { SORT_LIST.to_vec() },
         .Group => {
             let out = if old { OLD_GROUP_LIST.to_vec() } else { GROUP_LIST.to_vec() }
-            if a.falls() { out.push(GROUP_KEYS) }
+            if a.mode() == MANIA { out.push(GROUP_KEYS) }
             if old { out.push(NOWHERE) }
             out
         }

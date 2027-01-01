@@ -1,0 +1,79 @@
+namespace bloosu
+
+pub struct Hide {
+    early: bool = false
+    left: Vec<Pic> = []
+    right: Vec<Pic> = []
+    right_glow: Vec<Pic> = []
+    inner: Vec<Pic> = []
+    outer: Vec<Pic> = []
+    small: Vec<Pic> = []
+    small_over: Vec<Pic> = []
+    big: Vec<Pic> = []
+    big_over: Vec<Pic> = []
+    roll: Vec<Pic> = []
+    roll_end: Vec<Pic> = []
+    line: Vec<Pic> = []
+    glow: Vec<Pic> = []
+    warning: Vec<Pic> = []
+    clear: Vec<Pic> = []
+    miss: Vec<Pic> = []
+    ok: Vec<Pic> = []
+    ok_both: Vec<Pic> = []
+    great: Vec<Pic> = []
+    great_both: Vec<Pic> = []
+    moods: Vec<Vec<Pic>> = []
+    strip: Vec<Pic> = []
+    strip_fail: Vec<Pic> = []
+}
+
+fn Shelf.over(mut s: Shelf, mut map: Shelf, name: str, most: u32) -> Vec<Pic> needs { Mac } {
+    let own = s.film(name, most)
+    either(map.film(name, most), own)
+}
+
+fn Hide.sew(mut h: Hide, mut s: Shelf, mut map: Shelf) needs { Mac } {
+    h.left = s.over(mut map, "taiko-bar-left", LARGE)
+    h.right = s.over(mut map, "taiko-bar-right", WIDEST)
+    h.right_glow = s.over(mut map, "taiko-bar-right-glow", WIDEST)
+    h.inner = s.over(mut map, "taiko-drum-inner", LARGE)
+    h.outer = s.over(mut map, "taiko-drum-outer", LARGE)
+    h.small = s.over(mut map, "taikohitcircle", MIDDLE)
+    h.small_over = s.over(mut map, "taikohitcircleoverlay", MIDDLE)
+    h.big = s.over(mut map, "taikobigcircle", MIDDLE)
+    h.big_over = s.over(mut map, "taikobigcircleoverlay", MIDDLE)
+    h.roll = s.over(mut map, "taiko-roll-middle", MIDDLE)
+    h.roll_end = s.over(mut map, "taiko-roll-end", MIDDLE)
+    h.line = s.over(mut map, "taiko-barline", LARGE)
+    h.glow = s.over(mut map, "taiko-glow", LARGE)
+    h.warning = s.over(mut map, "spinner-warning", MIDDLE)
+    h.clear = s.over(mut map, "spinner-osu", LARGE)
+    h.miss = s.over(mut map, "taiko-hit0", MIDDLE)
+    h.ok = s.over(mut map, "taiko-hit100", MIDDLE)
+    h.ok_both = s.over(mut map, "taiko-hit100k", MIDDLE)
+    h.great = s.over(mut map, "taiko-hit300", MIDDLE)
+    h.great_both = s.over(mut map, "taiko-hit300k", MIDDLE)
+    h.moods = s.moods(mut map)
+    h.strip = s.over(mut map, "taiko-slider", WIDEST)
+    h.strip_fail = s.over(mut map, "taiko-slider-fail", WIDEST)
+}
+
+pub fn Hide.load(skin: Map<str, str>, map: Map<str, str>, age: f64) -> Hide needs { Mac } {
+    let own = Shelf { files: skin.clone() }
+    let more = Shelf { files: map.clone(), sharp: false }
+    let h = Hide { early: age < 2.1 }
+    h.sew(mut own, mut more)
+    own.asking = false
+    more.asking = false
+    h.sew(mut own, mut more)
+    h
+}
+
+fn Hide.burst(h: Hide, v: Verdict, both: bool) -> Vec<Pic> {
+    match v {
+        .Great => if both { either(h.great_both, h.great) } else { h.great.clone() },
+        .Ok => if both { either(h.ok_both, h.ok) } else { h.ok.clone() },
+        .Miss => h.miss.clone(),
+        _ => [],
+    }
+}

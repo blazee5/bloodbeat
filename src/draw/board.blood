@@ -43,13 +43,14 @@ pub struct Board {
     painted: bool = false
     passing: bool = true
     said: u64 = 0
+    looks: u64 = 0
     start: f64 = 0.0
     end: f64 = 0.0
 }
 
 @derive(Copy) enum Group { Main, Loop, Cue }
 
-struct Reader { board: Board = Board {}, back: str = "", words: Vec<(str, str)> = [], version: u64 = 14, sprite: Option<Sprite> = .None, cues: Vec<Cue> = [], main: Vec<Step> = [], loops: Vec<Loop> = [], group: Group = .Main }
+struct Reader { board: Board = Board {}, back: str = "", words: Vec<(str, str)> = [], version: u64 = 14, sprite: Option<Sprite> = .None, cues: Vec<Cue> = [], main: Vec<Step> = [], loops: Vec<Loop> = [], group: Group = .Main, looks: Set<str> = Set.new() }
 
 const SHIFT_X: u64 = 0
 const SHIFT_Y: u64 = 1
@@ -276,6 +277,7 @@ fn Reader.element(mut r: Reader, cells: Vec<str>) fails { std.Malformed } {
         s.again = if cells.len() > 8 { !(cell(cells, 8)? is "LoopOnce" | "1") } else { true }
     }
     r.board.covers = r.board.covers || (s.layer == BEHIND && !r.back.is_empty() && s.path == r.back)
+    if s.layer != OVER_ALL { r.looks.insert(s.path.clone()) }
     r.sprite = .Some(move s)
 }
 
@@ -335,6 +337,7 @@ pub fn Board.of(chart: str, story: str, version: u64, back: str) -> Board {
     r.read(chart)
     r.read(story)
     let b = std.mem.replace(mut r.board, Board {})
+    b.looks = r.looks.len()
     b.sprites.sort_by { a, b => a.layer.cmp(b.layer) }
     b.cries.sort_by { a, b => order(a.at, b.at) }
     b
@@ -516,7 +519,7 @@ pub fn Board.speak(mut b: Board, at: f64, level: f32, rate: f64) needs { Mac } {
     }
 }
 
-pub struct Album { song: Option<u64> = .None, spots: Map<str, u64> = Map.new(), pics: Vec<Pic> = [], waits: Vec<u64> = [], first: u32 = PICTURES, look: Look = Look {}, rig: Rig = Rig {} }
+pub struct Album { song: Option<u64> = .None, spots: Map<str, u64> = Map.new(), pics: Vec<Pic> = [], waits: Vec<u64> = [], first: u32 = PICTURES, look: Look = Look {}, rig: Rig = Rig {}, mode: u64 = 0, hide: Hide = Hide {}, crate: Crate = Crate {} }
 
 fn found(files: Map<str, str>, name: str) -> Option<str> {
     if files.lookup(name) is .Some(path) { return .Some(path) }
@@ -555,8 +558,13 @@ pub fn Album.dress(mut a: Album, k: Look, s: Settings, files: Map<str, str>, ski
     a.close()
     a.first = Mac.pictures_count()
     a.look = k.dressed(files, map, s.map_skin, s.map_colours)
-    if map.lanes > 0 { a.rig = Rig.load(k, skin, if s.map_skin { files } else { Map.new() }, map.lanes) }
+    a.mode = map.mode
+    if map.mode == TAIKO { a.hide = Hide.load(skin, if s.map_skin { files } else { Map.new() }, k.age) }
+    if map.mode == CATCH { a.crate = Crate.load(skin, if s.map_skin { files } else { Map.new() }, k) }
+    if map.lanes > 0 { a.rig = Rig.load(k, skin, if s.map_skin { files } else { Map.new() }, map.lanes, map.stages()) }
 }
+
+pub fn Album.suits(a: Album, song: u64, m: Beatmap) -> bool { a.song == .Some(song) && a.mode == m.mode && a.rig.lanes == m.lanes && a.rig.stages == m.stages() }
 
 pub fn Album.close(mut a: Album) needs { Mac } {
     if a.first < PICTURES { Mac.pictures_cut(a.first) }

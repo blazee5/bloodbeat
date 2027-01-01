@@ -39,6 +39,20 @@ test "a cut map keeps the numbers, the colours and the places of its notes" {
     }
 }
 
+test "practice of a taiko map starts at any note and practice of a catch map at a new combo" {
+    let drums = drumming("256,192,1000,5,0\n256,192,9000,1,0\n256,192,9000,1,8\n256,192,9500,1,0", Mods {})?.map.drill(13200.0)
+    assert drums.fresh == [true, true, false, true] && drums.from == 1
+    let plate = fruiting("256,192,1000,5,0\n256,192,9000,1,0\n256,192,9200,5,0\n256,192,9500,1,0", Mods {})?.map.drill(13600.0)
+    assert plate.fresh == [true, false, true, false] && plate.from == 2
+}
+
+test "a cut catch map keeps the hyperdashes inside the part" {
+    let m = fruiting("0,192,1000,1,0\n500,192,1100,1,0\n0,192,1200,1,0\n500,192,1300,1,0", Mods {})?.map
+    assert [o.hyper for o in m.objects] == [.Some(1), .Some(2), .Some(3), .None]
+    m.cut(1, 2)
+    assert [o.hyper for o in m.objects] == [.Some(1), .None]
+}
+
 test "practice cannot be failed, but a mod that forbids misses starts the part again" {
     for (mods, lost) in [(Mods {}, false), (Mods {}.toggled(.SuddenDeath), true), (Mods {}.toggled(.Perfect), true)] {
         let a = practising(mods, 8, 40)?

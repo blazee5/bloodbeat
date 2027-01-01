@@ -1,0 +1,42 @@
+namespace bloosu
+
+const PIECES: [str; 6] = ["fruit-pear", "fruit-grapes", "fruit-apple", "fruit-orange", "fruit-bananas", "fruit-drop"]
+const OLD_CATCHER: f64 = 2.3
+const RUSH_RED: u32 = 0xFFFF0000
+
+pub struct Crate { base: Vec<Vec<Pic>> = [], over: Vec<Vec<Pic>> = [], moods: Vec<Vec<Pic>> = [], rush: u32 = RUSH_RED, rush_fruit: u32 = RUSH_RED, rush_ghost: u32 = RUSH_RED }
+
+fn Shelf.film_over(mut s: Shelf, mut map: Shelf, name: str) -> Vec<Pic> needs { Mac } {
+    let own = s.reel(name, "-", LARGE)
+    either(map.reel(name, "-", LARGE), own)
+}
+
+fn Crate.pack(mut h: Crate, mut s: Shelf, mut map: Shelf, old: bool) needs { Mac } {
+    h.base = []
+    h.over = []
+    for name in PIECES {
+        h.base.push(s.over(mut map, name, MIDDLE))
+        h.over.push(s.over(mut map, "$name-overlay", MIDDLE))
+    }
+    let ryuuta = if old { s.film_over(mut map, "fruit-ryuuta") } else { [] }
+    if !ryuuta.is_empty() {
+        h.moods = [ryuuta]
+        return
+    }
+    let idle = s.film_over(mut map, "fruit-catcher-idle")
+    h.moods = [idle.clone(), either(s.film_over(mut map, "fruit-catcher-fail"), idle), either(s.film_over(mut map, "fruit-catcher-kiai"), idle)]
+}
+
+pub fn Crate.load(skin: Map<str, str>, map: Map<str, str>, k: Look) -> Crate needs { Mac } {
+    let own = Shelf { files: skin.clone() }
+    let more = Shelf { files: map.clone(), sharp: false }
+    let rush = k.rush ?? RUSH_RED
+    let h = Crate { rush, rush_fruit: k.rush_fruit ?? rush, rush_ghost: k.rush_ghost ?? rush }
+    h.pack(mut own, mut more, k.age < OLD_CATCHER)
+    own.asking = false
+    more.asking = false
+    h.pack(mut own, mut more, k.age < OLD_CATCHER)
+    h
+}
+
+fn Crate.mood(h: Crate, mood: u64) -> Vec<Pic> { if h.moods.is_empty() { [] } else { h.moods[std.num.min(mood, h.moods.len() - 1)].clone() } }

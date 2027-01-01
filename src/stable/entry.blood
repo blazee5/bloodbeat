@@ -10,7 +10,8 @@ fn App.draw_old_load(a: App, mut c: Paint) needs { Mac } {
     let told = if a.screen is .Load { rushed(((a.now - a.since) / 0.5).clamp(0.0, 1.0).to_f32()) } else { veil }
     let mods = a.play.game.map.mods
     let middle = s.w / 2.0
-    let lines: [(str, f32, f32); 5] = [(song.named(a.settings.native), 250.0, 50.0), (song.singer(a.settings.native), 302.0, 31.0), (if chart.title().starts_with("[") { chart.title() } else { "[${chart.title()}]" }, 348.0, 31.0), ("Beatmap by ${song.mapper}", 392.0, 21.0), ("Star Rating: ${fixed(a.stars_of(chart), 2)}", 420.0, 21.0)]
+    let name = chart.title(a.play.game.map.lanes)
+    let lines: [(str, f32, f32); 5] = [(song.named(a.settings.native), 250.0, 50.0), (song.singer(a.settings.native), 302.0, 31.0), (if name.starts_with("[") { name.clone() } else { "[$name]" }, 348.0, 31.0), ("Beatmap by ${song.mapper}", 392.0, 21.0), ("Star Rating: ${fixed(a.stars_of(chart), 2)}", 420.0, 21.0)]
     for i in 0..lines.len() {
         let (text, y, size) = (lines[i].0.clone(), lines[i].1, lines[i].2)
         c.veil = veil * told

@@ -1,0 +1,222 @@
+namespace bloosu
+
+const DRUMS: str = "osu file format v14\n\n[General]\nMode: 1\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:5\nApproachRate:5\nSliderMultiplier:1\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n"
+const DON: str = "256,192,2000,1,0"
+const KAT: str = "256,192,2000,1,8"
+const BIG_DON: str = "256,192,2000,1,4"
+const DRUM_ROLL: str = "256,192,2000,2,0,L|456:192,1,200"
+const BIG_ROLL: str = "256,192,2000,2,4,L|456:192,1,200"
+const SWELL: str = "256,192,2000,12,0,4000"
+const MIXED: str = "256,192,1000,1,0\n256,192,1250,1,8\n256,192,1500,1,4\n256,192,1750,1,12\n256,192,2000,2,0,L|456:192,1,200\n256,192,3250,2,4,L|356:192,1,100\n256,192,4000,12,0,6000\n256,192,6000,1,0\n256,192,6125,1,2\n256,192,6250,1,0"
+
+fn drumming(objects: str, mods: Mods) -> Game fails { BadMap } { Game.new(Beatmap.modded("$DRUMS$objects\n", mods)?) }
+
+fn Game.drummed(mut g: Game, turns: Vec<(f64, u8)>) {
+    let frames: Vec<Frame> = [Frame { at: 0.0, spot: CENTRE, keys: 0 }]
+    for turn in turns { frames.push(Frame { at: turn.0, spot: CENTRE, keys: turn.1 }) }
+    let reel = Reel { frames }
+    g.follow(mut reel, 20000.0)
+}
+
+fn drummed(objects: str, mods: Mods, turns: Vec<(f64, u8)>) -> Game fails { BadMap } {
+    let g = drumming(objects, mods)?
+    g.drummed(turns)
+    g
+}
+
+test "a taiko map has centres, rims, big notes, rolls and swells" {
+    let m = drumming(MIXED, Mods {})?.map
+    assert m.mode == TAIKO && m.lanes == 0
+    assert [o.kind for o in m.objects[..7]] == [Kind.Drum, .Drum, .Drum, .Drum, .Roll, .Roll, .Swell]
+    assert [o.rim for o in m.objects[..4]] == [false, true, false, true]
+    assert [o.strong for o in m.objects[..6]] == [false, false, true, true, false, true]
+    assert m.objects[8].rim
+    assert m.objects[4].end == 3000.0 && [p.at for p in m.objects[4].parts] == [2000.0, 2125.0, 2250.0, 2375.0, 2500.0, 2625.0, 2750.0, 2875.0, 3000.0]
+    assert m.objects[6].turns == 16
+}
+
+test "a drum note is judged by how far the hit is from it" {
+    for (late, want) in [(0.0f64, Verdict.Great), (34.0, .Great), (-34.0, .Great), (35.0, .Ok), (-79.0, .Ok), (-80.0, .Miss), (-94.0, .Miss), (80.0, .Miss)] {
+        let g = drummed(DON, Mods {}, [(2000.0 + late, 1)])?
+        assert g.fates[0].head == want && g.finished()
+    }
+    let early = drummed(DON, Mods {}, [(1900.0, 1), (1950.0, 0), (2000.0, 1)])?
+    assert early.fates[0].head is .Great
+}
+
+test "Hard Rock makes the drum windows smaller and Easy makes them larger" {
+    let (plain, hard, easy) = (drumming(DON, Mods {})?.windows, drumming(DON, Mods {}.toggled(.HardRock))?.windows, drumming(DON, Mods {}.toggled(.Easy))?.windows)
+    assert plain.great == 34.5 && plain.ok == 79.5 && plain.miss == 94.5
+    assert hard.great < plain.great && hard.ok < plain.ok && hard.miss < plain.miss
+    assert easy.great > plain.great && easy.ok > plain.ok && easy.miss > plain.miss
+}
+
+test "the wrong side of the drum is a miss unless Relax is on" {
+    for (objects, key, right) in [(DON, 1u8, true), (DON, 4, true), (DON, 2, false), (KAT, 8, true), (KAT, 2, true), (KAT, 4, false)] {
+        assert (drummed(objects, Mods {}, [(2000.0, key)])?.fates[0].head is .Great) == right
+        assert drummed(objects, Mods {}.toggled(.Relax), [(2000.0, key)])?.fates[0].head is .Great
+    }
+}
+
+test "a big note pays more when both hands hit it together" {
+    let one = drummed(BIG_DON, Mods {}, [(2000.0, 1)])?
+    let both = drummed(BIG_DON, Mods {}, [(2000.0, 5)])?
+    let soon = drummed(BIG_DON, Mods {}, [(2000.0, 1), (2030.0, 5)])?
+    assert one.fates[0].head is .Great && one.score.accuracy() == 1.0 && one.score.tally.large == 0
+    assert both.score.tally.large == 1 && soon.score.tally.large == 1
+    assert both.total() == soon.total() && both.total() > one.total()
+    assert both.score.combo == 1
+    let alone: Vec<Vec<(f64, u8)>> = []
+    alone.push([(2000.0, 1), (2031.0, 5)])
+    alone.push([(2000.0, 1), (2010.0, 0), (2020.0, 4)])
+    alone.push([(2000.0, 1), (2020.0, 3)])
+    for turns in alone {
+        assert drummed(BIG_DON, Mods {}, turns)?.score.tally.large == 0
+    }
+}
+
+test "every tick of a roll is hit once and a roll never breaks the combo" {
+    let g = drummed(DRUM_ROLL, Mods {}, [(2000.0, 1), (2020.0, 0), (2040.0, 2), (2130.0, 0), (2250.0, 4), (3050.0, 5)])?
+    assert g.score.tally.small == 3 && g.score.combo == 0 && g.score.accuracy() == 1.0
+    assert drummed(BIG_ROLL, Mods {}, [(2000.0, 1)])?.score.bonus > drummed(DRUM_ROLL, Mods {}, [(2000.0, 1)])?.score.bonus
+    let passed = drummed("256,192,1000,1,0\n$DRUM_ROLL\n256,192,3500,1,0", Mods {}, [(1000.0, 1), (1010.0, 0), (3500.0, 1)])?
+    assert passed.score.combo == 2 && passed.score.tally.small == 0
+}
+
+test "a swell counts only hits that change the side" {
+    let (turns, same): (Vec<(f64, u8)>, Vec<(f64, u8)>) = ([], [])
+    for k in 0..16u64 {
+        let at = 2000.0 + k.to_f64() * 50.0
+        turns.push((at, if k % 2 == 0 { 1 } else { 2 }))
+        same.push((at, if k % 2 == 0 { 1 } else { 4 }))
+    }
+    let (done, stuck) = (drummed(SWELL, Mods {}, turns)?, drummed(SWELL, Mods {}, same)?)
+    assert done.fates[0].spin.laps == 16 && done.fates[0].head is .Great && done.score.tally.large == 1
+    assert stuck.fates[0].spin.laps == 1 && stuck.fates[0].head is .Miss && stuck.score.tally.large == 0
+    assert drummed(SWELL, Mods {}.toggled(.Relax), same)?.fates[0].head is .Great
+    let left = drummed("256,192,1000,1,0\n$SWELL\n256,192,5000,1,0", Mods {}, [(1000.0, 1), (1010.0, 0), (5000.0, 1)])?
+    assert left.score.combo == 2 && left.score.tally.miss == 0
+}
+
+test "taiko health starts empty and is asked for only at the end" {
+    let many = ""
+    for k in 0..40u64 { many.push("256,192,${1000 + k * 400},1,0\n") }
+    let g = drumming(many, Mods {})?
+    assert g.health.level == 0.0
+    g.run(10000.0)
+    assert g.score.tally.miss > 20 && !g.health.failed
+    g.run(20000.0)
+    assert g.finished() && g.health.failed
+    let whole = drumming(many, Mods {})?
+    let reel = whole.map.perform()
+    whole.follow(mut reel, std.f64.INFINITY)
+    assert whole.health.level == 1.0 && !whole.health.failed
+    assert drummed(many, Mods {}.toggled(.SuddenDeath), [(1000.0, 2)])?.health.failed
+}
+
+test "Perfect forgives a swell and a big note hit with one hand" {
+    let mods = Mods {}.toggled(.Perfect)
+    let g = drummed("256,192,1000,1,4\n$SWELL\n256,192,5000,1,0", mods, [(1000.0, 1), (1010.0, 0), (5000.0, 1)])?
+    assert g.score.combo == 2 && !g.health.failed
+    assert drummed(DON, mods, [(2040.0, 1)])?.health.failed
+}
+
+test "autoplay plays every kind of taiko note perfectly" {
+    for mods in [Mods {}, Mods {}.toggled(.HardRock).toggled(.DoubleTime), Mods {}.toggled(.Easy).toggled(.HalfTime), Mods {}.toggled(.Swap), Mods {}.toggled(.Random)] {
+        let g = drumming(MIXED, mods)?
+        let reel = g.map.perform()
+        g.follow(mut reel, std.f64.INFINITY)
+        assert g.finished() && g.score.tally == g.full.tally && g.score.accuracy() == 1.0 && g.score.best == g.full.best
+        assert g.score.grade() == "SS" && !g.health.failed
+        assert g.counts() == [7, 2, 0, 0, 0, 0]
+    }
+}
+
+test "Swap trades centres and rims and Random keeps the same seed the same" {
+    let plain = [o.rim for o in drumming(MIXED, Mods {})?.map.objects if o.kind is .Drum]
+    assert [!o.rim for o in drumming(MIXED, Mods {}.toggled(.Swap))?.map.objects if o.kind is .Drum] == plain
+    let random = Mods {}.toggled(.Random).with(RD_SEED, 7.0)
+    let (a, b) = ([o.rim for o in drumming(drum_row(), random)?.map.objects], [o.rim for o in drumming(drum_row(), random)?.map.objects])
+    assert a == b && a != [o.rim for o in drumming(drum_row(), Mods {})?.map.objects]
+}
+
+test "Simplified Rhythm turns fast triplets into quarters" {
+    let run = "256,192,1000,1,0\n256,192,1083,1,0\n256,192,1167,1,0\n256,192,1250,1,0\n256,192,1750,1,0"
+    assert drumming(run, Mods {})?.map.objects.len() == 5
+    assert [o.start for o in drumming(run, Mods {}.toggled(.SimplifiedRhythm))?.map.objects] == [1000.0, 1125.0, 1250.0, 1750.0]
+}
+
+test "Single Tap keeps one key for each colour until a break" {
+    let mods = Mods {}.toggled(.SingleTap)
+    let row = "256,192,2000,1,0\n256,192,2200,1,8\n256,192,2400,1,0\n256,192,2600,1,8"
+    let kept = drummed(row, mods, [(2000.0, 1), (2100.0, 0), (2200.0, 2), (2300.0, 0), (2400.0, 1), (2500.0, 0), (2600.0, 2)])?
+    assert kept.score.tally.great == 4
+    let mixed = drummed(row, mods, [(2000.0, 1), (2100.0, 0), (2200.0, 2), (2300.0, 0), (2400.0, 4), (2500.0, 0), (2600.0, 8)])?
+    assert mixed.score.tally.great == 2 && mixed.score.tally.miss == 2 && mixed.scolded > 0.0
+    let broken = DRUMS.replace("[TimingPoints]", "[Events]\n2,2200,8000\n\n[TimingPoints]")
+    let after = Game.new(Beatmap.modded("${broken}256,192,2000,1,0\n256,192,9000,1,0\n", mods)?)
+    after.drummed([(2000.0, 1), (2100.0, 0), (5000.0, 4), (5100.0, 0), (9000.0, 4)])
+    assert after.score.tally.great == 2
+}
+
+test "a taiko play is the same when it is watched again and when it is opened from an osr file" {
+    let text = "$DRUMS$MIXED\n"
+    let p = Play.new(parsed(text)?)
+    let turns: Vec<(f64, u8, bool)> = [(1004.3, 1, true), (1050.0, 1, false), (1290.8, 8, true), (1330.0, 8, false), (1501.1, 1, true), (1512.6, 4, true), (1600.0, 1, false), (1601.0, 4, false), (1760.0, 1, true), (1790.0, 1, false)]
+    for k in 0..40u64 {
+        let (at, bit) = (2003.7 + k.to_f64() * 91.3, [1u8, 2, 4, 8][k % 4])
+        turns.push((at, bit, true))
+        turns.push((at + 40.2, bit, false))
+    }
+    for turn in turns { p.press(turn.0, turn.1, turn.2) }
+    p.reach(8000.0)
+    let t = p.game.score.tally
+    assert t.great > 0 && t.ok > 0 && t.miss > 0 && t.small > 0 && t.large > 0
+    let again = Play.new(parsed(text)?)
+    again.reel = .Some(Reel { frames: unpack_reel(pack_reel(p.tape))?, exact: true })
+    again.reach(8000.0)
+    assert again.game.score.tally == t && again.game.total() == p.game.total() && again.game.health.level == p.game.health.level
+    assert again.counts == p.counts
+    let r = Replay.parse(p.game.osr(p.tape, "0123456789abcdef0123456789abcdef", "Guest", 1798755703))?
+    assert r.mode == 1 && r.total == p.game.total() && r.asked() == .Some(Mods {})
+    let g = Game.new(parsed(text)?)
+    let reel = r.reel()
+    g.follow(mut reel, std.f64.INFINITY)
+    assert g.score.tally == t && g.total() == p.game.total()
+}
+
+test "osu! keys of a replay become the sides of the drum" {
+    let sides: Vec<(u64, u8)> = [(1, 1), (4, 4), (2, 2), (8, 8), (5, 5), (10, 10), (16, 0)]
+    for (bits, keys) in sides { assert read_keys(bits, 1) == keys }
+    assert read_keys(5, 0) == LEFT && read_keys(10, 0) == RIGHT && read_keys(7, 2) == DASHES
+}
+
+fn drum_row() -> str {
+    let (out, at): (str, u64) = ("", 1000)
+    for i in 0..120u64 {
+        out.push("256,192,$at,1,${[0u64, 0, 8, 0, 2, 4, 0, 12][if i % 3 > 0 { i * 5 % 8 } else { i % 8 }]}\n")
+        at += if i % 4 != 3 { 125 } else { 250 }
+    }
+    out
+}
+
+fn Beatmap.fares(m: Beatmap, h: Haul, stars: f64, pp: f64) -> bool {
+    let s = m.strength()
+    (s.stars - stars).abs() < 0.000002 && (s.pp(m, h) - pp).abs() < 0.002 && s.most(m) > s.pp(m, h)
+}
+
+test "taiko stars and pp are the ones osu! gives" {
+    let (own, cast) = (Haul { great: 113, ok: 6, miss: 1, best: 80 }, Haul { great: 66, ok: 3, miss: 0, best: 46 })
+    for (mods, stars, pp, cast_stars, cast_pp) in [(Mods {}, 3.161628f64, 76.928f64, 1.826125f64, 36.933f64), (Mods {}.toggled(.DoubleTime), 4.361696, 202.969, 2.361645, 96.89), (Mods {}.toggled(.HardRock), 3.161628, 100.429, 1.826125, 58.834)] {
+        assert drumming(drum_row(), mods)?.map.fares(own, stars, pp)
+        assert Beatmap.cast_to(winding(), mods, TAIKO)?.fares(cast, cast_stars, cast_pp)
+    }
+}
+
+test "a standard map becomes a taiko map and a taiko map stays itself" {
+    let m = Beatmap.cast_to("$HEAD$CIRCLE\n100,100,2500,1,8\n100,100,3000,2,0,L|130:100,1,30\n100,100,4000,2,0,L|500:100,2,400\n256,192,9000,12,0,10000\n", Mods {}, TAIKO)?
+    assert m.mode == TAIKO && [o.kind for o in m.objects] == [Kind.Drum, .Drum, .Drum, .Drum, .Roll, .Swell]
+    assert [o.rim for o in m.objects[..2]] == [false, true]
+    let own = Beatmap.cast_to("$DRUMS$MIXED\n", Mods {}, CATCH)?
+    assert own.mode == TAIKO && own.objects.len() == drumming(MIXED, Mods {})?.map.objects.len()
+}

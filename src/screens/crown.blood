@@ -7,7 +7,7 @@ const CROWN_DEEP: u32 = 0xFF231B1D
 const CROWN_SHADE: f32 = 80.0
 const CHOSEN_RULE: u32 = 0xFF00FFAA
 const DIAL: f32 = 11.0
-const RULES: [(bool, str, u32, str); 2] = [(false, "osu!", ICON_RING, "Ctrl+1"), (true, "osu!mania", ICON_LANES, "Ctrl+4")]
+const RULES: [str; 4] = ["osu!", "osu!taiko", "osu!catch", "osu!mania"]
 
 @derive(Copy, Eq) enum Watch { Full, Running, Digital, Analog }
 
@@ -72,10 +72,10 @@ fn App.crown_at(a: App, r: Room) -> Option<u64> {
     .None
 }
 
-fn App.choose_rule(mut a: App, falls: bool, r: Room) needs { Mac, std.sys.Fs } {
-    if !a.may_rule() || a.falls() == falls { return }
+fn App.choose_rule(mut a: App, mode: u64, r: Room) needs { Mac, std.sys.Fs } {
+    if !a.may_rule() || a.mode() == mode { return }
     if !(a.panel is .None | .Mods | .Options | .Radio) { a.panel = .None }
-    a.flip_mode()
+    a.turn_mode(mode)
     if a.turns().is_empty() { a.tuning = false }
     if a.panel is .Mods { a.row = if a.probing() { a.best_mod() } else { std.u64.MAX } }
     if a.panel is .Radio { a.look_up("", r) }
@@ -97,7 +97,7 @@ fn App.do_crown(mut a: App, id: u64, r: Room) needs { Mac, std.sys.Fs } {
             a.settings.clock = (a.settings.clock + 1) % 4
             a.keep()
         }
-        _ => a.choose_rule(RULES[id - SPOT_RULE].0, r),
+        _ => a.choose_rule(id - SPOT_RULE, r),
     }
 }
 
@@ -111,9 +111,7 @@ fn App.touch_crown(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
 fn App.shade_crown(mut a: App) {
     a.flow.crown = glide(a.flow.crown, on(a.crowned()), a.passed, 0.09)
     a.flow.shade = glide(a.flow.shade, on(a.on_crown()), a.passed, if a.on_crown() { 0.45 } else { 0.05 })
-    let goal: f32 = 0.0
-    for i in 0..RULES.len() { if RULES[i].0 == a.falls() { goal = i.to_f32() } }
-    a.flow.rule = glide(a.flow.rule, goal, a.passed, 0.08)
+    a.flow.rule = glide(a.flow.rule, a.mode().to_f32(), a.passed, 0.08)
 }
 
 fn told_spot(id: u64) -> (str, str, str) {
@@ -122,7 +120,7 @@ fn told_spot(id: u64) -> (str, str, str) {
         SPOT_HOME => ("home", "return to the main menu", "Alt+Home"),
         SPOT_NOTE => ("now playing", "manage the currently playing track", "F6"),
         SPOT_CLOCK | SPOT_FACE => ("", "", ""),
-        _ => (RULES[id - SPOT_RULE].1.clone(), "play some ${RULES[id - SPOT_RULE].1}", RULES[id - SPOT_RULE].3.clone()),
+        _ => (RULES[id - SPOT_RULE].clone(), "play some ${RULES[id - SPOT_RULE]}", "Ctrl+${id - SPOT_RULE + 1}"),
     }
 }
 
@@ -214,8 +212,8 @@ fn App.draw_crown(a: App, mut c: Paint) needs { Mac } {
                 c.plate(Area { x: bar.x, y: bar.y + bar.h - tall, w: bar.w, h: tall }, 1.5, WHITE)
             }
             _ => {
-                let one = RULES[s.id - SPOT_RULE]
-                c.icon(one.2, P { x: at.x, y: at.y - 1.0 }, 20.0, faded(if one.0 == a.falls() { CHOSEN_RULE } else { WHITE }, may))
+                let mode = s.id - SPOT_RULE
+                c.icon(MODE_ICONS[mode], P { x: at.x, y: at.y - 1.0 }, 20.0, faded(if mode == a.mode() { CHOSEN_RULE } else { WHITE }, may))
             }
         }
     }

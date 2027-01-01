@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(std.Json) pub struct Preset { name: str = "", about: str = "", rules: str = "", falls: bool = false }
+@derive(std.Json) pub struct Preset { name: str = "", about: str = "", rules: str = "", mode: u64 = 0 }
 
 @derive(std.Json) pub struct Stock { presets: Vec<Preset> = [], gone: Vec<str> = [] }
 
@@ -31,19 +31,19 @@ fn gather_presets(db: realm.Db) -> Vec<Preset> fails { realm.Error } {
     for key in names.keys_view() {
         let .Some(mode) = linked(mode_link, key) else { continue }
         let of = modes.lookup(mode) ?? -1
-        if (gone.lookup(key) ?? 0) != 0 || !(of == 0 || of == MANIA.to_i64()) { continue }
-        out.push(Preset { name: text_of(names, key), about: text_of(abouts, key), rules: text_of(rules, key), falls: of != 0 })
+        if (gone.lookup(key) ?? 0) != 0 || !(of >= 0 && of <= MANIA.to_i64()) { continue }
+        out.push(Preset { name: text_of(names, key), about: text_of(abouts, key), rules: text_of(rules, key), mode: of.to_u64() })
     }
     out
 }
 
-fn Preset.key(p: Preset) -> str { "${p.name} ${p.rules} ${p.falls}" }
+fn Preset.key(p: Preset) -> str { "${p.name} ${p.rules} ${p.mode}" }
 
 fn Preset.recipe(p: Preset, own: bool) -> Option<Recipe> {
     let told = Mods.told(std.json.Cursor.new(std.bytes.of_str(p.rules))) catch { std.json.Bad { .. } => .None }
     let .Some(mods) = told else { return .None }
-    let fit = mods.fitted(p.falls)
-    if fit.bits == 0 { .None } else { .Some(Recipe { preset: p.clone(), mods: fit, own }) }
+    let fit = mods.fitted(p.mode)
+    if fit.none() { .None } else { .Some(Recipe { preset: p.clone(), mods: fit, own }) }
 }
 
 pub fn recipes(theirs: Vec<Preset>, stock: Stock) -> Vec<Recipe> {
@@ -55,7 +55,7 @@ pub fn recipes(theirs: Vec<Preset>, stock: Stock) -> Vec<Recipe> {
 }
 
 pub fn Mods.same(m: Mods, n: Mods) -> bool {
-    if m.bits != n.bits { return false }
+    if m.worn != n.worn { return false }
     for i in 0..TWISTS.len() { if m.has(TWISTS[i].of) && m.dials[i] != n.dials[i] { return false } }
     true
 }
@@ -87,7 +87,7 @@ fn App.keep_presets(mut a: App) needs { Mac, std.sys.Fs } {
     a.presets = recipes(a.library.presets, stock)
 }
 
-fn App.own_presets(a: App) -> Vec<u64> { [i for i in 0..a.presets.len() if a.presets[i].preset.falls == a.falls() && a.probe.finds(a.presets[i])] }
+fn App.own_presets(a: App) -> Vec<u64> { [i for i in 0..a.presets.len() if a.presets[i].preset.mode == a.mode() && a.probe.finds(a.presets[i])] }
 
 fn preset_rows(r: Room) -> u64 { WALL_ROWS.to_u64() - 1 }
 
@@ -137,14 +137,14 @@ fn App.nib_at(a: App, r: Room) -> Option<u64> {
 fn App.preset_heat(a: App, r: Room) -> Option<u64> {
     if a.sketch is .Some(_) { if a.sketch_area(r).holds(a.pointer) { return .Some(if a.nib_at(r) is .Some(i) { HEAT_SKETCH + i } else { NOWHERE }) } }
     if a.preset_at(r) is .Some(i) { return .Some(HEAT_PRESET + i) }
-    if a.mods.bits != 0 && a.plus_preset(r).catches(a.pointer) { .Some(HEAT_PLUS) } else { .None }
+    if !a.mods.none() && a.plus_preset(r).catches(a.pointer) { .Some(HEAT_PLUS) } else { .None }
 }
 
 fn App.pick_preset(mut a: App, n: u64) needs { Mac, std.sys.Fs } {
     let all = a.own_presets()
     if n >= all.len() { return }
     let mods = a.presets[all[n]].mods
-    if mods.same(a.mods) { a.mods.bits = 0 } else { a.mods = mods }
+    if mods.same(a.mods) { a.mods.worn = NAKED } else { a.mods = mods }
     a.typing = .None
     a.tuned.aim(0.0, 0.05)
     if a.turns().is_empty() { a.tuning = false }
@@ -164,7 +164,7 @@ pub fn App.lay_preset(mut a: App) {
     let .Some(k) = a.sketch.take() else { return }
     let name = k.name.trim()
     if k.of < a.presets.len() { a.lift_preset(k.of) }
-    let p = Preset { name: name.clone(), about: k.about.trim(), rules: k.mods.json(), falls: a.falls() }
+    let p = Preset { name: name.clone(), about: k.about.trim(), rules: k.mods.json(), mode: a.mode() }
     a.presets.push(Recipe { preset: move p, mods: k.mods, own: true })
 }
 
@@ -188,7 +188,7 @@ fn App.press_nib(mut a: App, nib: Nib) needs { Mac, std.sys.Fs } {
     }
     match nib {
         .Name | .About => { k.second = nib is .About }
-        .Mods => { if a.mods.bits != 0 { k.mods = a.mods } }
+        .Mods => { if !a.mods.none() { k.mods = a.mods } }
         _ => { k.sure = true }
     }
     a.sketch = .Some(move k)
@@ -238,7 +238,7 @@ fn App.touch_presets(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys
             return true
         }
         if !a.plus_preset(r).catches(a.pointer) { return t.code == CLICK_RIGHT }
-        if t.code == MOUSE && a.mods.bits != 0 { a.sketch = .Some(Sketch { mods: a.mods }) }
+        if t.code == MOUSE && !a.mods.none() { a.sketch = .Some(Sketch { mods: a.mods }) }
         return true
     }
     if a.touch_probe(t) { return true }
@@ -275,7 +275,7 @@ fn App.draw_presets(a: App, mut c: Paint) needs { Mac } {
     c.write(fitted("Personal Presets", 15.0, .Bold, head.w - 26.0), P { x: head.x + 17.0, y: head.y + 18.0 }, 15.0, .Bold, INK, 0.0)
     for (n, area) in a.presets_shown(r) { a.draw_preset(mut c, n, area) }
     let plus = a.plus_preset(r)
-    let may = a.mods.bits != 0
+    let may = !a.mods.none()
     let open = if a.sketch is .Some(k) { k.of == NOWHERE } else { false }
     let h = a.heat(HEAT_PLUS)
     c.slab(plus, 8.0, mixed(if open { PRESET_TONE } else { lit(BRIGHT, if may { h.warm } else { 0.0 }) }, WHITE, 0.4 * h.flash))
@@ -352,7 +352,7 @@ fn App.draw_sketch(a: App, mut c: Paint) needs { Mac } {
         let nib = NIBS[i].0
         let .Some(area) = a.nib_area(r, nib) else { continue }
         let (text, tone, may) = match nib {
-            .Mods => ("Use current mods", 0xFF66CCFFu32, a.mods.bits != 0 && !a.mods.same(k.mods)),
+            .Mods => ("Use current mods", 0xFF66CCFFu32, !a.mods.none() && !a.mods.same(k.mods)),
             .Keep => (if k.of == NOWHERE { "Add preset" } else { "Save" }, PRESET_TONE, a.sketched()),
             _ => (if k.sure { "Delete?" } else { "Delete" }, BAD, true),
         }

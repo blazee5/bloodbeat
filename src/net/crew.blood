@@ -2,7 +2,7 @@ namespace bloosu
 
 const SWIFT: u64 = 3
 const HEAVY: u64 = 2
-const CROWDED: u64 = 900
+const LARDER_MOST: u64 = 900
 const QUEUES: u64 = 5
 
 pub struct Trip { id: u64, title: str, file: str }
@@ -240,5 +240,5 @@ pub fn Wire.serve(w: Wire, asks: std.sync.Channel<Chore>, news: std.sync.Channel
 
 pub fn Wire.tidy(w: Wire) needs { std.sys.Fs } {
     let all = std.sys.Fs.list(w.larder) catch { std.sys.IoError { .. } => return }
-    if all.len() > CROWDED { drop_file(w.larder) }
+    if all.len() > LARDER_MOST { drop_file(w.larder) }
 }

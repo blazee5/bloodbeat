@@ -14,7 +14,7 @@ fn Thumb.move_to(mut t: Thumb, at: f64, down: bool) -> bool {
     down
 }
 
-fn Game.earliest(g: Game, i: u64) -> f64 { g.map.objects[i].start - (if g.map.objects[i].kind is .Circle { g.windows.meh } else { 0.0 }) - 1.0 }
+fn Game.earliest(g: Game, i: u64) -> f64 { g.map.objects[i].start - (if g.map.objects[i].kind is .Circle | .Drum { g.windows.meh } else { 0.0 }) - 1.0 }
 
 fn Game.lulls(g: Game) -> Vec<Rest> {
     let out: Vec<Rest> = [Rest { from: -std.f64.INFINITY, to: g.earliest(0) }]

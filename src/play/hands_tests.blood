@@ -1,0 +1,42 @@
+namespace bloosu
+
+fn handling(mode: u64) -> App fails { BadMap } { App { home: "", play: Play.new(if mode == CATCH { fruiting(ON_EDGE, Mods {})?.map.clone() } else { drumming(DON, Mods {})?.map.clone() }), screen: .Play } }
+
+test "the keys of taiko are the two rims around the two centres" {
+    let a = handling(TAIKO)?
+    assert [a.hand_of(k) for k in a.settings.keys_for(DRUM)] == [2u8, 1, 4, 8]
+    assert [DONS & a.hand_of(k) != 0 for k in a.settings.keys_for(DRUM)] == [false, true, true, false]
+    assert a.hand_of(LEFT_ARROW) == 0 && a.hand_of(SPACE) == 0
+}
+
+test "mouse buttons hit the drum and dash only while they may" {
+    let (drum, plate) = (handling(TAIKO)?, handling(CATCH)?)
+    assert drum.hand_of(MOUSE) != 0 && drum.hand_of(CLICK_RIGHT) != 0 && plate.hand_of(MOUSE) != 0 && plate.hand_of(CLICK_RIGHT) == 0
+    drum.settings.clicks = false
+    plate.settings.clicks = false
+    assert drum.hand_of(MOUSE) == 0 && drum.hand_of(CLICK_RIGHT) == 0 && plate.hand_of(MOUSE) == 0
+}
+
+test "the left button hits the centre and the right one hits the rim" {
+    let p = Play.new(drumming("$DON\n256,192,2500,1,8", Mods {})?.map.clone())
+    let a = handling(TAIKO)?
+    p.press(2000.0, a.hand_of(MOUSE), true)
+    p.press(2100.0, a.hand_of(MOUSE), false)
+    p.press(2500.0, a.hand_of(CLICK_RIGHT), true)
+    p.reach(3000.0)
+    assert p.game.score.tally.great == 2
+}
+
+test "the arrows steer the catcher and Shift dashes" {
+    let (a, p) = (handling(CATCH)?, carrying(ON_EDGE, Mods {})?)
+    let keys = a.settings.keys_for(PLATE)
+    assert [a.hand_of(k) for k in keys] == [GOES_LEFT, GOES_RIGHT, DASHES]
+    p.press(1000.0, a.hand_of(RIGHT_ARROW), true)
+    p.press(1000.0, a.hand_of(SHIFT_KEY), true)
+    p.reach(1050.0)
+    assert p.game.cursor.x == 306.0
+    p.press(1050.0, a.hand_of(SHIFT_KEY), false)
+    p.press(1050.0, a.hand_of(MOUSE), true)
+    p.reach(1100.0)
+    assert p.game.cursor.x == 356.0
+}

@@ -55,12 +55,12 @@ pub fn read_folder(dir: str) -> Vec<Song> needs { std.sys.Fs } {
         let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => continue }
         let text = bytes.to_str() catch { std.Malformed { .. } => continue }
         let h = Heading.read(text)
-        if h.mode != "0" && h.mode != "3" { continue }
+        if !["0", "1", "2", "3"].to_vec().contains(h.mode) { continue }
         let m = Beatmap.modded(text, Mods {}) catch { BadMap.NotMap | BadMap.Line { .. } => continue }
-        if m.objects.is_empty() || m.lanes > MOST_KEYS { continue }
+        if m.objects.is_empty() { continue }
         let (first, last) = (m.objects[0].start, m.objects[m.objects.len() - 1].end)
         let md5 = std.enc.hex_str(std.crypto.md5(bytes))
-        found.push((m.objects.len().to_f64() / (last - first).max(1.0), Chart { name: h.name.clone(), stars: 0.0, length: last - first, bpm: tempo(m.beats, last), hash: md5.clone(), md5, file: path.clone(), lanes: m.lanes, level: Level { size: m.size, drain: m.drain, hard: m.hard, approach: m.approach }, snap: h.snap, audio: h.audio.clone(), preview: h.preview }))
+        found.push((m.objects.len().to_f64() / (last - first).max(1.0), Chart { name: h.name.clone(), stars: 0.0, length: last - first, bpm: tempo(m.beats, last), hash: md5.clone(), md5, file: path.clone(), mode: m.mode, lanes: m.lanes, cast_lanes: if m.mode == 0 { m.usual_keys() } else { 0 }, level: Level { size: m.size, drain: m.drain, hard: m.hard, approach: m.approach }, snap: h.snap, audio: h.audio.clone(), preview: h.preview }))
         if found.len() > 1 { continue }
         song.title = h.title.clone()
         song.artist = h.artist.clone()

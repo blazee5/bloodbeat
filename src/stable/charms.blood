@@ -3,15 +3,15 @@ namespace bloosu
 struct Row { name: str, tone: u32, charms: Vec<Vec<u64>> }
 
 const CHARM_ROWS: [(bool, str, u32, str); 7] = [
-    (false, "Difficulty Reduction", 0xFF3FD13F, "EZ NF HTDC NR"),
+    (false, "Difficulty Reduction", 0xFF3FD13F, "EZ NF HTDC SR NR"),
     (false, "Difficulty Increase", 0xFFFF4A1C, "HR SDPF DTNC HDFICO FL"),
     (false, "Special", 0xFFFFFFFF, "RX AP SO ATCN"),
     (true, "Difficulty Increase", 0xFFFF4A1C, "TC BL ST AC"),
-    (true, "Conversion", 0xFFFFFFFF, "TP DA CL RD MR AL SG IN CS HO"),
+    (true, "Conversion", 0xFFFFFFFF, "TP DA CL RD MR AL SG SW CS IN HO RF"),
     (true, "Fun", 0xFFFFFFFF, "TR WG SI GR DF WU WD BR AD"),
-    (true, "", 0xFFFFFFFF, "MU NS MG RP AS FR BU SY DP BM"),
+    (true, "", 0xFFFFFFFF, "MU NS MG RP AS FR BU SY DP BM FF MF"),
 ]
-const CHARM_LOOKS: [(str, str, str, u32); 27] = [
+const CHARM_LOOKS: [(str, str, str, u32); 28] = [
     ("EZ", "easy", "Easy", 0xFF5F8F1B),
     ("NF", "nofail", "No-Fail", 0xFF2B3478),
     ("HT", "halftime", "Half", 0xFF3B3642),
@@ -22,19 +22,20 @@ const CHARM_LOOKS: [(str, str, str, u32); 27] = [
     ("DT", "doubletime", "Double", 0xFF5A2E90),
     ("NC", "nightcore", "Nightcore", 0xFF7A2A86),
     ("HD", "hidden", "Hidden", 0xFFBE8410),
+    ("FI", "fadein", "Fade In", 0xFF9C7A1E),
+    ("CO", "", "Cover", 0xFF7A6430),
     ("FL", "flashlight", "Flashlight", 0xFF303034),
     ("RX", "relax", "Relax", 0xFF0E6C92),
     ("AP", "relax2", "Autopilot", 0xFF1F3C76),
     ("SO", "spunout", "Spun-out", 0xFF6C1040),
     ("AT", "autoplay", "Auto", 0xFF104C9A),
     ("CN", "cinema", "Cinema", 0xFF3D4C5C),
+    ("DS", "keycoop", "Co-op", 0xFF4B3E86),
     ("RD", "random", "Random", 0xFF15703F),
     ("MR", "mirror", "Mirror", 0xFF1E5236),
     ("TP", "target", "Target", 0xFF8A2C2C),
     ("CL", "", "Classic", 0xFF4B3E86),
     ("DA", "", "Difficulty", 0xFF4B3E86),
-    ("FI", "fadein", "Fade In", 0xFF1F7A6C),
-    ("CO", "", "Cover", 0xFF1F7A6C),
     ("NR", "", "No Release", 0xFF2B3478),
     ("IN", "", "Invert", 0xFF4B3E86),
     ("CS", "", "Constant", 0xFF4B3E86),
@@ -45,6 +46,7 @@ const CHARM_LEFT: f32 = 384.0
 const CHARM: (f32, f32) = (64.0, 62.0)
 
 fn charm_look(short: str) -> (str, str, u32) {
+    if KEY_MODS.contains(short) { return ("key${short[..short.len() - 1]}", "", 0xFF4B3E86) }
     for (one, file, name, tone) in CHARM_LOOKS { if one == short { return (file.clone(), name.clone(), tone) } }
     ("", "", 0xFF4A3A44)
 }
@@ -54,8 +56,9 @@ fn App.charm_rows(a: App) -> Vec<Row> {
     for (more, name, tone, words) in CHARM_ROWS {
         if more != a.more { continue }
         let charms: Vec<Vec<u64>> = []
-        for word in (if a.falls() && name == "Special" { "$words MR RD" } else { words }).split(" ") {
-            let one = [i for i in 0..MODS.len() if a.offers(i) && pairs_hold(word, MODS[i].short)]
+        for word in (if a.mode() == MANIA && name == "Special" { "$words MR RD KEYS DS" } else { words }).split(" ") {
+            if a.mode() == MANIA && a.more && "MR RD".contains(word) { continue }
+            let one = if word == "KEYS" { [Mod.OneKey.place() + (k + 3) % MOST_KEYS for k in 0..MOST_KEYS] } else { [i for i in 0..MODS.len() if a.offers(i) && pairs_hold(word, MODS[i].short)] }
             if !one.is_empty() { charms.push(one) }
         }
         if !charms.is_empty() { out.push(Row { name: name.clone(), tone, charms }) }
@@ -179,7 +182,7 @@ fn App.draw_charms(a: App, mut c: Paint) needs { Mac } {
         let i = a.charm_worn(charm)
         let near = a.warm[SPOT_MOD + i]
         if near < 0.5 || a.flow.mods < 0.9 { continue }
-        let key = mod_key(1, i, a.falls())
-        c.told_at("${MODS[i].title}: ${MODS[i].about}${if key.is_empty() { "" } else { " ($key)" }}", P { x: a.pointer.x, y: a.pointer.y + 18.0 * s.k }, s)
+        let key = mod_key(1, a.mode(), i)
+        c.told_at("${MODS[i].title}: ${MODS[i].says(a.mode())}${if key.is_empty() { "" } else { " ($key)" }}", P { x: a.pointer.x, y: a.pointer.y + 18.0 * s.k }, s)
     } }
 }

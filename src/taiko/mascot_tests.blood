@@ -1,0 +1,79 @@
+namespace bloosu
+
+const LATER_KIAI: f64 = 20000.0
+
+fn drumline(mods: Mods) -> Beatmap fails { BadMap } {
+    let out = DRUMS.replace("0,500,4,2,0,60,1,0", "0,500,4,2,0,60,1,0\n20000,-100,4,2,0,60,0,1")
+    for i in 0..90u64 { out.push("256,192,${1000 + i * 250},1,0\n") }
+    Beatmap.modded(out, mods)?
+}
+
+fn Play.seen(mut p: Play, at: f64) -> Mood {
+    p.reach(at)
+    p.watch_mood()
+    p.game.events.clear()
+    p.mood(at)
+}
+
+fn Play.struck(mut p: Play, turns: Vec<(f64, u8)>) {
+    let frames: Vec<Frame> = [Frame { at: 0.0, spot: CENTRE, keys: 0 }]
+    for turn in turns { frames.push(Frame { at: turn.0, spot: CENTRE, keys: turn.1 }) }
+    p.reel = .Some(Reel { frames })
+}
+
+test "the drummer cheers after fifty hits in a row and dances in the kiai" {
+    let p = Play.new(drumline(Mods {})?)
+    p.reel = .Some(p.game.map.perform())
+    assert p.seen(13240.0) is .Idle
+    assert p.seen(13260.0) is .Clear && p.seen(14700.0) is .Clear
+    assert p.seen(14800.0) is .Idle
+    assert p.seen(LATER_KIAI + 600.0) is .Kiai
+    assert p.seen(13250.0 + 50.0 * 250.0 - 1500.0) is .Kiai
+}
+
+test "the drummer is sad from a miss to the next hit" {
+    let p = Play.new(drumline(Mods {})?)
+    p.struck([(1250.0, 1), (1300.0, 0), (1750.0, 1)])
+    assert p.seen(900.0) is .Idle
+    assert p.seen(1200.0) is .Fail
+    assert p.seen(1260.0) is .Idle
+    assert p.seen(1700.0) is .Fail && p.seen(1760.0) is .Idle
+}
+
+test "a miss does not stop the cheer" {
+    let p = Play.new(drumline(Mods {})?)
+    let turns: Vec<(f64, u8)> = []
+    for i in 0..50u64 {
+        let at = 1000.0 + i.to_f64() * 250.0
+        turns.push((at, 1))
+        turns.push((at + 50.0, 0))
+    }
+    p.struck(turns)
+    assert p.seen(13260.0) is .Clear
+    assert p.seen(13700.0) is .Clear && p.tom.sad
+    assert p.seen(14760.0) is .Fail
+}
+
+test "a finished swell makes the drummer cheer and a lost one does not make him sad" {
+    let map = Beatmap.modded("$DRUMS$SWELL\n256,192,9000,1,0\n", Mods {})?
+    let done = Play.new(map.clone())
+    done.reel = .Some(map.perform())
+    done.seen(3990.0)
+    assert done.tom.cheer > 2000.0 && done.mood(done.tom.cheer + 100.0) is .Clear
+    let lost = Play.new(move map)
+    assert lost.seen(5000.0) is .Idle
+}
+
+test "the cheer lasts as long as the pictures of the skin" {
+    let pics = Hide { moods: [[Pic { w: 1.0 }], [Pic { w: 1.0 }, Pic { w: 1.0 }, Pic { w: 1.0 }], [], []] }
+    assert Hide {}.cheer_lasts() == 1500.0 && pics.cheer_lasts() == 300.0
+    assert pics.posed(.Clear).len() == 3 && pics.posed(.Kiai).len() == 1 && pics.posed(.Fail).len() == 1
+}
+
+test "the drummer moves with the beat, and with every second one when the beat is too fast" {
+    let m = drumline(Mods {})?
+    let (gone, beat) = m.beats_gone(1750.0)
+    assert gone == 3.5 && beat == 1500.0
+    let fast = Beatmap.modded("${DRUMS.replace("0,500,4,2,0,60,1,0", "0,30,4,2,0,60,1,0")}$DON\n", Mods {})?
+    assert fast.beats_gone(600.0).0 == 10.0
+}

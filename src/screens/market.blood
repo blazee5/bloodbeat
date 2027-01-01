@@ -16,11 +16,10 @@ const LOT_BODY: u64 = 0
 const LOT_VOICE: u64 = 1
 const LOT_FETCH: u64 = 2
 const LOT_PARTS: u64 = 4
-const BROWSED: [str; 2] = ["osu!", "osu!mania"]
 
 pub struct Load { id: u64, title: str, got: u64 = 0, whole: u64 = 0 }
 
-pub struct Crate { id: u64, songs: Vec<Song>, dir: str }
+pub struct Pickup { id: u64, songs: Vec<Song>, dir: str }
 
 pub struct Market {
     wish: Wish = Wish {}
@@ -118,7 +117,7 @@ fn choice_row(box: Area, y: f32, names: [str]) -> Vec<Area> {
     out
 }
 
-fn market_rows() -> [(u64, f32, str, Vec<str>); 3] { [(MARKET_MODE, 112.0, "Mode", [n.clone() for n in BROWSED]), (MARKET_STATE, 140.0, "Categories", [s.0.clone() for s in STATES]), (MARKET_TASTE, 174.0, "Sort by", [t.0.clone() for t in TASTES])] }
+fn market_rows() -> [(u64, f32, str, Vec<str>); 3] { [(MARKET_MODE, 112.0, "Mode", RULES.to_vec()), (MARKET_STATE, 140.0, "Categories", [s.0.clone() for s in STATES]), (MARKET_TASTE, 174.0, "Sort by", [t.0.clone() for t in TASTES])] }
 
 fn file_area(box: Area) -> Area { Area { x: box.x + box.w - 154.0, y: box.y + 16.0, w: 130.0, h: 32.0 } }
 
@@ -155,7 +154,7 @@ fn App.market_at(a: App, r: Room) -> u64 {
 fn App.open_market(mut a: App) needs { Mac } {
     a.toggle_panel(.Market)
     if !(a.panel is .Market) { return }
-    if a.market.offers.is_empty() { a.market.wish.mode = a.settings.mode }
+    if a.market.offers.is_empty() { a.market.wish.mode = a.mode() }
     if a.market.offers.is_empty() || a.market.snag is .Some(_) { a.hunt_maps(false) }
 }
 

@@ -6,16 +6,16 @@ const FALL_LENGTH: f64 = 658.0
 @derive(Copy) pub struct Stretch { at: f64, rate: f64, deep: f64 }
 
 fn Beatmap.stretches(m: Beatmap) -> Vec<Stretch> {
-    let out: Vec<Stretch> = []
     if m.mods.has(.ConstantSpeed) { return [Stretch { at: 0.0, rate: 1.0, deep: 0.0 }] }
+    let out: Vec<Stretch> = []
     let last = if m.objects.is_empty() { 0.0 } else { m.last_end() }
-    let usual = if m.usual > 0.0 { m.usual } else { tempo(m.beats, last) }
+    let usual = if m.steady > 0.0 { m.steady } else { tempo(m.beats, last) }
     let times: Vec<f64> = [b.at for b in m.beats]
     for p in m.paces { times.push(p.at) }
     times.sort_by { a, b => order(a, b) }
     for at in times {
         if !out.is_empty() && out[out.len() - 1].at == at { continue }
-        let rate = m.pace_at(at).scroll * (if usual > 0.0 { 60000.0 / usual / m.beat_of(at).length } else { 1.0 })
+        let rate = (if m.cast { 1.0 } else { m.pace_at(at).scroll }) * (if usual > 0.0 { 60000.0 / usual / m.beat_of(at).length } else { 1.0 })
         let deep = if out.is_empty() { 0.0 } else { out[out.len() - 1].reach(at) }
         out.push(Stretch { at, rate, deep })
     }

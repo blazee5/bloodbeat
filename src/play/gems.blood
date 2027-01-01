@@ -44,11 +44,13 @@ fn App.belongs(a: App, g: Gem) -> bool {
     let falls = p.game.map.lanes > 0
     match g {
         .Health => (!falls || p.album.rig.on) && (a.settings.safe_health || !p.game.map.mods.has(.NoFail)),
-        .Combo => !falls && (a.sorting || p.combo_seen >= 0.5),
+        .Combo => p.names_combo() && (a.sorting || p.combo_seen >= 0.5),
         .Pp => p.game.map.whole is .None,
-        .Keys | .Aim => !falls,
+        .Keys => !falls,
+        .Aim => p.game.map.mode == 0,
+        .Errors | .Unstable | .Tones => p.game.map.mode != CATCH,
         .Rivals => !a.rivals.is_empty(),
-        .Marks => p.game.map.mods.bits != 0,
+        .Marks => !p.game.map.mods.none(),
         _ => true,
     }
 }
@@ -57,7 +59,7 @@ fn App.lines_above(a: App, g: Gem) -> f32 {
     let out: f32 = 0.0
     if g is .Pp { return out }
     if a.settings.pp && a.belongs(.Pp) { out += 1.0 }
-    if g is .Marks && a.settings.unstable { out += 1.0 }
+    if g is .Marks && a.settings.unstable && a.belongs(.Unstable) { out += 1.0 }
     out
 }
 
@@ -73,7 +75,7 @@ fn App.gem_area(a: App, r: Room, g: Gem) -> Area needs { Mac } {
         .Aim => return Area { x: r.w / 2.0 + 180.0, y: r.h - 120.0, w: 100.0, h: 100.0 },
         .Tones => return Area { x: r.w - 84.0, y: r.h / 2.0 - DOTS.to_f32() * (BEAD + 2.0) / 2.0, w: BEAD, h: DOTS.to_f32() * (BEAD + 2.0) - 2.0 },
         .Errors if a.play.game.map.lanes > 0 => {
-            let d = a.play.deck(r, a.settings)
+            let d = a.play.deck(r, a.settings, 0)
             let size = a.settings.error_size.to_f32() * d.unit
             return Area { x: (d.x - BANK * d.unit - 15.0 * size).max(size), y: d.h * 0.3, w: 14.0 * size, h: d.h * 0.4 }
         }
@@ -94,7 +96,10 @@ fn App.gem_area(a: App, r: Room, g: Gem) -> Area needs { Mac } {
                 let wide = a.play.game.map.mods.hexes_wide(MARK_TALL * s.k) / s.k
                 s.area(right - wide, a.line_at() - 9.0 + 20.0 * a.lines_above(g), wide, MARK_TALL)
             }
-            .Keys => if a.worn("inputoverlay-background") is .Some(b) { s.area(s.w - b.h, 320.0, b.h, b.w * 1.05) } else { s.area(s.w - 46.0, 326.0, 44.0, 190.0) },
+            .Keys => {
+                let top = a.play.keys_from(r, (KEY_SPOTS[0] - DASH_EDGE) * s.k) / s.k + DASH_EDGE - 24.0
+                if a.worn("inputoverlay-background") is .Some(b) { s.area(s.w - b.h, 320.0, b.h, b.w * 1.05) } else { s.area(s.w - 46.0, top, 44.0, 190.0) }
+            }
             .Errors => s.area(s.w / 2.0 - 104.0 * size, s.h - 21.0 * size, 208.0 * size, 22.0 * size),
             .Rivals => s.area(0.0, RIVAL.0, RIVAL.2, RIVAL.1 * RIVALS.to_f32()),
             _ => s.area(right - 90.0, a.line_at() - 9.0 + 20.0 * a.lines_above(g), 90.0, 18.0),
@@ -106,7 +111,7 @@ fn App.gem_area(a: App, r: Room, g: Gem) -> Area needs { Mac } {
         .Share => Area { x: r.w - SIDE_GAP - 76.0, y: 60.0, w: 76.0, h: 20.0 },
         .Progress => Area { x: 0.0, y: 0.0, w: r.w, h: 10.0 },
         .Combo => Area { x: SIDE_GAP, y: r.h - 70.0, w: 140.0, h: 52.0 },
-        .Keys => Area { x: r.w - 54.0, y: r.h / 2.0 - 100.0, w: 46.0, h: 200.0 },
+        .Keys => Area { x: r.w - 54.0, y: a.play.keys_from(r, r.h / 2.0 - 100.0), w: 46.0, h: 200.0 },
         .Errors => Area { x: r.w / 2.0 - 130.0 * size, y: r.h - 14.0 - 23.0 * size, w: 260.0 * size, h: 22.0 * size },
         .Rivals => Area { x: 10.0, y: r.h / 2.0 - 150.0, w: 260.0, h: (PLAQUE + PLAQUE_GAP) * BOARD_ROWS.to_f32() },
         .Marks => {
@@ -225,6 +230,8 @@ pub fn Play.judged(p: Play) -> Vec<(str, u64, u32)> {
     let t = p.game.score.tally
     let (blue, green, yellow, red): (u32, u32, u32, u32) = (0xFF66CCFF, 0xFF88B300, 0xFFFFCC22, 0xFFED1121)
     if p.game.map.lanes > 0 { return [("PERFECT", t.perfect, 0xFF99EEFF), ("GREAT", t.great, blue), ("GOOD", t.good, 0xFFB3D944), ("OK", t.ok, green), ("MEH", t.meh, yellow), ("MISS", t.miss, red)] }
+    if p.game.map.mode == TAIKO { return [("GREAT", t.great, blue), ("OK", t.ok, green), ("MISS", t.miss, red)] }
+    if p.game.map.mode == CATCH { return [("GREAT", t.great, blue), ("LARGE DROPLET", t.ticks, blue), ("SMALL DROPLET", t.dots, blue), ("MISS", t.miss, red)] }
     [("GREAT", t.great, blue), ("OK", t.ok, green), ("MEH", t.meh, yellow), ("MISS", t.miss, red)]
 }
 
@@ -249,7 +256,7 @@ fn Play.draw_rank(p: Play, mut c: Paint, box: Area) needs { Mac } {
 pub fn Play.aimed(mut p: Play, e: Event) {
     let i = e.object
     let o = p.game.map.objects[i]
-    if p.game.map.lanes > 0 || o.kind is .Spinner || !(e.verdict is .Great | .Ok | .Meh | .TickHit) || (o.kind is .Slider && (e.whole || e.node != 0)) { return }
+    if p.game.map.mode != 0 || o.kind is .Spinner || !(e.verdict is .Great | .Ok | .Meh | .TickHit) || (o.kind is .Slider && (e.whole || e.node != 0)) { return }
     let r = p.game.map.radius()
     let off = e.cursor.minus(e.place).times(1.0 / r.max(1.0))
     if off.square() > 4.0 { return }

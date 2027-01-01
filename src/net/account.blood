@@ -5,7 +5,6 @@ const USHER: str = "https://bloosu-login.blazee5.workers.dev"
 const OURS: str = "80795"
 const PORT: u16 = 42870
 const SOON: i64 = 3600
-const BOOKS: [str; 2] = ["osu", "mania"]
 
 @derive(std.Json) pub struct Pass { id: str = "", secret: str = "", token: str = "", renew: str = "", until: i64 = 0 }
 
@@ -61,7 +60,7 @@ pub fn read_player(text: str) -> Player fails { std.json.Bad } {
     let land = c.opt_field("country")?
     let books: Vec<Standing> = []
     let all = c.opt_field("statistics_rulesets")?
-    for name in BOOKS {
+    for name in MODE_FILES {
         let one: Option<std.json.Cursor> = if all is .Some(a) { a.opt_field(name)? } else { .None }
         books.push(if one is .Some(b) { read_standing(b)? } else { Standing {} })
     }

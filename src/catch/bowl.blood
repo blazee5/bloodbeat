@@ -1,0 +1,354 @@
+namespace bloosu
+
+@derive(Copy) struct Caught { i: u64, x: f32, y: f32 }
+
+@derive(Copy) struct Spilt { i: u64, at: f64, x: f32, y: f32, lean: f32, burst: bool }
+
+@derive(Copy, Eq) enum Wake { Dash, Rush, Ghost }
+
+@derive(Copy) struct Shade { at: f64, x: f32, faces: f32, mood: u64, wake: Wake }
+
+pub struct Bowl {
+    pile: Vec<Caught> = []
+    spilt: Vec<Spilt> = []
+    shades: Vec<Shade> = []
+    mood: u64 = 0
+    mood_at: f64 = LONG_SINCE
+    rushing: bool = false
+    rushed_at: f64 = LONG_SINCE
+    shaded_at: f64 = LONG_SINCE
+    called_at: f64 = LONG_SINCE
+    tone: u32 = WHITE
+    dice: Noise = Noise {}
+}
+
+@derive(Copy) struct Grove { f: Field, tall: f32, flip: bool }
+
+const FALLS_FROM: f32 = -100.0
+const RIM_AT: f32 = 340.0
+const FIELD_DROP: f32 = 16.0
+const IDLE_MOOD: u64 = 0
+const FAIL_MOOD: u64 = 1
+const KIAI_MOOD: u64 = 2
+const BANANA_PIECE: u64 = 4
+const DROP_PIECE: u64 = 5
+const BANANAS: [u32; 3] = [0xFFFFF000, 0xFFFFC000, 0xFFD6DD1C]
+const ROTTEN: u32 = 0xFFEDD7A3
+const ON_PLATE: f32 = 0.5
+const CROWDED: f32 = 20.0
+const PILE_UP: f32 = 5.0
+const LOST_FOR: f64 = 250.0
+const ROTS_FOR: f64 = 500.0
+const SPILLS: f64 = 750.0
+const WAKE_GAP: f64 = 16.0
+const WAKES: f64 = 800.0
+const GHOSTS: f64 = 1200.0
+const REDDENS: f64 = 180.0
+const CATCHER_PIC: f32 = 0.35
+const CATCHER_TOP: f32 = 16.0
+const CALL_HIGH: f32 = 175.0
+const CALL_STAYS: f64 = 1000.0
+const CATCH_BEAM: f32 = 203.125
+const PULP_FAR: f32 = 0.3
+const PULP: f32 = 0.14
+const PULPS: [(f32, f32, u64); 4] = [(-0.62, 60.0, 3), (-0.56, 0.0, 3), (-0.58, 45.0, 4), (-0.64, 0.0, 4)]
+
+@overflow(wrap)
+fn scramble(seed: u64) -> u64 {
+    let x = seed
+    x = x ^ (x >> 33)
+    x *= 0xff51afd7ed558ccd
+    x = x ^ (x >> 33)
+    x *= 0xc4ceb9fe1a85ec53
+    x ^ (x >> 33)
+}
+
+fn lot(at: f64, series: u64) -> u64 { scramble(((series << 32) | (at.to_i64() & 4294967295).to_u64()) ^ 0x12345678) }
+
+fn luck(at: f64, series: u64) -> f32 { (lot(at, series) & 16777215).to_f32() / 16777216.0 }
+
+fn Object.piece_of(o: Object) -> u64 {
+    match o.kind {
+        .Banana => BANANA_PIECE,
+        .Drop | .Dot => DROP_PIECE,
+        _ => o.number % 4,
+    }
+}
+
+fn Object.tumble(o: Object, at: f64) -> (f32, f32) {
+    let come = at - o.start + o.preempt
+    let (size, turn): (f32, f32) = match o.kind {
+        .Banana => {
+            let part = (come / o.preempt).to_f32()
+            (lerp(0.6 + 1.6 * luck(o.start, 3), 0.6, part), 180.0 * lerp(luck(o.start, 1) * 2.0 - 1.0, luck(o.start, 2) * 2.0 - 1.0, part))
+        }
+        .Drop => (1.0, luck(o.start, 1) * 20.0 + 720.0 * (come / (o.preempt + 2000.0)).to_f32()),
+        .Dot => (0.5, luck(o.start, 1) * 20.0 + 720.0 * (come / (o.preempt + 2000.0)).to_f32()),
+        _ => (1.0, (luck(o.start, 1) - 0.5) * 40.0),
+    }
+    (size, turn / DEGREES)
+}
+
+fn Play.fruit_tone(p: Play, i: u64) -> u32 {
+    let o = p.game.map.objects[i]
+    if o.kind is .Banana { BANANAS[lot(o.start, 0) % 3] } else { p.tones[i].0 }
+}
+
+fn Play.runs(p: Play) -> bool { (p.game.keys & DASHES != 0) != p.game.map.mods.has(.MovingFast) }
+
+fn Play.piles(p: Play) -> bool { !p.game.map.mods.has(.Hidden) && !p.game.map.mods.has(.RottenFruits) }
+
+fn Play.shade_off(mut p: Play, mood: u64, wake: Wake) { p.bowl.shades.push(Shade { at: p.game.now, x: p.game.cursor.x, faces: p.game.faces, mood, wake }) }
+
+fn Play.put_down(mut p: Play, i: u64) {
+    let o = p.game.map.objects[i]
+    let (size, _) = o.tumble(o.start)
+    let near = CROWDED * p.game.map.scale * size
+    let (x, y) = (p.game.fates[i].lean, 0.0f32)
+    loop {
+        let crowded = false
+        for c in p.bowl.pile { if (c.x - x) * (c.x - x) + (c.y - y) * (c.y - y) < near * near { crowded = true } }
+        if !crowded { break }
+        x += p.bowl.dice.next() * near
+        y -= (p.bowl.dice.next() + 1.0) * 2.5
+    }
+    p.bowl.pile.push(Caught { i, x, y })
+}
+
+fn Play.spill(mut p: Play, at: f64, from: u64, x: f32, burst: bool) {
+    let big = p.game.map.catcher_scale()
+    for c in p.bowl.pile[from..] { p.bowl.spilt.push(Spilt { i: c.i, at, x: x + c.x, y: c.y - PILE_UP * big, lean: c.x / big, burst }) }
+    p.bowl.pile = p.bowl.pile.slice(0, from)
+}
+
+fn Play.watch_plate(mut p: Play) {
+    for e in p.game.events {
+        let o = p.game.map.objects[e.object]
+        let hit = e.verdict.landed() || e.verdict is .LargeBonus
+        let rotten = p.game.map.mods.has(.RottenFruits)
+        let x = o.at.x - p.game.fates[e.object].lean
+        if rotten && !hit { p.shade_off(FAIL_MOOD, .Ghost) }
+        if hit && p.piles() {
+            p.put_down(e.object)
+            if o.kind is .Drop | .Dot { p.spill(e.at, p.bowl.pile.len() - 1, x, true) }
+        }
+        let mood = if hit { if p.game.map.pace_at(o.start).kiai { KIAI_MOOD } else { IDLE_MOOD } } else if o.kind is .Banana { p.bowl.mood } else { FAIL_MOOD }
+        if mood != p.bowl.mood {
+            p.bowl.mood = mood
+            p.bowl.mood_at = e.at
+        }
+        if o.last { p.spill(e.at, 0, x, hit || o.kind is .Banana) }
+        if o.kind is .Fruit | .Drop {
+            p.bowl.called_at = e.at
+            p.bowl.tone = p.tones[e.object].0
+        }
+    }
+}
+
+fn Play.settle_plate(mut p: Play) {
+    let now = p.game.now
+    let rushing = p.game.hyped()
+    if rushing != p.bowl.rushing {
+        p.bowl.rushing = rushing
+        p.bowl.rushed_at = now
+        if rushing { p.shade_off(p.bowl.mood, .Ghost) }
+    }
+    if (rushing || p.runs()) && now - p.bowl.shaded_at >= WAKE_GAP {
+        p.bowl.shaded_at = now
+        p.shade_off(p.bowl.mood, if rushing { .Rush } else { .Dash })
+    }
+    p.bowl.shades.retain { s => now - s.at < (if s.wake is .Ghost { GHOSTS } else { WAKES }) }
+    p.bowl.spilt.retain { s => now - s.at < SPILLS }
+}
+
+fn Grove.at(g: Grove, x: f32, y: f32) -> P {
+    let p = g.f.on(P { x, y })
+    if g.flip { P { x: p.x, y: g.tall - p.y } } else { p }
+}
+
+fn Grove.stance(g: Grove, hub: P) -> Option<Stance> { if g.flip { .Some(Stance { at: hub, y: -1.0 }) } else { .None } }
+
+fn Paint.fruit(mut c: Paint, h: Crate, piece: u64, at: P, k: f32, turn: f32, tone: u32, alpha: f32, hyper: bool) {
+    let base = if h.base.is_empty() { [] } else { h.base[piece].clone() }
+    if !base.is_empty() {
+        let size = k * (if piece == DROP_PIECE { 0.8 } else { 1.0 })
+        if hyper { c.picture(base[0], at, size * 1.2, turn, faded(h.rush_fruit, alpha * 0.7), true) }
+        c.picture(base[0], at, size, turn, faded(tone, alpha), false)
+        if !h.over[piece].is_empty() { c.picture(h.over[piece][0], at, size, turn, faded(WHITE, alpha), false) }
+        return
+    }
+    let r = RADIUS * k * (if piece == DROP_PIECE { 0.34 } else { 1.0 })
+    if hyper {
+        c.glow(at, r * 1.1, r * 0.5, faded(h.rush_fruit, alpha * 0.8))
+        c.ring(at, r * 1.16, r * 0.12, faded(h.rush_fruit, alpha))
+    }
+    c.glow(at, r, r * 0.16, faded(0xFF000000, alpha * 0.4))
+    c.frame(Area { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0 }, r, faded(0xFF101014, alpha), faded(WHITE, alpha), r * 0.1)
+    c.disc(at, r * 0.82, faded(tone, alpha))
+    if piece == DROP_PIECE { return }
+    let ink = faded(WHITE, alpha * 0.9)
+    if piece == BANANA_PIECE {
+        c.disc(at.plus(P { y: -r * 0.58 }.rotated(turn)), r * PULP * 0.5, ink)
+        c.bar(at, turn + std.f32.PI / 2.0, -r * 0.3, r * 0.75, r * PULP * 1.6, ink)
+        return
+    }
+    let (top, first, n) = PULPS[piece]
+    c.disc(at.plus(P { y: r * top }.rotated(turn)), r * PULP * 0.5, ink)
+    for i in 0..n { c.disc(at.plus(P { y: r * PULP_FAR }.rotated(turn - (first + 360.0 * i.to_f32() / n.to_f32()) / DEGREES)), r * PULP, ink) }
+}
+
+fn Play.draw_falling(p: Play, mut c: Paint, h: Crate, g: Grove, i: u64, at: f64) {
+    let o = p.game.map.objects[i]
+    let f = p.game.fates[i]
+    let m = p.game.map.mods
+    let rotten = m.has(.RottenFruits)
+    let done = !(f.head is .None)
+    let hit = f.head.landed() || f.head is .LargeBonus
+    if done && hit && !rotten { return }
+    let (size, turn) = o.tumble(at)
+    let tone = p.fruit_tone(i)
+    let alpha: f32 = if done && !rotten { 1.0 - part_of(at, f.head_at, LOST_FOR) } else { 1.0 }
+    if rotten {
+        let gone = (at - f.head_at) / ROTS_FOR
+        if done && gone >= 1.0 { return }
+        tone = blend(tone, if done && !hit { RUSH_RED } else { ROTTEN })
+        if done {
+            let sprung = eased(25, gone.max(0.0)).to_f32()
+            size *= 1.0 + 0.5 * sprung
+            turn += (luck(o.start, 4) * 100.0 - 50.0) * sprung / DEGREES
+        }
+    }
+    if m.has(.Hidden) { alpha *= 1.0 - part_of(at, o.start - o.preempt * 0.6, o.preempt * 0.16) }
+    if alpha <= 0.0 { return }
+    let hub = g.at(o.at.x, RIM_AT - (RIM_AT - FALLS_FROM) * ((o.start - at) / o.preempt).to_f32())
+    let (veil, slide) = (c.veil, c.slide)
+    c.warp = g.stance(hub)
+    if p.fall > 0.0 {
+        p.topple(mut c, i, hub, c.room.h / TALLEST, veil)
+        if g.flip { if c.warp is .Some(s) { c.warp = .Some(Stance { y: -s.y, ..s }) } }
+    }
+    c.fruit(h, o.piece_of(), hub, p.game.map.scale * g.f.k * size, turn, tone, alpha, o.hyper is .Some(_))
+    c.warp = .None
+    c.veil = veil
+    c.slide = slide
+}
+
+fn blend(a: u32, b: u32) -> u32 {
+    let out: u32 = 0xFF000000
+    for s in [0u32, 8, 16] { out |= (((a >> s) & 255) * ((b >> s) & 255) / 255) << s }
+    out
+}
+
+fn Play.draw_settled(p: Play, mut c: Paint, h: Crate, g: Grove, i: u64, x: f32, y: f32, alpha: f32) {
+    let o = p.game.map.objects[i]
+    let (size, turn) = o.tumble(o.start)
+    let hub = g.at(x, RIM_AT + y)
+    c.warp = g.stance(hub)
+    c.fruit(h, o.piece_of(), hub, p.game.map.scale * g.f.k * size * ON_PLATE, turn, p.fruit_tone(i), alpha, o.hyper is .Some(_))
+    c.warp = .None
+}
+
+fn Play.draw_spilt(p: Play, mut c: Paint, h: Crate, g: Grove, s: Spilt, at: f64) {
+    let gone = (at - s.at).max(0.0)
+    if gone >= SPILLS { return }
+    let (x, y): (f32, f32) = if s.burst {
+        let up = -50.0 * eased(16, (gone / 250.0).min(1.0)).to_f32()
+        (s.x + s.lean * 6.0 * (gone / 1000.0).to_f32(), s.y + up + 100.0 * eased(15, ((gone - 250.0) / 500.0).clamp(0.0, 1.0)).to_f32())
+    } else { (s.x, s.y + 75.0 * eased(15, gone / SPILLS).to_f32()) }
+    p.draw_settled(mut c, h, g, s.i, x, y, 1.0 - (gone / SPILLS).to_f32())
+}
+
+fn Play.draw_body(p: Play, mut c: Paint, h: Crate, l: Look, g: Grove, s: Shade, tone: u32, size: f32, up: f32, at: f64) {
+    let hub = g.at(s.x, RIM_AT - up)
+    let big = p.game.map.catcher_scale() * g.f.k * size
+    let add = s.wake is .Rush | .Ghost
+    c.warp = g.stance(hub)
+    let frames = h.mood(s.mood)
+    if !frames.is_empty() {
+        let pic = l.frame(frames, at - p.bowl.mood_at)
+        let k = CATCHER_PIC * big
+        c.sprite(pic.id, P { x: hub.x, y: hub.y + (pic.h / 2.0 - CATCHER_TOP) * k }, P { x: if s.faces < 0.0 { -pic.w * k } else { pic.w * k }, y: pic.h * k }, 0.0, tone, add, 0.0, 0.0)
+        c.warp = .None
+        return
+    }
+    let w = CATCHER * CAUGHT * big
+    let tall = 7.0 * big
+    let ink = if s.mood == FAIL_MOOD { blend(tone, BAD) & 0xFFFFFF | (tone & 0xFF000000) } else { tone }
+    c.plate(Area { x: hub.x - w / 2.0, y: hub.y, w, h: tall }, tall / 2.0, ink)
+    c.frame(Area { x: hub.x - w * 0.3, y: hub.y + tall * 1.5, w: w * 0.6, h: w * 0.34 }, w * 0.1, faded(mixed(ink, 0xFF101014, 0.8) | 0xFF000000, (tone >> 24).to_f32() / 255.0 * 0.9), ink, 2.5 * big)
+    c.chevron(P { x: hub.x, y: hub.y + tall * 1.5 + w * 0.17 }, w * 0.09, 3.0 * big, if s.faces < 0.0 { std.f32.PI } else { 0.0 }, ink)
+    c.warp = .None
+}
+
+fn Play.draw_wakes(p: Play, mut c: Paint, h: Crate, l: Look, g: Grove, at: f64) {
+    for s in p.bowl.shades {
+        let gone = at - s.at
+        if s.wake is .Ghost {
+            let part = part_of(gone, 0.0, GHOSTS)
+            p.draw_body(mut c, h, l, g, s, faded(h.rush_ghost, 1.0 - part), 0.95 + 0.25 * part * part, 10.0 * part * part, s.at)
+        } else { p.draw_body(mut c, h, l, g, s, faded(if s.wake is .Rush { h.rush } else { WHITE }, 0.4 * (1.0 - dart(part_of(gone, 0.0, WAKES)))), 1.0, 0.0, s.at) }
+    }
+}
+
+fn Play.draw_sparks(p: Play, mut c: Paint, g: Grove, at: f64) {
+    let m = p.game.map
+    let i = p.game.next
+    let edge = m.catch_width() / 2.0
+    while i > 0 && at - m.objects[i - 1].start < FLASH {
+        i -= 1
+        let f = p.game.fates[i]
+        if !(f.head.landed() || f.head is .LargeBonus) { continue }
+        let left = 1.0 - part_of(at, f.head_at, FLASH)
+        let whole = m.objects[i].kind is .Fruit | .Banana
+        let (w, tall): (f32, f32) = ((if whole { 34.0 } else { 14.0 }) * m.scale * 2.0 * g.f.k, (if whole { 90.0 } else { 45.0 }) * (1.5 - 0.5 * left) * g.f.k)
+        let hub = g.at(p.game.cursor.x + f.lean.clamp(-edge, edge), RIM_AT)
+        c.warp = g.stance(hub)
+        c.ramp(Area { x: hub.x - w / 2.0, y: hub.y - tall, w, h: tall }, w / 2.0, faded(p.fruit_tone(i), 0.0), faded(p.fruit_tone(i), 0.55 * left * left), false, 0.0)
+        c.warp = .None
+    }
+}
+
+fn Play.draw_count(p: Play, mut c: Paint, l: Look, g: Grove, at: f64) needs { Mac } {
+    let since = at - p.bowl.called_at
+    let lost = p.game.score.combo == 0
+    let alpha = if lost { 1.0 - part_of(since, 0.0, 400.0) } else { 1.0 - part_of(since, CALL_STAYS, 300.0) }
+    if alpha <= 0.0 { return }
+    let text = "${if lost { p.combo_seen.round().to_u64() } else { p.game.score.combo }}"
+    let place = g.at(p.game.cursor.x, RIM_AT - CALL_HIGH)
+    let part = part_of(since, 0.0, 400.0)
+    let pop: f32 = if lost { 1.0 } else if since < 250.0 { 1.5 - 0.7 * out_quad(part_of(since, 0.0, 250.0)) } else { 1.0 + 0.1 * part_of(since, 250.0, 60.0) - 0.1 * part_of(since, 310.0, 30.0) }
+    for (size, tone) in [(1.5 + 0.4 * out_quad(part), faded(p.bowl.tone, if lost { 0.0 } else { alpha * 0.65 * (1.0 - part) })), (pop, faded(WHITE, alpha))] {
+        if tone >> 24 == 0 { continue }
+        if l.combo.is_empty() { c.write(text, place, 34.0 * g.f.k * size, .Round, tone, 0.5) } else { c.figures(l.combo, text, l.combo_lap, place, 0.8 * g.f.k * size, 0.5, tone) }
+    }
+}
+
+fn Play.draw_plate(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f64) needs { Mac } {
+    let game = p.game
+    let h = p.album.crate
+    let g = Grove { f, tall: c.room.h, flip: game.map.mods.has(.FloatingFruits) }
+    let x = game.cursor.x
+    for one in p.bowl.spilt { p.draw_spilt(mut c, h, g, one, at) }
+    c.veil = p.ghost
+    for one in p.bowl.pile { p.draw_settled(mut c, h, g, one.i, x + one.x, one.y - PILE_UP * game.map.catcher_scale(), 1.0) }
+    c.veil = 1.0
+    let until = game.next
+    while until < game.map.objects.len() && game.map.objects[until].start - game.map.objects[until].preempt <= at { until += 1 }
+    let from = game.next
+    while from > 0 && at - game.map.objects[from - 1].start < ROTS_FOR { from -= 1 }
+    while until > from {
+        until -= 1
+        p.draw_falling(mut c, h, g, until, at)
+    }
+    c.veil = p.ghost
+    let red = dart(part_of(at, p.bowl.rushed_at, REDDENS))
+    p.draw_body(mut c, h, l, g, Shade { at, x, faces: game.faces, mood: p.bowl.mood, wake: .Dash }, mixed(WHITE, h.rush, if p.bowl.rushing { red } else { 1.0 - red }), 1.0, 0.0, at)
+    if s.bursts && !game.map.mods.has(.RottenFruits) { p.draw_sparks(mut c, g, at) }
+    p.draw_wakes(mut c, h, l, g, at)
+    c.veil = p.ghost * p.dash_seen(s, at)
+    if s.combo { p.draw_count(mut c, l, g, at) }
+    c.veil = 1.0
+    if game.map.mods.has(.Flashlight) { c.torch(g.at(x, RIM_AT), p.beam / BEAM * CATCH_BEAM * c.room.h / TALLEST, 0.0) }
+}
+
+fn Play.names_combo(p: Play) -> bool { p.game.map.lanes == 0 && p.game.map.mode != CATCH }

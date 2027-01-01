@@ -32,6 +32,8 @@ fn Hand.between(h: Hand, from: P, to: P, start: f64, by: f64, at: f64) -> P {
 pub fn Beatmap.perform(m: Beatmap) -> Reel {
     if m.objects.is_empty() { return Reel { frames: [] } }
     if m.lanes > 0 { return m.perform_lanes() }
+    if m.mode == TAIKO { return m.perform_drum() }
+    if m.mode == CATCH { return m.perform_plate() }
     let h = Hand { at: m.objects[0].start - m.preempt - 1000.0 }
     h.put(h.at, CENTRE, false)
     for i in 0..m.objects.len() {

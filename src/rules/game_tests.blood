@@ -249,6 +249,22 @@ test "mods that contradict each other switch each other off" {
     assert Mods.named("HDZZ") is .None
 }
 
+test "Hidden and Flashlight go together everywhere but in mania" {
+    let m = Mods {}.toggled(.Hidden)
+    for mode in [0u64, TAIKO, CATCH] { assert m.picked(.Flashlight, mode).names() == "HDFL" }
+    assert m.picked(.Flashlight, MANIA).names() == "FL" && Mods {}.toggled(.Flashlight).picked(.Hidden, MANIA).names() == "HD"
+}
+
+test "settings of a mod that another mode does not have are left out" {
+    let m = Mods {}.toggled(.Flashlight).toggled(.Perfect).with(FL_SIZE, 1.5).with(FL_WIDE, 2.5).with(PF_WHOLE, 1.0)
+    assert m.kept(MANIA).json() == "[{\"acronym\":\"PF\",\"settings\":{\"require_perfect_hits\":true}},{\"acronym\":\"FL\",\"settings\":{\"size_multiplier\":2.5}}]"
+    assert m.kept(TAIKO).json() == "[{\"acronym\":\"PF\"},{\"acronym\":\"FL\",\"settings\":{\"size_multiplier\":1.5}}]"
+    for mode in [MANIA, TAIKO] {
+        let back = Mods.told(std.json.Cursor.new(std.bytes.of_str(m.kept(mode).json())))? ?? Mods {}
+        assert back.kept(mode) == m.kept(mode)
+    }
+}
+
 test "hard rock turns the map upside down and makes it harder" {
     let m = Beatmap.modded("$HEAD$SLIDER\n", Mods {}.toggled(.HardRock))?
     assert m.objects[0].at == at(100.0, 284.0) && m.objects[0].tip == at(300.0, 284.0)
@@ -437,8 +453,8 @@ test "an osu! score without mods can be opened" {
 
 test "mod keys work by place or as in osu!stable" {
     let (q, d, k) = (12u32, 2u32, 40u32)
-    assert keyed_mods(0, q, false) == [0u64] && MODS[keyed_mods(0, d, false)[0]].short == "PF" && MODS[keyed_mods(0, k, false)[0]].short == "FL"
-    assert [MODS[i].short.clone() for i in keyed_mods(1, d, false)] == ["DT", "NC"] && keyed_mods(1, k, false).is_empty()
+    assert keyed_mods(0, 0, q) == [0u64] && MODS[keyed_mods(0, 0, d)[0]].short == "PF" && MODS[keyed_mods(0, 0, k)[0]].short == "FL" && MODS[keyed_mods(0, MANIA, k)[0]].short == "CO"
+    assert [MODS[i].short.clone() for i in keyed_mods(1, 0, d)] == ["DT", "NC"] && keyed_mods(1, 0, k).is_empty()
     for i in 0..MODS.len() { assert MODS[i].id.place() == i && i >= PACKS[pack_of(i)].first && i < PACKS[pack_of(i)].last }
 }
 

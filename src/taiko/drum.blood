@@ -1,0 +1,386 @@
+namespace bloosu
+
+pub const TAIKO: u64 = 1
+pub const DONS: u8 = 5
+pub const KATS: u8 = 10
+const DRUM_KEYS: [u8; 4] = [2, 8, 1, 4]
+const DRUM_PULL: f32 = 1.4
+const SWELL_BEATS: f32 = 1.65
+const TWO_HANDS: f64 = 30.0
+const ROLL_LINGERS: f64 = 100.0
+const PASS_MARK: f64 = 0.5
+const KEY_UP: f64 = 50.0
+const SWELL_STEP: f64 = 50.0
+const DRUM_FAR: f64 = 1000.0
+
+fn Beatmap.tick_gap(m: Beatmap, at: f64) -> f64 { m.beat_of(at).length / (if m.tick_rate == 3.0 { 3.0 } else { 4.0 }) }
+
+fn Beatmap.settle_scroll(mut m: Beatmap) {
+    let marks: Vec<(f64, f64)> = []
+    let kiai = false
+    for p in m.paces {
+        if p.kiai == kiai { continue }
+        kiai = p.kiai
+        marks.push((p.at, 1.0))
+    }
+    let (last, turns): (f64, Vec<f64>) = (1.0, [])
+    for o in m.objects {
+        if !(o.kind is .Slider) { continue }
+        let rate = m.pace_at(o.start).rate
+        if rate == last { continue }
+        last = rate
+        marks = [k for k in marks if k.0 != o.start]
+        marks.push((o.start, rate))
+        turns.push(o.start)
+    }
+    marks.sort_by { a, b => order(a.0, b.0) }
+    for at in turns {
+        let p = m.pace_at(at)
+        if p.at == at && !m.paces.is_empty() { continue }
+        p.at = at
+        m.paces.push(p)
+        m.paces.sort_by { a, b => order(a.at, b.at) }
+    }
+    let (k, scroll): (u64, f64) = (0, 1.0)
+    for p in mut m.paces {
+        while k < marks.len() && marks[k].0 <= p.at {
+            scroll = marks[k].1
+            k += 1
+        }
+        p.scroll = scroll
+    }
+}
+
+fn Beatmap.drum(m: Beatmap, o: Object, start: f64, node: u64) -> Object {
+    let sound = o.sounds[node]
+    let strong = sound & 4 != 0
+    Object { kind: .Drum, start, end: start, at: CENTRE, tip: CENTRE, sounds: [sound], banks: [o.banks[node]], custom: o.custom, preempt: m.preempt, rim: sound & 10 != 0, strong, parts: if strong { [Part { stop: .Tail, at: start, place: CENTRE, along: 1.0 }] } else { [] } }
+}
+
+fn Beatmap.drum_slider(m: Beatmap, o: Object, mut out: Vec<Object>) {
+    let pull = DRUM_PULL.to_f64()
+    let beat = m.beat_of(o.start).length
+    let length = beat * ((100.0 / m.pace_at(o.start).rate).to_f32().clamp(10.0, 10000.0).to_f64() / 100.0)
+    let spans = o.spans.to_f64()
+    let far = o.asked * pull
+    far *= spans
+    let speed = 100.0 * (m.multiplier * pull) / m.tick_rate * m.tick_rate
+    let time = (far / speed * length).trunc()
+    if m.cast {
+        let swift = speed * (1000.0 / length)
+        if m.version >= 8 { length = beat }
+        let gap = (length / m.tick_rate).min(time / spans)
+        if gap > 0.0 && far / swift * 1000.0 < 2.0 * length {
+            let (at, node): (f64, u64) = (o.start, 0)
+            while at <= o.start + time + gap / 8.0 {
+                out.push(m.drum(o, at, node))
+                node = (node + 1) % o.sounds.len()
+                at += gap
+            }
+            return
+        }
+    }
+    let end = o.start + time
+    let gap = m.tick_gap(o.start)
+    let (at, parts): (f64, Vec<Part>) = (o.start, [])
+    while at < end + gap / 2.0 {
+        parts.push(Part { stop: .Tick, at, place: CENTRE, along: if time > 0.0 { (at - o.start) / time } else { 0.0 } })
+        at += gap
+    }
+    out.push(Object { kind: .Roll, start: o.start, end, at: CENTRE, tip: CENTRE, sounds: [o.sound], banks: [o.banks[0]], custom: o.custom, preempt: m.preempt, strong: o.sound & 4 != 0, parts })
+}
+
+fn Beatmap.drum_up(mut m: Beatmap) {
+    if m.cast { m.settle_scroll() }
+    let out: Vec<Object> = []
+    for o in m.objects {
+        match o.kind {
+            .Slider => m.drum_slider(o, mut out),
+            .Spinner => {
+                let hits = (o.end - o.start) / 1000.0 * (ranged(m.own.hard.to_f64(), 3.0, 5.0, 7.5) * SWELL_BEATS.to_f64())
+                out.push(Object { kind: .Swell, start: o.start, end: o.end, at: CENTRE, tip: CENTRE, sounds: [o.sound], banks: [o.banks[0]], custom: o.custom, preempt: m.preempt, turns: hits.max(1.0).to_u64() })
+            }
+            _ => out.push(m.drum(o, o.start, 0)),
+        }
+    }
+    m.objects = move out
+    if m.mods.has(.SimplifiedRhythm) { m.simplify() }
+    if m.mods.has(.Random) {
+        let dice = Dice.of(m.mods.dials[RD_SEED].to_i64())
+        for o in mut m.objects { if o.kind is .Drum { o.rim = dice.roll() * 2.0 >= 1.0 } }
+    }
+    if m.mods.has(.Swap) { for o in mut m.objects { if o.kind is .Drum { o.rim = !o.rim } } }
+}
+
+fn Beatmap.simplify(mut m: Beatmap) {
+    let hits = [i for i in 0..m.objects.len() if m.objects[i].kind is .Drum]
+    let gone: Vec<bool> = Vec.filled(m.objects.len(), false)
+    for (twist, base, to) in [(SR_EIGHTH, 8.0f64, 4.0f64), (SR_SIXTH, 6.0, 4.0), (SR_THIRD, 3.0, 2.0)] {
+        if !m.mods.on(twist) { continue }
+        let (from, inside): (u64, bool) = (0, false)
+        for i in 1..hits.len() + 1 {
+            let same = false
+            if i < hits.len() {
+                let (a, b) = (m.objects[hits[i - 1]].start, m.objects[hits[i]].start)
+                same = m.snap_of(m.beat_of(a).at + (b - a)).0 == base
+            }
+            if same {
+                if !inside { from = i - 1 }
+                inside = true
+                continue
+            }
+            if !inside { continue }
+            inside = false
+            for j in from..i {
+                let k = j - from
+                if base == 8.0 {
+                    if k % 2 == 1 { gone[hits[j]] = true }
+                } else if k % 3 == 1 { gone[hits[j]] = true } else if k % 3 == 2 {
+                    let at = m.objects[hits[j - 2]].start + m.beat_of(m.objects[hits[j]].start).length / to
+                    m.objects[hits[j]].start = at
+                    m.objects[hits[j]].end = at
+                }
+            }
+        }
+    }
+    m.objects = [m.objects[i].clone() for i in 0..m.objects.len() if !gone[i]]
+    m.objects.sort_by { a, b => order(a.start, b.start) }
+}
+
+pub fn Windows.drum(hard: f32) -> Windows {
+    let level = hard.to_f64()
+    let ok = ranged(level, 120.0, 80.0, 50.0).floor() - 0.5
+    Windows { great: ranged(level, 50.0, 35.0, 20.0).floor() - 0.5, ok, meh: ok, miss: ranged(level, 135.0, 95.0, 70.0).floor() - 0.5 }
+}
+
+fn Game.suits(g: Game, i: u64, key: u8) -> bool { g.map.mods.has(.Relax) || (key & KATS != 0) == g.map.objects[i].rim }
+
+fn Game.first_open(g: Game) -> Option<u64> {
+    for i in g.next..g.fates.len() { if !g.fates[i].done && g.fates[i].head is .None { return .Some(i) } }
+    .None
+}
+
+fn Game.admits_drum(mut g: Game, key: u8) -> bool {
+    if g.quiet.is_empty() || g.idle() { return true }
+    if g.first_open() is .Some(i) { if g.map.objects[i].strong && g.map.objects[i].kind is .Drum { return true } }
+    let same = g.last & (if key & KATS != 0 { KATS } else { DONS })
+    if same == 0 || same == key {
+        g.last = g.last | key
+        return true
+    }
+    g.scolded = g.now
+    false
+}
+
+fn Game.beat(mut g: Game, key: u8) {
+    let pair = if key & KATS != 0 { KATS } else { DONS }
+    let both = g.beaten & (pair - key) != 0 && g.now - g.beaten_at <= TWO_HANDS
+    g.beaten = key
+    g.beaten_at = g.now
+    g.events.push(Event { at: g.now, object: std.num.min(g.next, g.fates.len() - 1), verdict: .None, place: CENTRE, node: key.to_u64(), whole: both })
+    let i = std.num.min(g.next, g.struck)
+    while i < g.fates.len() && g.map.objects[i].start - g.now <= DRUM_FAR {
+        let taken = match g.map.objects[i].kind {
+            .Drum => g.beat_drum(i, key),
+            .Roll => g.beat_roll(i),
+            _ => g.beat_swell(i, key),
+        }
+        if taken { return }
+        i += 1
+    }
+}
+
+fn Game.beat_drum(mut g: Game, i: u64, key: u8) -> bool {
+    let f = g.fates[i]
+    if !(f.head is .None) {
+        if !f.done && f.key != 0 && g.suits(i, key) && (g.now - f.head_at).abs() <= TWO_HANDS {
+            g.fates[i].parts[0] = .LargeBonus
+            g.finish_note(i)
+            g.reward(i, .LargeBonus, 7, 1)
+            return true
+        }
+        return f.tapped_at == g.now
+    }
+    if f.tapped_at == g.now { return true }
+    g.fates[i].tapped_at = g.now
+    let verdict = g.windows.judge(g.now - g.map.objects[i].start)
+    if verdict is .None { return false }
+    g.struck = i
+    g.strike_drum(i, if g.suits(i, key) { verdict } else { .Miss }, key)
+    true
+}
+
+fn Game.beat_roll(mut g: Game, i: u64) -> bool {
+    if g.fates[i].done || g.now > g.map.objects[i].end + ROLL_LINGERS { return false }
+    let reach = g.map.tick_gap(g.map.objects[i].start) / 2.0
+    let k = g.map.objects[i].parts.len()
+    while k > 0 {
+        k -= 1
+        if !(g.fates[i].parts[k] is .None) || (g.now - g.map.objects[i].parts[k].at).abs() > reach { continue }
+        g.fates[i].parts[k] = .SmallBonus
+        g.fates[i].head_at = g.now
+        g.reward(i, .SmallBonus, 1, k + 1)
+        if g.map.objects[i].strong { g.reward(i, .LargeBonus, 3, k + 1) }
+        return true
+    }
+    false
+}
+
+fn Game.beat_swell(mut g: Game, i: u64, key: u8) -> bool {
+    if g.now < g.map.objects[i].start || g.fates[i].done { return false }
+    let side: u8 = if key & KATS != 0 { KATS } else { DONS }
+    if g.fates[i].held == side && !g.map.mods.has(.Relax) { return false }
+    if g.fates[i].tapped_at == g.now { return true }
+    g.fates[i].held = side
+    g.fates[i].tapped_at = g.now
+    g.fates[i].spin.laps += 1
+    if g.fates[i].spin.laps == g.map.objects[i].turns {
+        g.fates[i].head = .Great
+        g.fates[i].head_at = g.now
+        g.finish_note(i)
+        g.reward(i, .LargeBonus, 1, 0)
+    }
+    true
+}
+
+fn Game.reward(mut g: Game, i: u64, verdict: Verdict, times: u64, node: u64) {
+    g.score.pay(verdict, times)
+    g.life.push(Breath { at: g.now, level: g.health.level.to_f32() })
+    g.events.push(Event { at: g.now, object: i, verdict, place: CENTRE, node })
+}
+
+fn Game.strike_drum(mut g: Game, i: u64, verdict: Verdict, key: u8) {
+    g.fates[i].head = verdict
+    g.fates[i].head_at = g.now
+    g.fates[i].key = key
+    if !verdict.landed() && g.map.objects[i].strong { g.fates[i].parts[0] = .TailMiss }
+    if !verdict.landed() || !g.map.objects[i].strong { g.finish_note(i) }
+    g.score.add(verdict)
+    g.feel_drum(verdict)
+    g.events.push(Event { at: g.now, object: i, verdict, place: CENTRE, offset: g.now - g.map.objects[i].start })
+    if g.map.mods.has(.AdaptiveSpeed) { g.adapt(i, verdict.landed()) }
+}
+
+fn Game.feel_drum(mut g: Game, verdict: Verdict) {
+    if g.health.failed { return }
+    let gain: f64 = match verdict {
+        .Great => 3.0 * g.health.gain,
+        .Ok => 1.1 * g.health.gain,
+        .Miss => -g.health.rate,
+        _ => -0.65 * g.health.rate,
+    }
+    g.health.level = (g.health.level + gain).clamp(0.0, 1.0)
+    g.life.push(Breath { at: g.now, level: g.health.level.to_f32() })
+    if g.forbids(verdict) { g.health.end(g.map.mods, true) }
+}
+
+fn Game.tick_drum(mut g: Game, i: u64) {
+    match g.map.objects[i].kind {
+        .Drum => {
+            if g.fates[i].head is .None {
+                if g.now - g.map.objects[i].start > g.windows.ok { g.strike_drum(i, .Miss, 0) }
+            } else if g.now - g.fates[i].head_at > TWO_HANDS {
+                g.fates[i].parts[0] = .TailMiss
+                g.finish_note(i)
+            }
+        }
+        .Roll => {
+            let o = g.map.objects[i]
+            let reach = if o.parts.is_empty() { o.end } else { o.parts[o.parts.len() - 1].at + g.map.tick_gap(o.start) / 2.0 }
+            if g.now < o.end || g.now <= reach.min(o.end + ROLL_LINGERS) { return }
+            g.fates[i].head = .Great
+            g.finish_note(i)
+        }
+        _ => {
+            if g.now < g.map.objects[i].end { return }
+            g.fates[i].head = .Miss
+            g.fates[i].head_at = g.now
+            g.finish_note(i)
+            g.feel_drum(.TailMiss)
+        }
+    }
+}
+
+fn Game.step_drum(mut g: Game, now: f64, keys: u8) {
+    let (before, was) = (g.now, g.keys)
+    g.now = now
+    g.keys = was & keys
+    if g.last != 0 && g.idle() { g.last = 0 }
+    let from = std.num.min(g.next, g.struck)
+    for i in from..g.fates.len() {
+        if g.map.objects[i].start - now > DRUM_FAR { break }
+        if g.fates[i].key & g.keys == 0 { g.fates[i].key = 0 }
+    }
+    for key in DRUM_KEYS {
+        if keys & key == 0 || g.keys & key != 0 { continue }
+        g.keys = g.keys | key
+        if g.admits_drum(key) { g.beat(key) }
+    }
+    g.set_rate(now - before)
+    g.seen = now
+    let i = g.next
+    while i < g.fates.len() && g.map.objects[i].start - now <= g.windows.miss {
+        if !g.fates[i].done { g.tick_drum(i) }
+        i += 1
+    }
+    while g.next < g.fates.len() && g.fates[g.next].done { g.next += 1 }
+    if g.finished() && g.health.level < PASS_MARK { g.health.end(g.map.mods, true) }
+}
+
+fn Health.drum(m: Beatmap) -> Health {
+    let hits: u64 = 0
+    for o in m.objects { if o.kind is .Drum { hits += 1 } }
+    let drain = m.drain.to_f64()
+    Health { level: if hits == 0 { 1.0 } else { 0.0 }, gain: 1.0 / (3.0 * std.num.max(hits, 1).to_f64() * ranged(drain, 0.5, 0.75, 0.98)), rate: ranged(drain, 0.0018, 0.0075, 0.012) }
+}
+
+fn Score.drum_full(mut s: Score, m: Beatmap) {
+    for o in m.objects {
+        match o.kind {
+            .Drum => {
+                s.add(.Great)
+                if o.strong { s.pay(.LargeBonus, 7) }
+            }
+            .Roll => {
+                for _ in o.parts {
+                    s.pay(.SmallBonus, 1)
+                    if o.strong { s.pay(.LargeBonus, 3) }
+                }
+            }
+            _ => s.pay(.LargeBonus, 1),
+        }
+    }
+}
+
+fn Beatmap.perform_drum(m: Beatmap) -> Reel {
+    let frames: Vec<Frame> = [Frame { at: m.objects[0].start - LATEST, spot: CENTRE, keys: 0 }]
+    let left = true
+    for i in 0..m.objects.len() {
+        let o = m.objects[i]
+        match o.kind {
+            .Drum => {
+                let pair = if o.rim { KATS } else { DONS }
+                frames.push(Frame { at: o.start, spot: CENTRE, keys: if o.strong { pair } else if left { pair & 3 } else { pair & 12 } })
+            }
+            .Roll => {
+                for p in o.parts {
+                    frames.push(Frame { at: p.at, spot: CENTRE, keys: if left { 1 } else { 4 } })
+                    left = !left
+                }
+            }
+            _ => {
+                let step = SWELL_STEP.min((o.end - o.start) / o.turns.to_f64())
+                for k in 0..o.turns {
+                    let at = o.start + k.to_f64() * step
+                    if at >= o.end { break }
+                    frames.push(Frame { at, spot: CENTRE, keys: [1u8, 2, 4, 8][k % 4] })
+                }
+            }
+        }
+        let gap = if i + 1 < m.objects.len() { m.objects[i + 1].start - o.end } else { std.f64.INFINITY }
+        frames.push(Frame { at: o.end.max(frames[frames.len() - 1].at) + (if gap > KEY_UP { KEY_UP } else { gap.max(0.0) * 0.9 }), spot: CENTRE, keys: 0 })
+        left = !left
+    }
+    frames.sort_by { a, b => order(a.at, b.at) }
+    Reel { frames }
+}

@@ -1,0 +1,326 @@
+namespace bloosu
+
+pub const CATCH: u64 = 2
+pub const DASHES: u8 = 1
+pub const GOES_LEFT: u8 = 2
+pub const GOES_RIGHT: u8 = 4
+pub const CATCHER: f32 = 106.75
+const CAUGHT: f32 = 0.8
+const FIELD_WIDE: f32 = 512.0
+const FRUIT_SEED: u32 = 1337
+const TINY_LEAST: i64 = 80
+const QUARTER_FRAME: f64 = 1000.0 / 60.0 / 4.0
+const HYPER_FRAME: f64 = 1000.0 / 60.0
+const WALKS: f64 = 0.5
+const RUNS: f64 = 1.0
+const ROTTEN_EDGE: f32 = 206.0
+
+@derive(Copy) pub struct Hyper { speed: f64 = 1.0, way: f32 = 0.0, to: f32 = 0.0, at: f64 = -1000000.0 }
+
+pub fn Beatmap.catcher_scale(m: Beatmap) -> f32 { m.scale * 2.0 }
+
+pub fn Beatmap.catch_width(m: Beatmap) -> f32 { CATCHER * m.catcher_scale() * CAUGHT }
+
+fn in_field(x: f32) -> f32 { x.clamp(0.0, FIELD_WIDE) }
+
+fn Object.piece(o: Object, kind: Kind, at: f64, x: f32, i: u64) -> Object {
+    let place = P { x, y: 0.0 }
+    Object { kind, start: at, end: at, at: place, tip: place, number: i, colour: i + 1, custom: o.custom, sounds: [o.sounds[0]], banks: [o.banks[0]] }
+}
+
+fn nudged(x: f32, rest: f64, mut dice: Lottery) -> f32 {
+    let right = dice.flip()
+    let by = (dice.roll() * rest.max(0.0)).trunc().to_f32().min(20.0)
+    if right { if x + by <= FIELD_WIDE { x + by } else { x - by } } else if x - by >= 0.0 { x - by } else { x + by }
+}
+
+fn leant(x: f32, by: f32) -> f32 {
+    if by > 0.0 { return if x + by < FIELD_WIDE { x + by } else { x } }
+    if x + by > 0.0 { x + by } else { x }
+}
+
+@derive(Copy) struct Shove { x: Option<f32> = .None, at: f64 = 0.0 }
+
+fn Shove.push_off(mut s: Shove, o: Object, mut dice: Lottery) -> f32 {
+    let x = o.at.x
+    let last = s.x ?? 0.0
+    let passed = (o.start - s.at).to_i64()
+    if last == 0.0 || passed > 1000 {
+        s.x = .Some(x)
+        s.at = o.start
+        return x
+    }
+    let by = x - last
+    if by == 0.0 { return nudged(x, passed.to_f64() / 4.0, mut dice) }
+    let out = if by.abs() < (passed / 3).to_f32() { leant(x, by) } else { x }
+    s.x = .Some(out)
+    s.at = o.start
+    out
+}
+
+fn Beatmap.pour(m: Beatmap, i: u64, mut dice: Lottery, mut out: Vec<Object>) {
+    let o = m.objects[i]
+    let rate = m.pace_at(o.start).rate
+    let beat = m.beat_of(o.start).length
+    let speed = 100.0 * m.multiplier / (beat * ((100.0 / rate).to_f32().clamp(10.0, 1000.0).to_f64() / 100.0))
+    let length = o.curve.distance()
+    let gap = (speed * beat / m.tick_rate * (if m.version < 8 { 1.0 / rate } else { 1.0 })).clamp(0.0, length.min(100000.0))
+    let limit = length.min(100000.0)
+    let spans = o.spans.to_f64()
+    let span = spans * length / speed / spans
+    let from = in_field(o.at.x)
+    let marks: Vec<(Option<Stop>, f64, f64)> = []
+    for s in 0..o.spans {
+        let start = o.start + s.to_f64() * span
+        let ticks: Vec<(Option<Stop>, f64, f64)> = []
+        let d = gap
+        while gap > 0.0 && d <= limit && d < limit - speed * 10.0 {
+            let along = d / limit
+            ticks.push((.Some(.Tick), start + (if s % 2 == 1 { 1.0 - along } else { along }) * span, along))
+            d += gap
+        }
+        if s % 2 == 1 { ticks.reverse() }
+        for t in ticks { marks.push(t) }
+        if s + 1 < o.spans { marks.push((.Some(.Repeat), start + span, ((s + 1) % 2).to_f64())) }
+    }
+    let whole = spans * span
+    let last = o.start + (spans - 1.0) * span
+    let late = (o.start + whole / 2.0).max(last + span - TAIL_GRACE)
+    let part = (late - last) / span
+    marks.push((.None, late, if o.spans % 2 == 0 { 1.0 - part } else { part }))
+    marks.push((.Some(.Tail), o.start + whole, (o.spans % 2).to_f64()))
+    let node: u64 = 1
+    let (was, far): (f64, f64) = (o.start, 0.0)
+    out.push(o.piece(.Fruit, o.start, in_field(from + o.curve.at(0.0).x), i))
+    for (stop, at, along) in marks {
+        let wait = at.to_i64() - was.to_i64()
+        if wait > TINY_LEAST {
+            let all = wait.to_f64()
+            let step = all
+            while step > 100.0 { step /= 2.0 }
+            let t = step
+            while t < all {
+                let x = from + o.curve.at(far + t / all * (along - far)).x
+                let by = (-20.0 + dice.roll() * 40.0).trunc().to_f32().clamp(-x, FIELD_WIDE - x)
+                out.push(o.piece(.Dot, t + was, in_field(x + by), i))
+                t += step
+            }
+        }
+        was = at
+        far = along
+        let .Some(one) = stop else { continue }
+        let x = in_field(from + o.curve.at(along).x)
+        if one is .Tick {
+            let _ = dice.roll()
+            let drop = o.piece(.Drop, at, x, i)
+            drop.banks = [if o.banks.is_empty() { Bank {} } else { o.banks[0] }]
+            out.push(move drop)
+            continue
+        }
+        let fruit = o.piece(.Fruit, at, x, i)
+        if node < o.sounds.len() {
+            fruit.sounds = [o.sounds[node]]
+            fruit.banks = [o.banks[node]]
+        }
+        node += 1
+        out.push(move fruit)
+    }
+}
+
+fn Beatmap.shower(m: Beatmap, i: u64, mut dice: Lottery, mut out: Vec<Object>) {
+    let o = m.objects[i]
+    let gap = (o.end - o.start).to_f32()
+    while gap > 100.0 { gap /= 2.0 }
+    if gap <= 0.0 { return }
+    let at = o.start.trunc().to_f32()
+    let end = o.end.trunc().to_f32()
+    let n: u64 = 0
+    while at <= end {
+        let x = (dice.roll() * FIELD_WIDE.to_f64()).to_f32()
+        for _ in 0..3u64 { let _ = dice.roll() }
+        let banana = o.piece(.Banana, at.to_f64(), in_field(x), i)
+        banana.turns = n
+        out.push(move banana)
+        n += 1
+        at += gap
+    }
+}
+
+fn Beatmap.ripen(mut m: Beatmap) {
+    let spicy = m.mods.has(.HardRock) || m.mods.asks(.DifficultyAdjust, DA_SPICY)
+    let dice = Lottery { x: FRUIT_SEED }
+    let stray = Shove {}
+    let out: Vec<Object> = []
+    for i in 0..m.objects.len() {
+        let o = m.objects[i]
+        let from = out.len()
+        match o.kind {
+            .Slider => {
+                stray = Shove { x: .Some(o.tip.x), at: o.start }
+                m.pour(i, mut dice, mut out)
+            }
+            .Spinner => m.shower(i, mut dice, mut out),
+            _ => out.push(o.piece(.Fruit, o.start, in_field(if spicy { stray.push_off(o, mut dice) } else { o.at.x }), i)),
+        }
+        for j in from..out.len() {
+            out[j].preempt = m.preempt
+            out[j].fresh = j == from && o.number == 1
+        }
+        if out.len() > from && (o.kind is .Spinner || (i + 1 < m.objects.len() && m.objects[i + 1].number == 1 && !(m.objects[i + 1].kind is .Spinner))) { out[out.len() - 1].last = true }
+    }
+    out.sort_by { a, b => order(a.start, b.start) }
+    m.objects = move out
+    m.charge()
+    if m.mods.has(.Mirror) { for o in mut m.objects { o.at.x = FIELD_WIDE - o.at.x } }
+}
+
+fn Beatmap.charge(mut m: Beatmap) {
+    if m.mods.has(.RottenFruits) {
+        for o in mut m.objects { o.edge = ROTTEN_EDGE }
+        return
+    }
+    let all = [i for i in 0..m.objects.len() if m.objects[i].kind is .Fruit | .Drop]
+    let half = m.catch_width().to_f64() / 2.0 / CAUGHT.to_f64()
+    let (way, spare): (i64, f64) = (0, half)
+    for k in 0..all.len() {
+        if k + 1 == all.len() { return }
+        let (i, j) = (all[k], all[k + 1])
+        let (a, b) = (m.objects[i].at.x, m.objects[j].at.x)
+        let now: i64 = if b > a { 1 } else { -1 }
+        let time = (m.objects[j].start.to_i64() - m.objects[i].start.to_i64()).to_f64() - QUARTER_FRAME
+        let far = (b - a).abs().to_f64() - (if way == now { spare } else { half })
+        let edge = (time * RUNS - far).to_f32()
+        if edge < 0.0 {
+            m.objects[i].hyper = .Some(j)
+            spare = half
+        } else {
+            m.objects[i].edge = edge
+            spare = edge.to_f64().clamp(0.0, half)
+        }
+        way = now
+    }
+}
+
+fn Kind.caught(k: Kind, hit: bool) -> Verdict {
+    match k {
+        .Fruit => if hit { .Great } else { .Miss },
+        .Drop => if hit { .TickHit } else { .TickMiss },
+        .Dot => if hit { .SmallHit } else { .SmallMiss },
+        _ => if hit { .LargeBonus } else { .TailMiss },
+    }
+}
+
+pub fn Game.hyped(g: Game) -> bool { g.hyper.speed != 1.0 }
+
+fn Game.walk(g: Game, passed: f64) -> P {
+    let way = (if g.keys & GOES_RIGHT != 0 { 1.0 } else { 0.0 }) - (if g.keys & GOES_LEFT != 0 { 1.0 } else { 0.0 })
+    let runs = (g.keys & DASHES != 0) != g.map.mods.has(.MovingFast)
+    P { x: in_field((g.cursor.x.to_f64() + (if runs { RUNS } else { WALKS }) * g.hyper.speed * way * passed).to_f32()), y: 0.0 }
+}
+
+fn Game.charge_up(mut g: Game, i: u64) {
+    g.hyper.speed = 1.0
+    g.hyper.way = 0.0
+    let .Some(j) = g.map.objects[i].hyper else { return }
+    if !g.fates[i].head.landed() { return }
+    let to = g.map.objects[j].at.x
+    let speed = ((to - g.cursor.x).to_f64() / (g.map.objects[j].start - g.map.objects[i].start - HYPER_FRAME).max(1.0)).abs() / RUNS
+    if speed <= 1.0 || to == g.cursor.x { return }
+    g.hyper = Hyper { speed, way: if to > g.cursor.x { 1.0 } else { -1.0 }, to, at: g.now }
+}
+
+fn Game.take_fruit(mut g: Game, i: u64) {
+    let o = g.map.objects[i]
+    let within = (o.at.x - g.cursor.x).abs() <= g.map.catch_width() * 0.5
+    let verdict = o.kind.caught(within != g.map.mods.has(.RottenFruits))
+    g.fates[i].head = verdict
+    g.fates[i].head_at = g.now
+    g.fates[i].lean = o.at.x - g.cursor.x
+    g.finish_note(i)
+    g.score.add(verdict)
+    g.feel_plate(o.kind, verdict)
+    g.events.push(Event { at: g.now, object: i, verdict, place: P { x: o.at.x, y: CENTRE.y } })
+    if !(o.kind is .Dot) && g.hyper.at != g.now { g.charge_up(i) }
+    if g.map.mods.has(.AdaptiveSpeed) { g.adapt(i, verdict.landed()) }
+}
+
+fn Kind.feeds(k: Kind, hit: bool, drain: f64) -> f64 {
+    match k {
+        .Fruit => if hit { 0.03 } else { ranged(drain, -0.03, -0.125, -0.2) },
+        .Drop => if hit { 0.015 } else { ranged(drain, -0.03, -0.125, -0.2) },
+        .Dot => if hit { 0.0015 } else { 0.0 },
+        _ => if hit { 0.0025 } else { 0.0 },
+    }
+}
+
+fn Game.feel_plate(mut g: Game, kind: Kind, verdict: Verdict) {
+    if g.health.failed { return }
+    let gain = kind.feeds(verdict.landed() || verdict is .LargeBonus, g.map.drain.to_f64())
+    if gain > 0.0 { gain *= g.health.gain }
+    g.health.level = (g.health.level + gain).clamp(0.0, 1.0)
+    g.life.push(Breath { at: g.now, level: g.health.level.to_f32() })
+    let broken = g.forbids(verdict)
+    if broken || !(verdict is .SmallMiss) { g.health.end(g.map.mods, broken) }
+}
+
+fn Game.step_plate(mut g: Game, now: f64, cursor: P, keys: u8) {
+    let before = g.now
+    g.health.pass(before, now)
+    g.now = now
+    let x = in_field(cursor.x)
+    if x != g.cursor.x { g.faces = if x > g.cursor.x { 1.0 } else { -1.0 } }
+    if (g.hyper.way > 0.0 && g.hyper.to < x) || (g.hyper.way < 0.0 && g.hyper.to > x) {
+        x = g.hyper.to
+        g.hyper = Hyper {}
+    }
+    g.cursor = P { x, y: 0.0 }
+    g.keys = keys
+    g.set_rate(now - before)
+    g.seen = now
+    while g.next < g.fates.len() && g.map.objects[g.next].start <= now {
+        g.take_fruit(g.next)
+        g.next += 1
+    }
+}
+
+fn heading(from: f32, to: f32) -> u8 { if to > from { GOES_RIGHT } else if to < from { GOES_LEFT } else { 0 } }
+
+struct Carrier { frames: Vec<Frame> = [], at: f64 = 0.0, x: f32 = 256.0, half: f32 }
+
+fn Carrier.put(mut c: Carrier, at: f64, x: f32, dash: bool) {
+    let held: u8 = if dash { DASHES } else { 0 }
+    let n = c.frames.len()
+    if n > 0 { c.frames[n - 1].keys = c.frames[n - 1].keys | heading(c.frames[n - 1].spot.x, x) }
+    c.frames.push(Frame { at, spot: P { x, y: 0.0 }, keys: held })
+}
+
+fn Carrier.go(mut c: Carrier, o: Object) {
+    let x = o.at.x
+    let far = (c.x - x).abs()
+    let left = o.start - c.at
+    if left < 0.0 { return }
+    let need = if far == 0.0 { 0.0 } else { far.to_f64() / left }
+    if c.x - c.half < x && c.x + c.half > x {
+        c.at = o.start
+        let stay = c.x
+        c.put(o.start, stay, false)
+        return
+    }
+    let (from, was) = (c.at, c.x)
+    if need > RUNS {} else if o.hyper is .Some(_) { c.put(from, was, false) } else if need > WALKS {
+        let quick = (far.to_f64() / WALKS - left) / 2.0
+        let middle = (was.to_f64() + (x - was).to_f64() * (quick / left)).to_f32()
+        c.put(from + 1.0, was, true)
+        c.put(from + quick, middle, false)
+    } else { c.put(o.start - far.to_f64() / WALKS, was, false) }
+    c.put(o.start, x, false)
+    c.at = o.start
+    c.x = x
+}
+
+fn Beatmap.perform_plate(m: Beatmap) -> Reel {
+    let c = Carrier { half: m.catch_width() * 0.5, at: (m.objects[0].start - LATEST).min(0.0) }
+    for o in m.objects { c.go(o) }
+    c.frames.sort_by { a, b => order(a.at, b.at) }
+    Reel { frames: c.frames }
+}

@@ -1,11 +1,10 @@
 namespace bloosu
 
-pub struct Probe { text: str = "", held: bool = false, whole: bool = false, mods: u64 = ALL_MODS }
+pub struct Probe { text: str = "", held: bool = false, whole: bool = false, mods: Vec<bool> = [] }
 
-const ALL_MODS: u64 = 0xFFFFFFFFFFFFFFFF
 const PROBE_ROOM: u64 = 60
 const PROBE_WIDE: f32 = 280.0
-const TWIN: u64 = 4
+const FUN_PACK: u64 = 4
 
 fn words_in(text: str) -> Vec<str> { [w.clone() for w in std.text.ascii_lower_str(text).split(" ") if !w.is_empty()] }
 
@@ -17,15 +16,13 @@ fn named_by(terms: str, words: Vec<str>) -> bool {
     true
 }
 
-fn sifted_mods(text: str) -> u64 {
+fn sifted_mods(text: str) -> Vec<bool> {
     let words = words_in(text)
-    if words.is_empty() { return ALL_MODS }
-    let out: u64 = 0
-    for i in 0..MODS.len() { if named_by(MODS[i].terms(), words) { out = out | (1 << i) } }
-    out
+    if words.is_empty() { return [] }
+    [named_by(m.terms(), words) for m in MODS]
 }
 
-fn sees(mods: u64, i: u64) -> bool { (mods >> i) & 1 == 1 }
+fn sees(mods: Vec<bool>, i: u64) -> bool { mods.is_empty() || mods[i] }
 
 fn Probe.finds(p: Probe, one: Recipe) -> bool {
     let words = words_in(p.text)

@@ -68,6 +68,9 @@ pub struct Look {
     star_tone: u32 = 0xFFFFB6C1
     any_crew: bool = false
     crew_calls: Vec<u64> = []
+    rush: Option<u32> = .None
+    rush_fruit: Option<u32> = .None
+    rush_ghost: Option<u32> = .None
 }
 
 const SMALL: u32 = 160
@@ -158,6 +161,9 @@ fn Look.read(mut k: Look, text: str) {
             "sliderball" => { k.ball_tone = colour_of(value) ?? WHITE }
             "starbreakadditive" => { k.star_tone = colour_of(value) ?? k.star_tone }
             "songselectinactivetext" => { k.faint = colour_of(value) }
+            "hyperdash" => { k.rush = colour_of(value) }
+            "hyperdashfruit" => { k.rush_fruit = colour_of(value) }
+            "hyperdashafterimage" => { k.rush_ghost = colour_of(value) }
             "animationframerate" => { k.rate = real(value) ?? 0.0 }
             name => { if name.starts_with("combo") && name.len() == 6 && colour_of(value) is .Some(c) { combos.push((name.clone(), c)) } }
         }

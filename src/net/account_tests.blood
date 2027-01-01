@@ -29,11 +29,11 @@ test "the browser's knock is let in only with the right state" {
     assert read_knock("", "s1") == .Lost
 }
 
-test "a player is read with the standing in both modes" {
+test "a player is read with the standing in every mode" {
     let p = read_player(ME)?
     assert p.supporter && p.name == "cookie\"zi" && p.land == "South Korea" && p.id == 2
     assert p.books[0].rank == 12 && p.books[0].near == 3 && p.books[0].level == 103 && p.books[0].pp == 14321.5
-    assert p.books[1].rank == 0 && p.books[1].plays == 0
+    assert p.books.len() == 4 && p.books[MANIA].rank == 0 && p.books[MANIA].level == 1 && p.books[TAIKO].level == 0
 }
 
 test "a new token keeps the app, and the old way to renew it when no new one came" {

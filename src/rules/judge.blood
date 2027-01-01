@@ -42,6 +42,7 @@ pub struct Fate {
     broken: bool = false
     key: u8 = 0
     held: u8 = 0
+    tapped_at: f64 = -1000000.0
     any_after: Option<f64> = .None
     spin: Spin = Spin {}
     shaken_at: f64 = -1000000.0
@@ -84,6 +85,12 @@ pub struct Game {
     lanes: Vec<Lane> = []
     held: u64 = 0
     life: Vec<Breath> = []
+    struck: u64 = 0
+    beaten: u8 = 0
+    beaten_at: f64 = -1000000.0
+    hyper: Hyper = Hyper {}
+    faces: f32 = 1.0
+    walks: bool = false
 }
 
 pub fn Game.new(move map: Beatmap) -> Game {
@@ -92,16 +99,14 @@ pub fn Game.new(move map: Beatmap) -> Game {
     let bends = map.mods.bend()
     let sways = if map.mods.has(.Wiggle) { [o.sway(map.mods.dials[WG_POWER]) for o in map.objects] } else { [] }
     let rate = map.mods.rate()
-    let windows = if map.lanes > 0 { Windows.lanes(map) } else { Windows.of(map.hard) }
+    let windows = if map.lanes > 0 { Windows.lanes(map) } else if map.mode == TAIKO { Windows.drum(map.hard) } else { Windows.of(map.hard) }
     let lanes = map.sorted_lanes()
     let full = Score.flawless(map)
     let health = Health.of(map)
     let g = Game { map: move map, windows, fates, full, health, bends, sways, rate, goal: rate, recent: Vec.filled(RECENT, rate), lanes }
-    if g.map.lanes > 0 {
-        g.score.lanes = true
-        g.cursor = P {}
-    }
-    g.relaxed = g.map.mods.has(.Relax)
+    g.score.mode = g.map.mode
+    if g.map.lanes > 0 { g.cursor = P {} }
+    g.relaxed = g.map.mods.has(.Relax) && g.map.mode == 0
     if g.map.mods.has(.Alternate) || g.map.mods.has(.SingleTap) { g.quiet = g.lulls() }
     g
 }
@@ -113,7 +118,8 @@ pub fn Game.finished(g: Game) -> bool { g.next == g.map.objects.len() }
 pub fn Game.shown(g: Game, i: u64) -> bool { i < g.map.objects.len() && g.map.objects[i].start - g.map.objects[i].preempt <= g.now }
 
 pub fn Game.lateness(g: Game, e: Event) -> Option<f64> {
-    if g.map.lanes > 0 { return if e.verdict.landed() { .Some(e.offset) } else { .None } }
+    if g.map.mode == CATCH { return .None }
+    if g.map.lanes > 0 || g.map.mode == TAIKO { return if e.verdict.landed() { .Some(e.offset) } else { .None } }
     if e.node > 0 || e.whole || g.map.objects[e.object].kind is .Spinner || !(e.verdict is .Great | .Ok | .Meh) { .None } else { .Some(e.offset) }
 }
 
@@ -122,6 +128,14 @@ pub fn Game.hold(mut g: Game, keys: u8) { g.keys = g.keys | keys }
 pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
     if g.map.lanes > 0 {
         g.step_lanes(now, cursor)
+        return
+    }
+    if g.map.mode == TAIKO {
+        g.step_drum(now, keys)
+        return
+    }
+    if g.map.mode == CATCH {
+        g.step_plate(now, cursor, keys)
         return
     }
     let before = g.now
@@ -149,7 +163,7 @@ pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
                 .Circle => g.tick_circle(i),
                 .Slider => g.tick_slider(i),
                 .Spinner => g.tick_spinner(i, before),
-                .Note | .Hold => {}
+                _ => {}
             }
         }
         i += 1

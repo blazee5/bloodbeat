@@ -8,16 +8,16 @@ const ANSWER: str = r#"[
  {"id":5,"title":"Drums","artist":"a","creator":"b","status":"ranked","bpm":100,"play_count":0,"favourite_count":0,"ranked_date":null,"last_updated":"2026-12-31T22:35:37Z","beatmaps":[{"version":"Oni","mode_int":1,"difficulty_rating":3}]}
 ]"#
 
-test "an answer of the mirror keeps the levels Bloosu can play, the easiest first" {
+test "an answer of the mirror keeps the levels of all modes, the easiest first" {
     let (offers, seen) = read_offers(ANSWER)?
     assert seen == 2
-    assert offers.len() == 1
+    assert offers.len() == 2
     let o = offers[0]
     assert o.id == 39804 && o.title == "FREEDOM DiVE" && o.mapper == "Nakagawa-Kanon" && o.story && !o.film
     assert o.date == 1340472089
-    assert [s.name.clone() for s in o.rungs] == ["Another", "FOUR DIMENSIONS"]
-    assert o.rungs[1].notes == 1983 && o.rungs[1].length == 258000.0
-    assert [s.stars for s in o.rungs] == [5.1, 7.5]
+    assert [s.name.clone() for s in o.rungs] == ["Taiko", "Another", "FOUR DIMENSIONS"]
+    assert o.rungs[2].notes == 1983 && o.rungs[2].length == 258000.0
+    assert [s.stars for s in o.rungs] == [1.0, 5.1, 7.5]
 }
 
 test "an answer that is not a list is refused" {
@@ -28,7 +28,7 @@ test "an answer that is not a list is refused" {
 test "what is searched for goes into the address safely" {
     let w = Wish {}
     assert w.url("https://m", "", 0) == "https://m/api/v2/search?amount=30&offset=0&mode=0&status=1,2&sort=ranked_date:desc"
-    assert Wish { mode: 1, rank: 0, taste: 0 }.url("https://m", " a&b=ё ", 30) == "https://m/api/v2/search?amount=30&offset=30&mode=3&q=a%26b%3D%D1%91"
+    assert Wish { mode: MANIA, rank: 0, taste: 0 }.url("https://m", " a&b=ё ", 30) == "https://m/api/v2/search?amount=30&offset=30&mode=3&q=a%26b%3D%D1%91"
 }
 
 test "a downloaded map cannot choose where its file goes" {

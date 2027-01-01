@@ -6,8 +6,9 @@ const YEAR_ONE: i64 = 62_135_596_800
 const SPARSE: f64 = 4.0
 const LIFE_GAP: f64 = 2000.0
 const LONG_NAME: u64 = 200
-const IDLE_BITS: u64 = 4 | 31 << 15 | 31 << 24
-const OLD_MODS: [(Mod, u64); 18] = [(.NoFail, 1), (.Easy, 2), (.Hidden, 8), (.HardRock, 16), (.SuddenDeath, 32), (.DoubleTime, 64), (.Relax, 128), (.HalfTime, 256), (.Nightcore, 576), (.Flashlight, 1024), (.Auto, 2048), (.SpunOut, 4096), (.Autopilot, 8192), (.Perfect, 16416), (.FadeIn, 1_048_576), (.Cinema, 4_196_352), (.TargetPractice, 8_388_608), (.Mirror, 1_073_741_824)]
+const IDLE_BITS: u64 = 4
+const KEY_BITS: u64 = 31 << 15 | 31 << 24
+const OLD_MODS: [(Mod, u64); 28] = [(.NoFail, 1), (.Easy, 2), (.Hidden, 8), (.HardRock, 16), (.SuddenDeath, 32), (.DoubleTime, 64), (.Relax, 128), (.HalfTime, 256), (.Nightcore, 576), (.Flashlight, 1024), (.Auto, 2048), (.SpunOut, 4096), (.Autopilot, 8192), (.Perfect, 16416), (.Cinema, 4_196_352), (.TargetPractice, 8_388_608), (.Mirror, 1_073_741_824), (.FourKeys, 1 << 15), (.FiveKeys, 1 << 16), (.SixKeys, 1 << 17), (.SevenKeys, 1 << 18), (.EightKeys, 1 << 19), (.FadeIn, 1 << 20), (.NineKeys, 1 << 24), (.DualStages, 1 << 25), (.OneKey, 1 << 26), (.ThreeKeys, 1 << 27), (.TwoKeys, 1 << 28)]
 
 pub fn Mods.old_bits(m: Mods) -> u64 {
     let out: u64 = 0
@@ -20,29 +21,35 @@ pub fn Mods.from_old(bits: u64) -> Option<Mods> {
     let known = IDLE_BITS
     for (one, own) in OLD_MODS {
         known |= own
-        if bits & own == own { out.bits |= one.bit() }
+        if bits & own == own { out.wear(one, true) }
     }
     if bits & (std.u64.MAX - known) != 0 { return .None }
-    for (more, less) in [(Mod.Nightcore, Mod.DoubleTime), (.Perfect, .SuddenDeath), (.Cinema, .Auto)] { if out.has(more) { out.bits = out.bits & (std.u64.MAX - less.bit()) } }
+    for (more, less) in [(Mod.Nightcore, Mod.DoubleTime), (.Perfect, .SuddenDeath), (.Cinema, .Auto)] { if out.has(more) { out.wear(less, false) } }
     .Some(out)
 }
 
 pub fn Replay.asked(r: Replay) -> Option<Mods> {
-    if r.detailed { return r.mods }
-    let .Some(m) = Mods.from_old(r.bits) else { return .None }
+    if r.detailed { return if r.mods is .Some(m) && m.all_fit(r.mode.to_u64()) { .Some(m.kept(r.mode.to_u64())) } else { .None } }
+    let .Some(m) = Mods.from_old(if r.mode == 3 { r.bits } else { r.bits & (std.u64.MAX - KEY_BITS) }) else { return .None }
+    if !m.all_fit(r.mode.to_u64()) { return .None }
     .Some(if r.version < FIRST_LAZER { m.toggled(.Classic) } else { m })
 }
 
-pub fn thinned(tape: Vec<Frame>, shift: f64, lanes: bool) -> (Vec<Frame>, Vec<f64>) {
+pub fn thinned(tape: Vec<Frame>, shift: f64, mode: u64) -> (Vec<Frame>, Vec<f64>) {
     let (out, pauses): (Vec<Frame>, Vec<f64>) = ([], [])
-    let keys: u8 = 0
+    let (keys, kept): (u8, u8) = (0, match mode {
+        TAIKO => DONS | KATS,
+        CATCH => DASHES,
+        0 => LEFT | RIGHT | SMOKE,
+        _ => LEFT | RIGHT,
+    })
     for i in 0..tape.len() {
         let f = tape[i]
         let at = (f.at + shift).round_ties_even()
         let held = f.keys & HELD != 0
-        let now = if f.keys & IDLE_KEYS != 0 { keys } else { f.keys & (LEFT | RIGHT | SMOKE) }
+        let now = if f.keys & IDLE_KEYS != 0 { keys } else { f.keys & kept }
         if held { pauses.push(at) }
-        let fresh = out.is_empty() || held || now != keys || (lanes && f.spot != out[out.len() - 1].spot) || at - out[out.len() - 1].at >= SPARSE || i + 1 == tape.len()
+        let fresh = out.is_empty() || held || now != keys || ((mode == MANIA || mode == CATCH) && f.spot != out[out.len() - 1].spot) || at - out[out.len() - 1].at >= SPARSE || i + 1 == tape.len()
         keys = now
         if fresh { out.push(Frame { at, spot: f.spot, keys }) }
     }
@@ -73,6 +80,14 @@ fn told_life(life: Vec<Breath>) -> str {
 
 fn Tally.parts(t: Tally) -> [(str, u64, Verdict); 14] { [("perfect", t.perfect, .Perfect), ("great", t.great, .Great), ("good", t.good, .Good), ("ok", t.ok, .Ok), ("meh", t.meh, .Meh), ("miss", t.miss, .Miss), ("large_tick_hit", t.ticks, .TickHit), ("large_tick_miss", t.ticks_lost, .TickMiss), ("slider_tail_hit", t.tails, .TailHit), ("small_tick_hit", t.dots, .SmallHit), ("small_tick_miss", t.dots_lost, .SmallMiss), ("small_bonus", t.small, .SmallBonus), ("large_bonus", t.large, .LargeBonus), ("ignore_miss", t.tails_lost, .TailMiss)] }
 
+fn Tally.counts(t: Tally, mode: u64) -> [u64; 6] {
+    match mode {
+        TAIKO => [t.great, t.ok, 0, t.large, 0, t.miss],
+        CATCH => [t.great, t.ticks, t.dots, 0, t.dots_lost, t.miss + t.ticks_lost],
+        _ => [t.great, t.ok, t.meh, t.perfect, t.good, t.miss],
+    }
+}
+
 fn Tally.json(t: Tally) -> str {
     let out = ""
     for (name, n, _) in t.parts() { if n > 0 { out.push("${if out.is_empty() { "" } else { "," }}\"$name\":$n") } }
@@ -102,14 +117,14 @@ pub fn Game.osr(g: Game, tape: Vec<Frame>, map: str, name: str, date: i64) -> Ve
     let s = g.score
     let mods = g.map.mods
     let t = s.tally
-    let (frames, pauses) = thinned(tape, if g.map.version < 5 { -EARLY } else { 0.0 }, g.map.lanes > 0)
+    let (frames, pauses) = thinned(tape, if g.map.version < 5 { -EARLY } else { 0.0 }, g.map.mode)
     let out = std.bytes.Bytes.new()
     out.push_byte(g.map.mode.to_u8())
     out.push_u32_le(NOW_WRITES)
     put_text(mut out, map)
     put_text(mut out, name)
     put_text(mut out, std.enc.hex_str(std.crypto.md5(std.bytes.of_str("lazer-$name-$date"))))
-    for n in [t.great, t.ok, t.meh, t.perfect, t.good, t.miss] { out.push_u16_le(std.num.min(n, 65535).to_u16()) }
+    for n in t.counts(g.map.mode) { out.push_u16_le(std.num.min(n, 65535).to_u16()) }
     out.push_u32_le(g.total().to_u32())
     out.push_u16_le(std.num.min(s.best, 65535).to_u16())
     out.push_byte(if s.best == g.full.best { 1 } else { 0 })
@@ -177,14 +192,14 @@ fn Replay.score(r: Replay, full: Score) -> Score {
     let (base, most): (u64, u64) = (0, 0)
     for (_, n, v) in t.parts() {
         if v.peak() == 0 { continue }
-        base += n * v.worth()
-        most += n * (if full.lanes { Verdict.Perfect.peak() } else { v.peak() })
+        base += n * v.value(full.mode)
+        most += n * v.top(full.mode)
     }
-    Score { tally: t, best: r.best, base, peak: if r.detailed { full.peak } else { most }, lanes: full.lanes }
+    Score { tally: t, best: r.best, base, peak: if r.detailed { full.peak } else { most }, mode: full.mode }
 }
 
 fn Replay.past(r: Replay, replay: str) -> Past {
-    let s = r.score(Score { lanes: r.mode == 3 })
+    let s = r.score(Score { mode: r.mode.to_u64() })
     let (a, t) = (s.accuracy(), s.tally.clone())
     let p = Past { by: r.by.clone(), chart: r.map.clone(), total: r.total, best: r.best, accuracy: a, date: r.date, mods: "?", grade: s.grade(), replay: replay.clone(), old: r.total, mode: r.mode.to_u64() }
     let .Some(m) = r.asked() else { return p }
@@ -209,10 +224,6 @@ fn App.bring_replay(mut a: App, path: str) needs { Mac, std.sys.Fs } {
         a.say("this replay cannot be read")
         return
     } }
-    if r.mode != 0 && r.mode != 3 {
-        a.say("this replay is not for osu! standard or mania")
-        return
-    }
     let .Some(mods) = r.asked() else {
         a.say("this replay uses mods that are not here")
         return
@@ -221,7 +232,8 @@ fn App.bring_replay(mut a: App, path: str) needs { Mac, std.sys.Fs } {
         a.say("you do not have the map of this replay")
         return
     }
-    if a.library.songs[found.0].charts[found.1].mode() != r.mode.to_u64() {
+    let own = a.library.songs[found.0].charts[found.1].mode
+    if own != r.mode.to_u64() && own != 0 {
         a.say("this replay plays the map in another mode")
         return
     }

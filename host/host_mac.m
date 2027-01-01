@@ -3,6 +3,7 @@
 #import <CoreAudio/CoreAudio.h>
 #import <CoreText/CoreText.h>
 #import <GameController/GameController.h>
+#import <IOKit/hidsystem/IOLLEvent.h>
 #import <ImageIO/ImageIO.h>
 #import <Metal/Metal.h>
 #import <MetalPerformanceShaders/MetalPerformanceShaders.h>
@@ -168,7 +169,7 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  }\n"
 "  if (v.kind == 4) {\n"
 "    float r = v.half_size.x - v.p.z * 0.5;\n"
-"    float turn = fract((atan2(v.local.x, -v.local.y) / 6.2831853) - v.p.x + 1.0);\n"
+"    float turn = fract((precise::atan2(v.local.x, -v.local.y) / 6.2831853) - v.p.x + 1.0);\n"
 "    float d = abs(length(v.local) - r) - v.p.z * 0.5;\n"
 "    float ends = v.p.y >= 1.0 ? 1.0 : saturate(0.5 + min(turn, v.p.y - turn) * 6.2831853 * r / px);\n"
 "    return over(v.fill, saturate(0.5 - d / px) * ends);\n"

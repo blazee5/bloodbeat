@@ -1,0 +1,45 @@
+namespace bloosu
+
+const MODES: [u64; 4] = [0, MANIA, TAIKO, CATCH]
+const ROUND: [u64; 4] = [TAIKO, CATCH, MANIA, 0]
+pub const MODE_NAMES: [str; 4] = ["standard", "taiko", "catch", "mania"]
+const MODE_ICONS: [u32; 4] = [ICON_RING, ICON_DRUM, ICON_FRUIT, ICON_LANES]
+const MODE_WORDS: [[(str, str); 7]; 3] = [
+    [("EZ", "slower, easier to hit"), ("HR", "faster, harder to hit"), ("DA", "set OD, HP and the speed"), ("FL", "a light at the drum"), ("RD", "colours change places"), ("SG", "one key for each colour"), ("RX", "every key is the right one")],
+    [("HR", "smaller plate, wilder fruits"), ("FL", "a light at the catcher"), ("RX", "the catcher follows the cursor"), ("NS", "the catcher disappears"), ("", ""), ("", ""), ("", "")],
+    [("EZ", "easier to hit, extra lives"), ("HR", "harder to hit"), ("DA", "set OD and HP"), ("FL", "only a strip is lit"), ("RD", "lanes change places"), ("PF", "only great and perfect count"), ("", "")],
+]
+const MODE_FILES: [str; 4] = ["osu", "taiko", "fruits", "mania"]
+
+pub fn App.mode(a: App) -> u64 { MODES[std.num.min(a.settings.mode, 3)] }
+
+fn App.casts(a: App) -> bool { a.mode() != 0 }
+
+pub fn App.mode_of(a: App, c: Chart) -> u64 { if c.mode == 0 && a.casts() { a.mode() } else { c.mode } }
+
+pub fn App.lanes_on(a: App, c: Chart) -> u64 { if a.mode_of(c) == c.mode { c.lanes } else if a.mode() == MANIA { (a.mods.keys() ?? c.cast_lanes) * (if a.mods.has(.DualStages) { 2 } else { 1 }) } else { 0 } }
+
+fn Card.says(m: Card, mode: u64) -> str {
+    if mode > 0 { for (short, words) in MODE_WORDS[mode - 1] { if short == m.short { return words.clone() } } }
+    m.about.clone()
+}
+
+fn App.key_of(a: App, c: Chart) -> str { if a.mode_of(c) == c.mode { c.hash.clone() } else { "${a.mode_of(c)} ${c.hash}" } }
+
+fn App.hosts(a: App, s: Song) -> bool { s.mode() == a.mode() || (a.settings.converts && a.casts() && s.mode() == 0) }
+
+fn App.enter_mode(mut a: App, mode: u64) needs { Mac } {
+    for i in 0..MODES.len() { if MODES[i] == mode { a.settings.mode = i } }
+    a.mods = a.mods.fitted(mode)
+    a.list_bare()
+    a.sift()
+}
+
+fn App.flip_mode(mut a: App) needs { Mac, std.sys.Fs } { a.turn_mode(ROUND[a.mode()]) }
+
+fn App.turn_mode(mut a: App, mode: u64) needs { Mac, std.sys.Fs } {
+    a.enter_mode(mode)
+    a.keep()
+    a.resift()
+    if a.shelves.is_empty() { a.say("no ${MODE_NAMES[a.mode()]} maps here") }
+}

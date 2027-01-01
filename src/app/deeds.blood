@@ -24,12 +24,12 @@ pub fn spared(songs: [Song], gone: [str]) -> Vec<Song> {
     out
 }
 
-fn Past.on(p: Past, c: Chart) -> bool { c.is(p.chart) && p.mode == c.mode() }
+fn Past.on(p: Past, c: Chart, mode: u64) -> bool { c.is(p.chart) && p.mode == mode }
 
 fn App.own_scores(a: App) -> u64 {
     let c = a.library.songs[a.song].charts[a.chart]
     let n: u64 = 0
-    for p in a.library.pasts { if p.own && p.on(c) { n += 1 } }
+    for p in a.library.pasts { if p.own && p.on(c, a.mode_of(c)) { n += 1 } }
     n
 }
 
@@ -40,7 +40,7 @@ fn is_ours(home: str, dir: str) -> bool {
 
 fn App.past_deeds(a: App, p: Past) -> Vec<Deed> {
     let out: Vec<Deed> = []
-    if p.played() is .Some(m) && m.lasting().bits != 0 { out.push(.Wear) }
+    if p.played() is .Some(m) && !m.lasting().none() { out.push(.Wear) }
     if !p.replay.is_empty() { out.push(.Watch) }
     if p.own { out.push(.Drop) }
     if a.retro() { out.push(.Cancel) }
@@ -139,8 +139,8 @@ fn App.drop_song(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.clear_scores(mut a: App) needs { Mac, std.sys.Fs } {
     let c = a.library.songs[a.song].charts[a.chart].clone()
-    let gone = [p.clone() for p in a.library.pasts if p.own && p.on(c)]
-    let left = [p.clone() for p in a.library.pasts if !(p.own && p.on(c))]
+    let gone = [p.clone() for p in a.library.pasts if p.own && p.on(c, a.mode_of(c))]
+    let left = [p.clone() for p in a.library.pasts if !(p.own && p.on(c, a.mode_of(c)))]
     write_scores(a.home, [p.clone() for p in left if p.own]) catch { std.sys.IoError { .. } => {
         a.say("cannot save in ${folder(a.home)}")
         return

@@ -9,10 +9,10 @@ const SCENE: str = "menu-background"
 const EXIT: str = "menu-back"
 const LEAPER: str = "play-skip"
 const GRADE: str = "ranking-grade"
-const BENCH: [str; 62] = ["ready", "count3", "count2", "count1", "go", "cursor", "cursormiddle", "cursortrail", "songselect-top", "songselect-bottom", CARD, "selection-tab", "star", "selection-mode", "selection-mods", "selection-random", "selection-options", "selection-mode-over", "selection-mods-over", "selection-random-over", "selection-options-over", "mode-osu-small", "mode-mania-small", "ranking-xh-small", "ranking-x-small", "ranking-sh-small", "ranking-s-small", "ranking-a-small", "ranking-b-small", "ranking-c-small", "ranking-d-small", "score-x", "section-pass", "section-fail", "arrow-warning", "play-warningarrow", "arrow-pause", "scorebar-bg", "scorebar-marker", "scorebar-ki", "scorebar-kidanger", "scorebar-kidanger2", "inputoverlay-background", "inputoverlay-key", "selection-mod-easy", "selection-mod-nofail", "selection-mod-halftime", "selection-mod-hardrock", "selection-mod-suddendeath", "selection-mod-perfect", "selection-mod-doubletime", "selection-mod-nightcore", "selection-mod-hidden", "selection-mod-flashlight", "selection-mod-relax", "selection-mod-relax2", "selection-mod-spunout", "selection-mod-autoplay", "selection-mod-cinema", "selection-mod-random", "selection-mod-mirror", "selection-mod-target"]
+const BENCH: [str; 64] = ["ready", "count3", "count2", "count1", "go", "cursor", "cursormiddle", "cursortrail", "songselect-top", "songselect-bottom", CARD, "selection-tab", "star", "selection-mode", "selection-mods", "selection-random", "selection-options", "selection-mode-over", "selection-mods-over", "selection-random-over", "selection-options-over", "mode-osu-small", "mode-taiko-small", "mode-fruits-small", "mode-mania-small", "ranking-xh-small", "ranking-x-small", "ranking-sh-small", "ranking-s-small", "ranking-a-small", "ranking-b-small", "ranking-c-small", "ranking-d-small", "score-x", "section-pass", "section-fail", "arrow-warning", "play-warningarrow", "arrow-pause", "scorebar-bg", "scorebar-marker", "scorebar-ki", "scorebar-kidanger", "scorebar-kidanger2", "inputoverlay-background", "inputoverlay-key", "selection-mod-easy", "selection-mod-nofail", "selection-mod-halftime", "selection-mod-hardrock", "selection-mod-suddendeath", "selection-mod-perfect", "selection-mod-doubletime", "selection-mod-nightcore", "selection-mod-hidden", "selection-mod-flashlight", "selection-mod-relax", "selection-mod-relax2", "selection-mod-spunout", "selection-mod-autoplay", "selection-mod-cinema", "selection-mod-random", "selection-mod-mirror", "selection-mod-target"]
 const HALTS: [str; 5] = ["pause-continue", "pause-retry", "pause-back", "pause-overlay", "fail-background"]
 const STAGE: [str; 10] = ["ranking-panel", "ranking-graph", "ranking-maxcombo", "ranking-accuracy", "ranking-perfect", "ranking-title", "ranking-retry", "ranking-replay", "pause-retry", "pause-replay"]
-const MARKED: [[str; 6]; 2] = [["hit300", "hit300g", "hit100", "hit100k", "hit50", "hit0"], ["mania-hit300", "mania-hit300g", "mania-hit200", "mania-hit100", "mania-hit50", "mania-hit0"]]
+const MARKED: [[str; 6]; 4] = [["hit300", "hit300g", "hit100", "hit100k", "hit50", "hit0"], ["mania-hit300", "mania-hit300g", "mania-hit200", "mania-hit100", "mania-hit50", "mania-hit0"], ["taiko-hit300", "taiko-hit300g", "taiko-hit100", "taiko-hit100k", "", "taiko-hit0"], ["hit300", "", "hit100", "", "hit50", "hit0"]]
 const BESIDE: f64 = 2.2
 
 fn Suit.hang(mut s: Suit, files: Map<str, str>, name: str) -> bool needs { Mac } {
@@ -51,14 +51,15 @@ pub fn Suit.dash(files: Map<str, str>) -> Suit needs { Mac } {
     s
 }
 
-pub fn Suit.open(mut s: Suit, files: Map<str, str>, grade: str, falls: bool) needs { Mac } {
+pub fn Suit.open(mut s: Suit, files: Map<str, str>, grade: str, kind: u64) needs { Mac } {
     s.close()
     s.first = Mac.pictures_count()
     for name in STAGE { s.take(files, name, name, 1) }
     s.take(files, GRADE, "ranking-$grade", 0)
-    for name in MARKED[if falls { 1 } else { 0 }] {
+    for name in MARKED[kind] {
+        if name.is_empty() { continue }
         let from = s.leaves.len()
-        if (falls && s.hang(files, "$name-0")) || s.hang(files, name) || s.hang(files, "$name-0") { s.spots.insert(name.clone(), (from, 1)) }
+        if (kind == 1 && s.hang(files, "$name-0")) || s.hang(files, name) || s.hang(files, "$name-0") { s.spots.insert(name.clone(), (from, 1)) }
     }
 }
 

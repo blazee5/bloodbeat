@@ -16,7 +16,7 @@ pub struct Rung { name: str, mode: u64, stars: f64, md5: str, length: f64, size:
 pub struct Offer { id: u64, title: str, artist: str, mapper: str, status: str, bpm: f64, plays: u64, likes: u64, date: i64, film: bool, story: bool, rungs: Vec<Rung>, owned: bool = false }
 
 pub fn Wish.url(w: Wish, host: str, text: str, from: u64) -> str {
-    let out = "$host/api/v2/search?amount=$PAGE_OF&offset=$from&mode=${if w.mode == 1 { MANIA } else { 0 }}"
+    let out = "$host/api/v2/search?amount=$PAGE_OF&offset=$from&mode=${w.mode}"
     let words = text.trim()
     if !words.is_empty() {
         out.push("&q=")
@@ -53,7 +53,7 @@ fn read_offer(c: std.json.Cursor) -> Offer fails { std.json.Bad } {
     let all = c.field("beatmaps")?
     while all.next_elem()? is .Some(one) {
         let rung = read_rung(one)?
-        if rung.mode == 0 || rung.mode == MANIA { rungs.push(move rung) }
+        if rung.mode <= MANIA { rungs.push(move rung) }
     }
     rungs.sort_by { x, y => order(x.stars, y.stars) }
     let ranked = c.opt_str("ranked_date")?

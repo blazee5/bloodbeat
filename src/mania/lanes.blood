@@ -11,16 +11,31 @@ const ROLLED: f64 = 2147483648.0
 
 pub struct Lane { notes: Vec<u64> = [], front: u64 = 0 }
 
-@derive(Copy) struct Lottery { x: u32, y: u32 = 842502087, z: u32 = 3579807591, w: u32 = 273326509 }
+@derive(Copy) struct Lottery { x: u32, y: u32 = 842502087, z: u32 = 3579807591, w: u32 = 273326509, bits: u32 = 0, used: u64 = 32 }
 
 @overflow(wrap)
-fn Lottery.draw(mut l: Lottery, most: u64) -> u64 {
+fn Lottery.next(mut l: Lottery) -> u32 {
     let t = l.x ^ (l.x << 11)
     l.x = l.y
     l.y = l.z
     l.z = l.w
     l.w = l.w ^ (l.w >> 19) ^ t ^ (t >> 8)
-    ((l.w & 0x7FFFFFFF).to_f64() / ROLLED * most.to_f64()).to_u64()
+    l.w
+}
+
+fn Lottery.roll(mut l: Lottery) -> f64 { (l.next() & 0x7FFFFFFF).to_f64() / ROLLED }
+
+fn Lottery.draw(mut l: Lottery, most: u64) -> u64 { (l.roll() * most.to_f64()).to_u64() }
+
+fn Lottery.flip(mut l: Lottery) -> bool {
+    if l.used == 32 {
+        l.bits = l.next()
+        l.used = 1
+    } else {
+        l.bits = l.bits >> 1
+        l.used += 1
+    }
+    l.bits & 1 == 1
 }
 
 fn framed(v: f64, k: f64) -> f64 { (v * k).floor() + 0.5 }
@@ -30,6 +45,10 @@ pub fn Windows.lanes(m: Beatmap) -> Windows {
     let k = if m.mods.live() { 1.0 } else { m.mods.rate() }
     if m.mods.has(.Easy) { k *= HARDER }
     if m.mods.has(.HardRock) { k /= HARDER }
+    if m.mods.has(.Classic) && m.cast {
+        let strict = hard.round_ties_even() > 4.0
+        return Windows { perfect: framed(16.0, k), great: framed(if strict { 34.0 } else { 47.0 }, k), good: framed(if strict { 67.0 } else { 77.0 }, k), ok: framed(97.0, k), meh: framed(121.0, k), miss: framed(158.0, k) }
+    }
     if m.mods.has(.Classic) {
         let more = (10.0 - hard).clamp(0.0, 10.0) * 3.0
         return Windows { perfect: framed(16.0, k), great: framed(34.0 + more, k), good: framed(67.0 + more, k), ok: framed(97.0 + more, k), meh: framed(121.0 + more, k), miss: framed(158.0 + more, k) }
@@ -57,13 +76,39 @@ fn Beatmap.shuffled(m: Beatmap) -> Vec<u64> {
     out
 }
 
-pub fn lanes_in(size: f32) -> u64 { size.to_f64().round_ties_even().clamp(1.0, MOST_LANES.to_f64()).to_u64() }
+fn keys_asked(size: f32) -> u64 { size.to_f64().round_ties_even().clamp(1.0, MOST_LANES.to_f64()).to_u64() }
+
+pub fn lanes_in(size: f32) -> u64 {
+    let asked = keys_asked(size)
+    if asked > MOST_KEYS { asked / 2 * 2 } else { asked }
+}
 
 fn Beatmap.fall(mut m: Beatmap) {
-    m.lanes = lanes_in(m.size)
     let seed = (m.own.drain + m.own.size).to_f64().round_ties_even() * 20.0 + (m.own.hard.to_f64() * 41.2).trunc() + m.own.approach.to_f64().round_ties_even()
     let dice = Lottery { x: seed.to_u32() }
+    m.twin = if m.cast { m.mods.has(.DualStages) } else { keys_asked(m.size) > MOST_KEYS }
+    if m.cast {
+        m.lanes = (m.mods.keys() ?? m.usual_keys()) * m.stages()
+        m.sow(dice)
+    } else {
+        m.lanes = lanes_in(m.size)
+        m.line_up(dice)
+    }
+    if m.mods.has(.Invert) { m.invert() }
+    if m.mods.has(.HoldOff) { m.hold_off() }
     let ways = m.shuffled()
+    let step = 512.0f32 / m.lanes.to_f32()
+    for o in mut m.objects {
+        o.lane = ways[o.lane]
+        o.at = P { x: (o.lane.to_f32() + 0.5) * step, y: CENTRE.y }
+        o.tip = o.at
+        o.parts = if o.kind is .Hold { [Part { stop: .Tail, at: o.end, place: o.at, along: 1.0 }] } else { [] }
+        o.preempt = m.preempt
+    }
+}
+
+fn Beatmap.line_up(mut m: Beatmap, seeded: Lottery) {
+    let dice = seeded
     let step = 512.0f32 / m.lanes.to_f32()
     for i in 0..m.objects.len() {
         let kind = m.objects[i].kind
@@ -73,63 +118,11 @@ fn Beatmap.fall(mut m: Beatmap) {
             m.objects[i].sounds = [m.objects[i].sounds[0], m.objects[i].sounds[last]]
             m.objects[i].banks = [m.objects[i].banks[0], m.objects[i].banks[last]]
         }
-        let (start, end) = (m.objects[i].start, m.objects[i].end)
-        let lane = if kind is .Spinner { dice.draw(m.lanes) } else { (m.objects[i].at.x / step).floor().clamp(0.0, (m.lanes - 1).to_f32()).to_u64() }
-        let long = if kind is .Spinner { end - start >= SPUN_LONG } else { kind is .Slider | .Hold }
-        let at = P { x: (ways[lane].to_f32() + 0.5) * step, y: CENTRE.y }
-        m.objects[i].lane = ways[lane]
-        m.objects[i].at = at
-        m.objects[i].tip = at
+        let long = if kind is .Spinner { m.objects[i].end - m.objects[i].start >= SPUN_LONG } else { kind is .Slider | .Hold }
+        m.objects[i].lane = if kind is .Spinner { dice.draw(m.lanes) } else { (m.objects[i].at.x / step).floor().clamp(0.0, (m.lanes - 1).to_f32()).to_u64() }
         m.objects[i].kind = if long { .Hold } else { .Note }
-        m.objects[i].end = if long { end } else { start }
-        m.objects[i].parts = if long { [Part { stop: .Tail, at: end, place: at, along: 1.0 }] } else { [] }
-        m.objects[i].preempt = m.preempt
+        if !long { m.objects[i].end = m.objects[i].start }
     }
-    if m.mods.has(.HoldOff) { m.let_holds_go() }
-    if m.mods.has(.Invert) { m.invert() }
-}
-
-fn Beatmap.let_holds_go(mut m: Beatmap) {
-    if m.objects.is_empty() { return }
-    m.usual = tempo(m.beats, m.last_end())
-    let notes = [o.clone() for o in m.objects if o.kind is .Note]
-    for o in m.objects {
-        if o.kind is .Note { continue }
-        let one = o.clone()
-        one.kind = .Note
-        one.end = one.start
-        one.parts = []
-        one.sounds = [o.sounds[0]]
-        one.banks = [o.banks[0]]
-        notes.push(move one)
-    }
-    notes.sort_by { a, b => order(a.start, b.start) }
-    m.objects = notes
-}
-
-fn Beatmap.invert(mut m: Beatmap) {
-    let out: Vec<Object> = []
-    let seen: Vec<u64> = []
-    for o in m.objects { if !seen.contains(o.lane) { seen.push(o.lane) } }
-    for lane in seen {
-        let all = [o.clone() for o in m.objects if o.lane == lane && o.kind is .Note]
-        for o in m.objects { if o.lane == lane && o.kind is .Hold { all.push(o.clone()) } }
-        all.sort_by { a, b => order(a.start, b.start) }
-        for i in 1..all.len() {
-            let one = all[i - 1].clone()
-            let gap = all[i].start - one.start
-            one.end = one.start + (gap / 2.0).max(gap - m.beat_of(all[i].start).length / 4.0)
-            one.kind = .Hold
-            one.parts = [Part { stop: .Tail, at: one.end, place: one.at, along: 1.0 }]
-            one.sounds = [one.sounds[0]]
-            one.banks = [one.banks[0]]
-            out.push(move one)
-        }
-    }
-    if out.is_empty() { return }
-    out.sort_by { a, b => order(a.start, b.start) }
-    m.objects = out
-    m.rests = []
 }
 
 fn Beatmap.sorted_lanes(m: Beatmap) -> Vec<Lane> {
@@ -212,18 +205,18 @@ fn Game.press_lane(mut g: Game, k: u64) {
     g.events.push(Event { at: g.now, object: i, verdict: .None, place: g.map.objects[i].at })
 }
 
-fn Game.held_verdict(g: Game, i: u64, v: Verdict) -> Verdict { if v is .Perfect | .Great | .Good | .Ok && (!g.fates[i].head.landed() || g.fates[i].broken) { .Meh } else { v } }
+fn Game.holds_out(g: Game, i: u64) -> bool { g.map.mods.has(.NoRelease) && g.fates[i].tracking && g.map.objects[i].kind is .Hold && g.now >= g.map.objects[i].end }
 
-fn Game.forgives(g: Game, i: u64) -> bool { g.map.mods.has(.NoRelease) && g.fates[i].tracking && g.now >= g.map.objects[i].end }
+fn Game.capped(g: Game, i: u64, v: Verdict) -> Verdict { if v is .Perfect | .Great | .Good | .Ok && (!g.fates[i].head.landed() || g.fates[i].broken) { .Meh } else { v } }
 
 fn Game.free_lane(mut g: Game, k: u64) {
     for j in g.lanes[k].front..g.lanes[k].notes.len() {
         let i = g.lanes[k].notes[j]
         if g.map.objects[i].start - g.now > g.windows.miss { return }
         if !g.fates[i].tracking { continue }
-        let verdict = g.held_verdict(i, if g.forgives(i) { .Perfect } else { g.windows.judge((g.now - g.map.objects[i].end) / RELEASE_EASE) })
+        let verdict = if g.holds_out(i) { Verdict.Perfect } else { g.windows.judge((g.now - g.map.objects[i].end) / RELEASE_EASE) }
         g.fates[i].tracking = false
-        if verdict is .None { g.shut(i, false) } else { g.land_tail(i, verdict) }
+        if verdict is .None { g.shut(i, false) } else { g.land_tail(i, g.capped(i, verdict)) }
     }
 }
 
@@ -233,8 +226,8 @@ fn Game.tick_lane(mut g: Game, k: u64) {
         if g.map.objects[i].start > g.now { break }
         if g.fates[i].done { continue }
         if g.fates[i].head is .None && g.now - g.map.objects[i].start > g.windows.meh { g.land(i, .Miss) }
-        if g.map.objects[i].kind is .Hold && g.forgives(i) {
-            g.land_tail(i, g.held_verdict(i, .Perfect))
+        if g.holds_out(i) {
+            g.land_tail(i, g.capped(i, .Perfect))
             continue
         }
         if g.map.objects[i].kind is .Hold && (g.now - g.map.objects[i].end) / RELEASE_EASE > g.windows.meh { g.land_tail(i, .Miss) }

@@ -1,0 +1,43 @@
+namespace bloosu
+
+fn storied(looks: u64, layer: str) -> str {
+    let out = "[Events]\n"
+    for i in 0..looks { for _ in 0..2u32 { out.push("Sprite,$layer,Centre,\"sb/$i.png\",320,240\n F,0,0,1000,1\n") } }
+    out
+}
+
+test "the strip turns when a note is missed and back with the next hit" {
+    let p = Play.new(drumline(Mods {})?)
+    p.struck([(1250.0, 1), (1300.0, 0)])
+    p.seen(1200.0)
+    p.settle_strip(100.0)
+    assert p.tom.tripped && (p.tom.gloom - 0.5).abs() < 0.001
+    p.settle_strip(500.0)
+    assert p.tom.gloom == 1.0
+    p.seen(1260.0)
+    p.settle_strip(50.0)
+    assert !p.tom.tripped && (p.tom.gloom - 0.75).abs() < 0.001
+}
+
+test "a finished swell makes the drummer glad but not the strip" {
+    let map = Beatmap.modded("$DRUMS\n256,192,1000,1,0\n256,192,2000,12,0,4000\n256,192,9000,1,0\n", Mods {})?
+    let p = Play.new(move map)
+    let turns: Vec<(f64, u8)> = []
+    for k in 0..40u64 { turns.push((2000.0 + k.to_f64() * 40.0, if k % 2 == 0 { 1 } else { 2 })) }
+    p.struck(turns)
+    p.seen(1900.0)
+    assert p.tom.sad && p.tom.tripped
+    p.seen(3900.0)
+    assert !p.tom.sad && p.tom.tripped
+}
+
+test "a map with ten pictures in its storyboard has no strip" {
+    let p = Play.new(drumline(Mods {})?)
+    for (looks, layer, crowded) in [(9u64, "Foreground", false), (10, "Foreground", true), (10, "Overlay", false)] {
+        p.board = Board.of("", storied(looks, layer), 14, "")
+        assert p.crowded() == crowded
+    }
+    p.board = Board.of("", storied(9, "Background"), 14, "")
+    p.game.map.film = "clip.mp4"
+    assert p.crowded()
+}

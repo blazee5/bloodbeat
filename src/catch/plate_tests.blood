@@ -1,0 +1,229 @@
+namespace bloosu
+
+const FRUITS: str = "osu file format v14\n\n[General]\nMode: 2\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:5\nApproachRate:5\nSliderMultiplier:1\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n"
+const BASKET: str = "100,192,1000,5,0\n300,192,1500,2,0,L|500:192,2,200\n400,192,4000,5,0\n100,192,4200,1,0\n120,192,4400,1,0\n120,192,4500,1,0\n256,192,5000,12,0,6000"
+const BASKET_IN_OSU: str = "f 1000 100, f 1500 300, t 1562.5 298.5, t 1625 315, t 1687.5 335.5, t 1750 365, t 1812.5 379.5, t 1875 376, t 1937.5 387.5, d 2000 400, t 2062.5 405.5, t 2125 414, t 2187.5 434.5, t 2250 464, t 2312.5 466.5, t 2375 467, t 2437.5 492.5, f 2500 500, t 2562.5 469.5, t 2625 467, t 2687.5 480.5, t 2750 467, t 2812.5 450.5, t 2875 418, t 2937.5 396.5, d 3000 400, t 3058 384.4, t 3116 380.8, t 3174 351.2, t 3232 350.6, t 3290 342, t 3348 344.4, t 3406 304.8, f 3500 300 L, f 4000 400 H, f 4200 100, f 4400 120, f 4500 120, b 5000 18.629, b 5062.5 249.213, b 5125 184.842, b 5187.5 477.069, b 5250 43.439, b 5312.5 494.534, b 5375 135.95, b 5437.5 30.807, b 5500 11.945, b 5562.5 239.541, b 5625 505.956, b 5687.5 353.151, b 5750 136.649, b 5812.5 135.802, b 5875 346.679, b 5937.5 39.955, b 6000 300.57 L"
+const ON_EDGE: str = "304,192,2000,1,0"
+const PAST_EDGE: str = "305,192,2000,1,0"
+const LEAPING: str = "256,192,2000,1,0\n500,192,2100,1,0"
+
+fn fruiting(objects: str, mods: Mods) -> Game fails { BadMap } { Game.new(Beatmap.modded("$FRUITS$objects\n", mods)?) }
+
+fn carrying(objects: str, mods: Mods) -> Play fails { BadMap } {
+    let p = Play.new(Beatmap.modded("$FRUITS$objects\n", mods)?)
+    p.game.walks = !mods.has(.Relax)
+    p
+}
+
+fn Object.told(o: Object) -> str {
+    let kind = match o.kind {
+        .Fruit => "f",
+        .Drop => "d",
+        .Dot => "t",
+        _ => "b",
+    }
+    "$kind ${shortest(o.start)} ${shortest(o.at.x.to_f64())}${if o.hyper is .Some(_) { " H" } else { "" }}${if o.last { " L" } else { "" }}"
+}
+
+fn shortest(v: f64) -> str {
+    let out = fixed(v, 3)
+    while out.ends_with("0") { out = out[..out.len() - 1].clone() }
+    if out.ends_with(".") { out[..out.len() - 1].clone() } else { out }
+}
+
+test "fruits, drops and bananas fall where osu! puts them" {
+    let all = [o.told() for o in fruiting(BASKET, Mods {})?.map.objects]
+    assert std.text.join(all, ", ") == BASKET_IN_OSU
+}
+
+test "Hard Rock moves fruits aside the way osu! does" {
+    let m = fruiting(BASKET, Mods {}.toggled(.HardRock))?.map
+    assert [o.at.x for o in m.objects if o.kind is .Fruit] == [100.0, 300.0, 500.0, 300.0, 400.0, 100.0, 140.0, 100.0]
+    let spicy = fruiting(BASKET, Mods {}.toggled(.DifficultyAdjust).with(DA_SPICY, 1.0))?.map
+    assert [o.at.x for o in spicy.objects if o.kind is .Fruit][6] == 140.0
+}
+
+test "a fruit is caught by the plate and not beside it" {
+    let (near, far) = (fruiting(ON_EDGE, Mods {})?, fruiting(PAST_EDGE, Mods {})?)
+    near.run(2001.0)
+    far.run(2001.0)
+    assert near.fates[0].head is .Great && far.fates[0].head is .Miss
+    let small = fruiting(ON_EDGE, Mods {}.toggled(.HardRock))?
+    small.run(2001.0)
+    assert small.fates[0].head is .Miss
+}
+
+test "Rotten Fruits are to be left alone" {
+    let (near, far) = (fruiting(ON_EDGE, Mods {}.toggled(.RottenFruits))?, fruiting(PAST_EDGE, Mods {}.toggled(.RottenFruits))?)
+    near.run(2001.0)
+    far.run(2001.0)
+    assert near.fates[0].head is .Miss && far.fates[0].head is .Great
+}
+
+test "the catcher walks, dashes and stays in the field" {
+    let p = carrying("0,192,9000,1,0", Mods {})?
+    p.press(1000.0, GOES_RIGHT, true)
+    p.reach(1100.0)
+    assert p.game.cursor.x == 306.0
+    p.press(1100.0, DASHES, true)
+    p.reach(1150.0)
+    assert p.game.cursor.x == 356.0
+    p.press(1150.0, GOES_LEFT, true)
+    p.reach(1250.0)
+    assert p.game.cursor.x == 356.0
+    p.press(1250.0, GOES_RIGHT, false)
+    p.reach(1300.0)
+    assert p.game.cursor.x == 306.0 && p.game.faces == -1.0
+    p.reach(2500.0)
+    assert p.game.cursor.x == 0.0
+}
+
+test "Moving Fast dashes until the dash key is held" {
+    let p = carrying("0,192,9000,1,0", Mods {}.toggled(.MovingFast))?
+    p.press(1000.0, GOES_RIGHT, true)
+    p.reach(1050.0)
+    assert p.game.cursor.x == 306.0
+    p.press(1050.0, DASHES, true)
+    p.reach(1150.0)
+    assert p.game.cursor.x == 356.0
+}
+
+test "a fruit too far for a dash gives a hyperdash that stops at the next fruit" {
+    for (from, caught) in [(1999.0f64, true), (1930.0, false)] {
+        let p = carrying(LEAPING, Mods {})?
+        p.press(from, GOES_RIGHT, true)
+        p.press(from, DASHES, true)
+        p.reach(2050.0)
+        assert p.game.hyped() == caught
+        p.reach(2100.0)
+        assert p.game.fates[0].head.landed() == caught && p.game.fates[1].head.landed() == caught
+        if caught { assert p.game.cursor.x >= 500.0 && !p.game.hyped() }
+    }
+}
+
+test "tiny drops and bananas never break a combo and big drops do" {
+    let g = fruiting("256,192,1000,1,0\n256,192,2000,12,0,3000", Mods {})?
+    g.run(3100.0)
+    assert g.score.combo == 1 && g.score.accuracy() == 1.0 && g.score.tally.large > 0 && g.score.tally.large < 17
+    let p = carrying("256,192,1500,2,0,L|456:192,1,200", Mods {})?
+    p.reach(1900.0)
+    assert p.game.score.tally.dots_lost > 0 && p.game.score.combo == 1 && p.game.score.accuracy() < 1.0
+    p.reach(2001.0)
+    assert p.game.score.tally.ticks_lost == 1 && p.game.score.combo == 0
+}
+
+test "Perfect forgives bananas and nothing else" {
+    let mods = Mods {}.toggled(.Perfect)
+    let bananas = fruiting("256,192,1000,1,0\n256,192,2000,12,0,3000", mods)?
+    bananas.run(3100.0)
+    assert bananas.score.tally.tails_lost > 0 && !bananas.health.failed
+    let drops = fruiting("256,192,1500,2,0,L|456:192,1,200", mods)?
+    drops.run(1950.0)
+    assert drops.score.tally.miss == 0 && drops.score.tally.dots_lost > 0 && drops.health.failed
+}
+
+test "catch grades have their own borders" {
+    for (base, grade) in [(1000u64, "SS"), (985, "S"), (979, "A"), (939, "B"), (899, "C"), (849, "D")] { assert Score { mode: CATCH, base, peak: 1000 }.grade() == grade }
+}
+
+test "misses drain the plate's health until it is lost" {
+    let many = ""
+    for k in 0..40u64 { many.push("0,192,${1000 + k * 400},1,0\n") }
+    let g = fruiting(many, Mods {})?
+    g.run(20000.0)
+    assert g.health.failed
+    let sudden = fruiting(PAST_EDGE, Mods {}.toggled(.SuddenDeath))?
+    sudden.run(2001.0)
+    assert sudden.health.failed
+}
+
+test "autoplay catches every fruit and every drop" {
+    for mods in [Mods {}, Mods {}.toggled(.HardRock).toggled(.DoubleTime), Mods {}.toggled(.Easy).toggled(.HalfTime), Mods {}.toggled(.Mirror)] {
+        let g = fruiting(BASKET, mods)?
+        let reel = g.map.perform()
+        g.follow(mut reel, std.f64.INFINITY)
+        let t = g.score.tally
+        assert g.finished() && g.score.accuracy() == 1.0 && g.score.best == g.full.best && g.score.grade() == "SS" && !g.health.failed
+        assert g.counts() == [8, 0, 2, 0, 28, 0] && t.great == 8 && t.ticks == 2 && t.dots == 28
+    }
+}
+
+test "the catcher walks between the frames of an own play and never between those of an osr file" {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Play }
+    for (mods, reel, walks) in [(Mods {}, Option<Reel>.None, true), (Mods {}.toggled(.Relax), .None, false), (Mods {}, .Some(Reel { frames: [], exact: true }), true), (Mods {}, .Some(Reel { frames: [] }), false)] {
+        a.begin(Beatmap.modded("$FRUITS$ON_EDGE\n", mods)?, reel)
+        assert a.play.game.walks == walks
+    }
+}
+
+test "with Relax the catcher goes where the cursor is" {
+    let p = carrying(PAST_EDGE, Mods {}.toggled(.Relax))?
+    assert p.steers() && !carrying(PAST_EDGE, Mods {})?.steers()
+    p.aim(1990.0, at(305.0, 20.0))
+    assert p.game.cursor.x == 305.0
+    p.reach(2001.0)
+    assert p.game.fates[0].head is .Great
+}
+
+test "a catch play is the same when it is watched again and when it is opened from an osr file" {
+    let p = carrying(BASKET, Mods {})?
+    let turns: Vec<(f64, u8, bool)> = [(600.7, GOES_LEFT, true), (913.1, GOES_LEFT, false), (1003.9, DASHES, true), (1050.2, GOES_RIGHT, true), (1243.6, DASHES, false), (1300.0, GOES_RIGHT, false), (1700.0, GOES_RIGHT, true), (2100.4, GOES_RIGHT, false), (2600.0, GOES_LEFT, true), (2800.3, GOES_LEFT, false), (3400.0, GOES_RIGHT, true), (3600.0, GOES_RIGHT, false), (4000.5, GOES_LEFT, true), (4001.0, DASHES, true), (4203.0, GOES_LEFT, false), (5000.0, GOES_RIGHT, true), (5700.0, GOES_RIGHT, false)]
+    let (now, k): (f64, u64) = (0.0, 0)
+    while now < 6500.0 {
+        now += 7.3
+        while k < turns.len() && turns[k].0 <= now {
+            p.press(turns[k].0, turns[k].1, turns[k].2)
+            k += 1
+        }
+        p.reach(now)
+    }
+    let t = p.game.score.tally
+    assert t.great > 2 && t.miss > 0 && t.dots > 0 && t.dots_lost > 0 && t.large > 0
+    let again = carrying(BASKET, Mods {})?
+    again.reel = .Some(Reel { frames: unpack_reel(pack_reel(p.tape))?, exact: true })
+    again.reach(6500.0)
+    assert again.game.score.tally == t && again.game.total() == p.game.total() && again.game.health.level == p.game.health.level
+    for i in 0..p.game.fates.len() { assert (again.game.fates[i].lean - p.game.fates[i].lean).abs() < 0.001 }
+    let r = Replay.parse(p.game.osr(p.tape, "0123456789abcdef0123456789abcdef", "Guest", 1798755703))?
+    assert r.mode == 2 && r.total == p.game.total() && r.best == p.game.score.best
+    let g = fruiting(BASKET, Mods {})?
+    let reel = r.reel()
+    g.follow(mut reel, std.f64.INFINITY)
+    assert g.score.tally == t && g.total() == p.game.total()
+}
+
+test "caught fruits pile up on the plate until the combo ends" {
+    for (mods, two, three) in [(Mods {}, 2u64, 3u64), (Mods {}.toggled(.Hidden), 0, 0)] {
+        let p = carrying(BASKET, mods)?
+        p.reel = .Some(p.game.map.perform())
+        for (to, want) in [(1510.0f64, two), (3490.0, three), (3510.0, 0)] {
+            p.reach(to)
+            p.watch_plate()
+            p.game.events = []
+            assert p.bowl.pile.len() == want
+        }
+        assert [s for s in p.bowl.spilt if s.burst].len() == (if three > 0 { 34 } else { 0 })
+    }
+}
+
+fn orchard() -> str {
+    let out = ""
+    for i in 0..90u64 {
+        let (x, at) = (i * 97 % 500, 1000 + i * 220)
+        out.push(if i % 7 == 3 { "$x,192,$at,2,0,L|${if x > 250 { x - 150 } else { x + 150 }}:192,1,100\n" } else { "$x,192,$at,1,0\n" })
+    }
+    out
+}
+
+fn Beatmap.near_full(m: Beatmap) -> Haul {
+    let t = Score.flawless(m).tally
+    let (all, miss) = (t.great + t.ticks + t.dots, t.great / 80)
+    Haul { great: t.great - miss, ok: t.ticks, miss, best: (t.great + t.ticks) * 2 / 3, accuracy: (all - miss).to_f64() / all.to_f64() }
+}
+
+test "catch stars and pp are the ones osu! gives" {
+    for (mods, stars, pp, cast_stars, cast_pp) in [(Mods {}, 3.920973f64, 134.749f64, 3.54797f64, 116.901f64), (Mods {}.toggled(.DoubleTime), 5.187872, 221.373, 4.131775, 148.751), (Mods {}.toggled(.HardRock), 4.36259, 159.085, 3.902337, 134.868)] {
+        let (own, cast) = (fruiting(orchard(), mods)?.map, Beatmap.cast_to(winding(), mods, CATCH)?)
+        assert own.fares(own.near_full(), stars, pp) && cast.fares(cast.near_full(), cast_stars, cast_pp)
+    }
+}

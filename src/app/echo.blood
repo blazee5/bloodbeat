@@ -2,7 +2,7 @@ namespace bloosu
 
 const HUSH: f64 = 0.03
 
-struct Sense { screen: Screen, panel: Panel, fold: Fold, song: u64, chart: u64, shelf: u64, bits: u64, letters: u64, flags: Vec<f64>, dial: f64, opened: bool, tuning: bool, detailed: bool, row: u64, halt: Halt, listed: bool }
+struct Sense { screen: Screen, panel: Panel, fold: Fold, song: u64, chart: u64, shelf: u64, mods: Mods, letters: u64, flags: Vec<f64>, dial: f64, opened: bool, tuning: bool, detailed: bool, row: u64, halt: Halt, listed: bool }
 
 fn App.dial(a: App) -> f64 {
     let i = a.dragged ?? return 0.0
@@ -19,7 +19,7 @@ fn App.sense(a: App, t: Touch) -> Sense {
     if a.panel is .Options && (t.kind == PRESSED || t.kind == RELEASED) { for k in KNOBS { if k.dial is .Flag | .Words(_) { flags.push(a.settings.value(k.id)) } } }
     if a.screen is .Load && t.kind == PRESSED { for h in [Handle.Set(.MapSkin), .Set(.MapColours), .Set(.MapSounds), .Set(.Story), .Set(.Video), .Scenery, .Clicks] { flags.push(a.level_of(h)) } }
     if a.panel is .Mods && t.kind == PRESSED { for v in a.mods.dials { flags.push(v) } }
-    Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, bits: a.mods.bits, letters: a.letters(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, row: a.row, halt: a.halt, listed: a.unfurled }
+    Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, mods: a.mods, letters: a.letters(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, row: a.row, halt: a.halt, listed: a.unfurled }
 }
 
 fn App.click_of(a: App, was: Sense, t: Touch, r: Room) -> u32 {
@@ -30,7 +30,7 @@ fn App.click_of(a: App, was: Sense, t: Touch, r: Room) -> u32 {
     if a.unfurled != was.listed { return if a.unfurled { OPEN } else { SHUT } }
     if a.song != was.song { return SONG }
     if a.chart != was.chart { return LEVEL }
-    if a.mods.bits != was.bits { return if a.mods.bits & was.bits == was.bits { SWITCH_ON } else { SWITCH_OFF } }
+    if a.mods.worn != was.mods.worn { return if a.mods.covers(was.mods) { SWITCH_ON } else { SWITCH_OFF } }
     if a.fold != was.fold { return if a.fold is .None { PRESS } else { OPEN } }
     if a.shelf != was.shelf || a.opened != was.opened || a.tuning != was.tuning { return if a.shelf == NOWHERE || was.opened && !a.opened || was.tuning && !a.tuning { SHUT } else { OPEN } }
     if a.letters() != was.letters { return LETTER }

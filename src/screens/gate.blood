@@ -211,7 +211,7 @@ fn placed(n: u64) -> str { if n == 0 { "-" } else { "#${grouped(n)}" } }
 
 fn App.book(a: App) -> Standing {
     let .Some(m) = a.gate.member else { return Standing {} }
-    if a.settings.mode < m.player.books.len() { m.player.books[a.settings.mode].clone() } else { Standing {} }
+    if a.mode() < m.player.books.len() { m.player.books[a.mode()].clone() } else { Standing {} }
 }
 
 fn App.draw_old_me(a: App, mut c: Paint, s: Sheet, m: Member, x: f32, y: f32) needs { Mac } {
@@ -233,7 +233,7 @@ fn App.draw_card_of_me(a: App, mut c: Paint, box: Area, m: Member) needs { Mac }
     a.draw_face(mut c, Area { x, y: box.y + 20.0, w: 72.0, h: 72.0 }, 10.0)
     c.write(fitted(m.player.name, 21.0, .Bold, w - 88.0), P { x: x + 88.0, y: box.y + 35.0 }, 21.0, .Bold, WHITE, 0.0)
     c.write(fitted(m.player.land, 13.0, .Plain, w - 88.0), P { x: x + 88.0, y: box.y + 57.0 }, 13.0, .Plain, faded(WHITE, 0.8), 0.0)
-    let told = if a.gate.snag is .Some(e) { "not updated: ${e.told()}" } else { "${BROWSED[a.settings.mode % 2]}, level ${s.level}" }
+    let told = if a.gate.snag is .Some(e) { "not updated: ${e.told()}" } else { "${RULES[a.mode()]}, level ${s.level}" }
     c.write(fitted(told, 12.5, .Plain, w - 88.0), P { x: x + 88.0, y: box.y + 78.0 }, 12.5, .Plain, faded(WHITE, 0.65), 0.0)
     let part = w / 3.0
     let all = [("Global ranking", placed(s.rank)), ("Country ranking", placed(s.near)), ("pp", grouped(s.pp.round().to_u64())), ("Accuracy", "${fixed(s.accuracy, 2)}%"), ("Play count", grouped(s.plays)), ("Next level", "${fixed(s.part * 100.0, 0)}%")]

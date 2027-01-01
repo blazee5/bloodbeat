@@ -1,0 +1,97 @@
+namespace bloosu
+
+const INVERTED: str = "1000 2190 0; 1500 1875 2; 1500 1625 3; 1750 1995 3; 1750 4125 4; 2000 2265 2; 2000 2120 1; 2120 2440 3; 2240 2352 1; 2315 3875 0; 2390 4875 2; 2465 3875 1; 2565 3875 3; 3000 4375 5; 4000 4125 0; 4000 8875 3; 4000 4875 1; 4250 4625 0; 4250 4375 4; 4500 8375 4; 4500 4625 5; 4750 4875 0; 4750 6625 5; 5000 9125 0; 5000 8875 2; 8500 9875 4; 9250 9375 0"
+const NO_HOLDS: str = "1000 1000 0 0 0; 1500 1500 2 4 0; 1500 1500 3 4 0; 1750 1750 3 8 0; 1750 1750 4 8 0; 2000 2000 2 0 0; 2000 2000 1 0 0; 2120 2120 3 0 0; 2240 2240 1 2 0; 2315 2315 0 0 0; 2390 2390 2 0 0; 2465 2465 1 0 0; 2565 2565 3 0 0; 3000 3000 5 4 0; 4000 4000 1 2 0; 4000 4000 0 2 0; 4000 4000 3 2 0; 4250 4250 0 0 0; 4250 4250 4 0 0; 4500 4500 4 8 0; 4500 4500 5 8 0; 4750 4750 5 0 0; 4750 4750 0 0 0; 5000 5000 0 4 0; 5000 5000 2 4 0; 5000 5000 1 0 0; 6750 6750 5 0 0; 8500 8500 4 2 0; 9000 9000 2 12 0; 9000 9000 3 12 0; 9250 9250 0 0 0; 9500 9500 0 0 0; 10000 10000 4 4 0"
+
+fn released(mods: Mods, turns: Vec<(f64, u64)>) -> Game fails { BadMap } {
+    let g = falling(HELD_LONG, mods)?
+    g.keyed(turns)
+    g
+}
+
+test "Invert puts holds where the gaps were" {
+    let m = recast(Mods {}.toggled(.Invert))?
+    assert m.told_notes(false) == INVERTED
+    for o in m.objects { assert o.kind is .Hold }
+    let one = falling("0,192,1000,1,0\n0,192,2000,1,0\n128,192,1000,1,0", Mods {}.toggled(.Invert))?.map
+    assert one.told_notes(false) == "1000 1875 0"
+}
+
+test "Hold Off leaves only the start of every hold" {
+    let m = recast(Mods {}.toggled(.HoldOff))?
+    assert m.told_notes(true) == NO_HOLDS
+    for o in m.objects { assert o.kind is .Note }
+}
+
+test "Hold Off does not change how fast the notes fall" {
+    let text = "$FALLS\n0,192,1000,1,0\n0,192,2000,128,0,12000:0:0:0:0:\n".replace("0,500,4,2,0,60,1,0", "0,500,4,2,0,60,1,0\n2000,250,4,2,0,60,1,0")
+    let (plain, off) = (Beatmap.modded(text, Mods {})?, Beatmap.modded(text, Mods {}.toggled(.HoldOff))?)
+    assert off.last_end() == 2000.0 && plain.last_end() == 12000.0
+    assert [s.rate for s in plain.stretches()] == [0.5, 1.0] && [s.rate for s in off.stretches()] == [0.5, 1.0]
+}
+
+test "Constant Speed lets every note fall at one speed" {
+    let text = "$FALLS\n0,192,1000,1,0\n0,192,9000,1,0\n".replace("0,500,4,2,0,60,1,0", "0,500,4,2,0,60,1,0\n2000,-50,4,2,0,60,0,0\n3000,250,4,2,0,60,1,0")
+    assert Beatmap.modded(text, Mods {})?.stretches().len() == 3
+    assert [s.rate for s in Beatmap.modded(text, Mods {}.toggled(.ConstantSpeed))?.stretches()] == [1.0]
+}
+
+test "No Release ends a hold that is still held" {
+    let mods = Mods {}.toggled(.NoRelease)
+    let cases: Vec<(Vec<(f64, u64)>, Verdict, Verdict)> = []
+    cases.push(([(HEAD_AT, 1), (AFTER, 0)], .Perfect, .Perfect))
+    cases.push(([(HEAD_AT, 1), (TAIL_AT - 10.0, 0)], .Perfect, .Perfect))
+    cases.push(([(HEAD_AT, 1), (HALFWAY, 0)], .Perfect, .Miss))
+    cases.push(([(HALFWAY, 1), (AFTER, 0)], .Miss, .Meh))
+    cases.push(([(HEAD_AT, 1), (HALFWAY, 0), (HALFWAY + 100.0, 1), (AFTER, 0)], .Perfect, .Meh))
+    cases.push(([], .Miss, .Miss))
+    for (turns, head, tail) in cases {
+        let g = released(mods, turns)?
+        assert g.is_judged(0, head, tail) && g.finished()
+    }
+    assert released(Mods {}, [(HEAD_AT, 1), (AFTER, 0)])?.is_judged(0, .Perfect, .Miss)
+}
+
+test "Dual Stages gives a standard map two stages with the lanes of the key mod" {
+    let m = recast(Mods {}.toggled(.DualStages))?
+    assert m.stages() == 2 && m.lanes == 12
+    let four = recast(Mods {}.toggled(.DualStages).toggled(.FourKeys))?
+    assert four.stages() == 2 && four.lanes == 8 && four.told_notes(false) == EIGHT_LANES
+    for n in 1..=MOST_KEYS { assert recast(Mods {}.toggled(.DualStages).toggled(MODS[Mod.OneKey.place() + n - 1].id))?.lanes == 2 * n }
+    let own = falling(HELD_LONG, Mods {}.toggled(.DualStages))?.map
+    assert own.stages() == 1 && own.lanes == 4
+}
+
+test "the pictures of a skin are read again when one stage becomes two" {
+    let (one, two) = (recast(Mods {}.toggled(.EightKeys))?, recast(Mods {}.toggled(.DualStages).toggled(.FourKeys))?)
+    let a = Album { song: .Some(3), mode: MANIA, rig: Look {}.rig(one.lanes, one.stages()) }
+    assert one.lanes == two.lanes && a.suits(3, one) && !a.suits(3, two) && !a.suits(4, one)
+}
+
+test "stars and pp of the mods that change the notes are the ones osu! gives" {
+    for (one, stars, pp) in [(Mod.Invert, 1.792653f64, 20.879f64), (.HoldOff, 1.265346, 9.132), (.NoRelease, 1.343448, 9.802), (.DualStages, 1.322853, 9.434)] {
+        let m = recast(Mods {}.toggled(one))?
+        let all = m.objects.len() + [o.lane for o in m.objects if o.kind is .Hold].len()
+        let (slips, lost) = ((all.to_f64() * 0.05).to_u64(), (all.to_f64() * 0.0125).to_u64())
+        assert m.fares(Haul { perfect: all - slips - lost, ok: slips, miss: lost }, stars, pp)
+    }
+}
+
+test "autoplay is perfect with the mods that change the notes" {
+    for mods in [Mods {}.toggled(.Invert).toggled(.DoubleTime), Mods {}.toggled(.HoldOff).toggled(.Mirror), Mods {}.toggled(.NoRelease), Mods {}.toggled(.DualStages).toggled(.TenKeys).toggled(.Invert)] {
+        let g = Game.new(recast(mods)?)
+        let reel = g.map.perform()
+        g.follow(mut reel, std.f64.INFINITY)
+        assert g.finished() && g.score.accuracy() == 1.0 && !g.health.failed
+    }
+}
+
+test "Perfect of mania forgives a great hit unless it is told not to" {
+    let mods = Mods {}.toggled(.Perfect)
+    let row = "0,192,1000,1,0\n0,192,3000,1,0"
+    for (given, late, lost) in [(mods, 30.0f64, false), (mods, 60.0, true), (mods.with(PF_WHOLE, 1.0), 30.0, true), (mods.with(PF_WHOLE, 1.0), 5.0, false)] {
+        let g = falling(row, given)?
+        g.keyed([(1000.0 + late, 1), (1100.0, 0), (3000.0, 1)])
+        assert g.health.failed == lost
+    }
+}

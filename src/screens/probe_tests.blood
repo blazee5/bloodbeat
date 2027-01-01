@@ -51,14 +51,14 @@ test "letters are text only while the search is held, and the tuner or a sketch 
 }
 
 test "columns without a found mod go away, and the found ones stand from the left without holes" {
-    for falls in [false, true] {
+    for mode in 0..4u64 {
         for text in ["double time", "a", "e", "auto", "wiggle", "hidden", "random"] {
             let a = probed("")
-            a.settings.mode = bit(falls).to_u64()
+            a.settings.mode = [0u64, 2, 3, 1][mode]
             a.probe_for(text)
-            let areas = [mod_area(WINDOWED, i, falls, a.probe.mods) for i in 0..MODS.len() if a.offers(i)]
+            let areas = [mod_area(WINDOWED, i, mode, a.probe.mods) for i in 0..MODS.len() if a.offers(i)]
             if areas.is_empty() { continue }
-            let first = pack_area(WINDOWED, 0, falls, ALL_MODS)
+            let first = pack_area(WINDOWED, 0, mode, [])
             let left = std.f32.INFINITY
             for i in 0..areas.len() {
                 left = left.min(areas[i].x + SLANT * (areas[i].y - first.y))
