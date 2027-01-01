@@ -484,10 +484,9 @@ fn App.draw_tabs(a: App, mut c: Paint) needs { Mac } {
     c.plate(Area { x: lerp(26.0, 97.0, k), y: 283.0, w: lerp(first, second, k), h: 3.0 }, 1.5, ROSE)
     if a.detailed { return }
     a.draw_scope(mut c)
-    if a.online() { return }
-    let name = ORDERS[a.settings.order % ORDERS.len()]
+    let name = ORDERS[if a.online() { 0 } else { a.settings.order % ORDERS.len() }]
     let end = wide - 78.0
-    let light = 0.75 + 0.25 * a.warm[SPOT_ORDER]
+    let light = if a.online() { 0.35 } else { 0.75 + 0.25 * a.warm[SPOT_ORDER] }
     c.icon(ICON_DOWN, P { x: end - 5.0, y: 271.0 }, 10.0, faded(WHITE, light))
     c.write(name, P { x: end - 16.0, y: 270.0 }, 12.5, .Bold, faded(WHITE, light), 1.0)
     c.write("Sort", P { x: end - 22.0 - measure(name, 12.5, .Bold), y: 270.0 }, 12.5, .Plain, faded(WHITE, light * 0.8), 1.0)
@@ -544,13 +543,13 @@ fn App.draw_board_row(a: App, mut c: Paint, area: Area, mark: str, past: Past, u
     c.slab(Area { x: end - 44.0, y: area.y, w: 20.0, h: area.h }, 0.0, tone)
     let left: f32 = if mark.is_empty() || c.room.w < 1000.0 { 20.0 } else { 54.0 }
     if left > 20.0 { c.write(mark, P { x: 20.0, y }, 13.0, .Bold, faded(WHITE, 0.8), 0.0) }
-    if user is .Some(id) {
+    if user is .Some(id) && c.room.w >= 1000.0 {
         c.face(Area { x: left, y: y - 18.0, w: 36.0, h: 36.0 }, 6.0, a.face_of(id))
         left += FACE_WIDE
     }
     let tags = if past.mods.is_empty() { 0.0 } else { measure(past.mods, 12.0, .Bold) + 8.0 }
-    let tight = end - 370.0 - left - tags < 40.0
-    let name = fitted(past.player(), 14.0, .Bold, (end - (if tight { 290.0 } else { 370.0 }) - left - tags).max(40.0))
+    let tight = end - 350.0 - left - tags < 40.0
+    let name = fitted(past.player(), 14.0, .Bold, (end - (if tight { 290.0 } else { 350.0 }) - left - tags).max(40.0))
     c.write(name, P { x: left, y: y - 9.0 }, 14.0, .Bold, WHITE, 0.0)
     if tags > 0.0 { c.write(past.mods, P { x: left + 8.0 + measure(name, 14.0, .Bold), y: y - 9.0 }, 12.0, .Bold, GOOD, 0.0) }
     c.write(day_of(past.date, a.today, Mac.zone()), P { x: left, y: y + 10.0 }, 11.5, .Plain, faded(WHITE, 0.6), 0.0)

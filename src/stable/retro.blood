@@ -354,7 +354,7 @@ fn App.draw_rows(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     let turns = a.climbs()
     c.plate(a.old_row(r, 0), 0.0, faded(d.top, 0.8))
     if turns { c.wait_sign(s.at(26.0, ROW_TOP + 24.0), 8.0 * s.k, a.now, WHITE) }
-    c.cut(s, a.board_told(), if turns { 46.0 } else { 16.0 }, ROW_TOP + 24.0, 16.0, .Plain, faded(WHITE, 0.7), ROW_WIDE - 24.0)
+    c.cut(s, a.board_told(), if turns { 46.0 } else { 16.0 }, ROW_TOP + 24.0, 14.5, .Plain, faded(WHITE, 0.7), ROW_WIDE - 24.0)
 }
 
 fn App.draw_old_past(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, mark: str, past: Past, user: Option<u64>, note: str, base: f32, h: Heat) needs { Mac } {
