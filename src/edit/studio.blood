@@ -37,7 +37,7 @@ fn App.press_bench(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if a.edit.asks || a.edit.dooms { return }
     a.end_typing()
     let line = sill_area(r)
-    if ruler_area(r).holds(a.pointer) { a.press_ruler() } else if (Area { x: line.x - 8.0, y: r.h - SILL, w: line.w + 16.0, h: SILL }).holds(a.pointer) { a.press_sill() } else if a.edit.desk is .Compose && a.on_easel(r) { a.press_easel() }
+    if ruler_area(r).holds(a.pointer) { a.press_ruler() } else if (Area { x: line.x - 8.0, y: r.h - SILL, w: line.w + 16.0, h: SILL }).holds(a.pointer) { a.press_sill() } else if a.edit.desk is .Compose && a.on_easel(r) { a.press_easel() } else if a.edit.desk is .Design && a.on_easel(r) { a.press_theatre() }
 }
 
 fn App.on_easel(a: App, r: Room) -> bool { stage_area(r).holds(a.pointer) && a.pointer.x > RACK && a.pointer.x < r.w - FLANK }
@@ -63,6 +63,14 @@ fn App.roll_bench(mut a: App, t: Touch, r: Room) needs { Mac } {
     if t.y == 0.0 { return }
     if a.edit.desk is .Timing && pegs_area(r).holds(a.pointer) {
         a.edit.list = (a.edit.list - t.y).clamp(0.0, (a.edit.craft.marks.len().to_f32() * PEG_TALL - pegs_area(r).h).max(0.0))
+        return
+    }
+    if a.edit.desk is .Design && cast_area(r).holds(a.pointer) {
+        a.edit.cast = (a.edit.cast - t.y).clamp(0.0, (a.edit.decors.len().to_f32() * CAST_TALL - cast_area(r).h).max(0.0))
+        return
+    }
+    if a.edit.desk is .Design && stunts_area(r).holds(a.pointer) {
+        a.edit.turns = (a.edit.turns - t.y).clamp(0.0, (a.edit.stunts.len().to_f32() * CAST_TALL - stunts_area(r).h).max(0.0))
         return
     }
     let steps = if t.y > 0.0 { 1.0 } else { -1.0 }
@@ -106,6 +114,7 @@ fn App.key_bench(mut a: App, t: Touch) needs { Mac, std.sys.Fs } {
         return
     }
     if a.edit.desk is .Compose && a.key_easel(t.code) { return }
+    if a.edit.desk is .Design && a.key_design(t.code) { return }
     match t.code {
         ESCAPE => a.key_out(),
         SPACE => a.roll_song(!a.edit.rolls),
@@ -124,6 +133,7 @@ fn App.key_bench(mut a: App, t: Touch) needs { Mac, std.sys.Fs } {
         PLUS => a.act_on(.Zoom(true), t.at),
         F1 => a.act_on(.Desk(.Setup), t.at),
         F2 => a.act_on(.Desk(.Compose), t.at),
+        F3 => a.act_on(.Desk(.Design), t.at),
         F4 => a.act_on(.Desk(.Timing), t.at),
         F5 => a.try_map(),
         KEY_T => if a.edit.desk is .Timing { a.tap_beat(t.at) },
@@ -176,6 +186,7 @@ fn App.key_easel(mut a: App, code: u32) -> bool needs { Mac, std.sys.Fs } {
 }
 
 fn App.key_order(mut a: App, code: u32, shifted: bool) needs { Mac, std.sys.Fs } {
+    if a.edit.desk is .Design && !shifted && a.order_design(code) { return }
     match code {
         KEY_S => if !shifted { let _ = a.save_bench() },
         KEY_Z => a.step_back(shifted),
@@ -279,6 +290,7 @@ fn App.draw_bench(a: App, mut c: Paint) needs { Mac } {
         }
         .Setup => a.draw_setup(mut c),
         .Timing => a.draw_timing(mut c),
+        .Design => a.draw_design(mut c),
     }
     a.draw_strip_of_time(mut c)
     a.draw_sill(mut c)
@@ -300,10 +312,10 @@ fn App.draw_bench(a: App, mut c: Paint) needs { Mac } {
 fn App.draw_caption(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: CAPTION }, 0.0, 0xF8120B0D)
-    let wide = r.w - 680.0
+    let wide = r.w - 732.0
     if wide < 60.0 { return }
     let name = "${a.edit.craft.song_name()} [${a.edit.craft.told("[Metadata]", "Version")}]"
-    c.write(fitted("$name${if a.unsaved() { " •" } else { "" }}", 14.0, .Bold, wide), P { x: 340.0 + wide / 2.0, y: CAPTION / 2.0 }, 14.0, .Bold, faded(WHITE, 0.85), 0.5)
+    c.write(fitted("$name${if a.unsaved() { " •" } else { "" }}", 14.0, .Bold, wide), P { x: 432.0 + wide / 2.0, y: CAPTION / 2.0 }, 14.0, .Bold, faded(WHITE, 0.85), 0.5)
 }
 
 fn App.draw_lever(a: App, mut c: Paint, l: Lever, h: Heat) needs { Mac } {
@@ -315,6 +327,10 @@ fn App.draw_lever(a: App, mut c: Paint, l: Lever, h: Heat) needs { Mac } {
     }
     if l.act is .Pick(i) {
         a.draw_peg(mut c, l, i, h)
+        return
+    }
+    if l.act is .Cast(_) | .Turn(_) {
+        a.draw_part(mut c, l, h)
         return
     }
     if l.act is .Tint(i) {
@@ -336,7 +352,8 @@ fn App.draw_lever(a: App, mut c: Paint, l: Lever, h: Heat) needs { Mac } {
         c.write(l.name, P { x: hub.x, y: area.y + area.h - 9.0 }, 10.0, .Plain, faded(WHITE, 0.8), 0.5)
         return
     }
-    c.write(fitted(l.word, 14.0, .Bold, area.w - 8.0), hub, 14.0, .Bold, ink, 0.5)
+    let size: f32 = if measure(l.word, 14.0, .Bold) > area.w - 8.0 { 12.5 } else { 14.0 }
+    c.write(fitted(l.word, size, .Bold, area.w - 8.0), hub, size, .Bold, ink, 0.5)
     if !l.name.is_empty() { if l.act is .Stock(_) && a.edit.desk is .Timing { c.write(l.name, P { x: area.x - 140.0, y: hub.y }, 14.0, .Plain, faded(WHITE, 0.8), 0.0) } else { c.print(l.name, P { x: area.x, y: area.y - 10.0 }, 12.0, .Plain, faded(WHITE, 0.8), 0.0) } }
     if !l.told.is_empty() { c.print(l.told, P { x: area.x + area.w - (FLANK - 8.0) / 2.0, y: hub.y }, 17.0, .Bold, WHITE, 0.5) }
 }
@@ -344,7 +361,7 @@ fn App.draw_lever(a: App, mut c: Paint, l: Lever, h: Heat) needs { Mac } {
 fn App.draw_slot(a: App, mut c: Paint, l: Lever, b: Blank, h: Heat) needs { Mac } {
     let area = l.area
     let typed = a.edit.blank == .Some(b)
-    c.write(l.name, P { x: area.x - 140.0, y: area.y + area.h / 2.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.0)
+    if a.edit.desk is .Design { c.print(l.name, P { x: area.x, y: area.y - 10.0 }, 12.0, .Plain, faded(WHITE, 0.8), 0.0) } else { c.write(l.name, P { x: area.x - 140.0, y: area.y + area.h / 2.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.0) }
     c.frame(area, 8.0, mixed(0xFF1B1316, 0xFF33262B, h.warm), if typed { ROSE } else { faded(WHITE, 0.16) }, if typed { 2.0 } else { 1.0 })
     let at = P { x: area.x + 10.0, y: area.y + area.h / 2.0 }
     if !typed {

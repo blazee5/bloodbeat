@@ -27,6 +27,8 @@ pub struct Sprite {
     from: f64 = 0.0
     to: f64 = 0.0
     born: f64 = 0.0
+    row: u64 = 0
+    told: bool = false
 }
 
 @derive(Copy) pub struct Pose { at: P = P {}, size: P = P { x: 1.0, y: 1.0 }, hold: P = P {}, turn: f32 = 0.0, tone: Trio = Trio { x: 1.0, y: 1.0, z: 1.0 }, alpha: f32 = 1.0, add: bool = false }
@@ -50,7 +52,7 @@ pub struct Board {
 
 @derive(Copy) enum Group { Main, Loop, Cue }
 
-struct Reader { board: Board = Board {}, back: str = "", words: Vec<(str, str)> = [], version: u64 = 14, sprite: Option<Sprite> = .None, cues: Vec<Cue> = [], main: Vec<Step> = [], loops: Vec<Loop> = [], group: Group = .Main, looks: Set<str> = Set.new() }
+struct Reader { board: Board = Board {}, back: str = "", words: Vec<(str, str)> = [], version: u64 = 14, sprite: Option<Sprite> = .None, cues: Vec<Cue> = [], main: Vec<Step> = [], loops: Vec<Loop> = [], group: Group = .Main, looks: Set<str> = Set.new(), row: u64 = 0, told: bool = false }
 
 const SHIFT_X: u64 = 0
 const SHIFT_Y: u64 = 1
@@ -268,7 +270,7 @@ fn Reader.element(mut r: Reader, cells: Vec<str>) fails { std.Malformed } {
     }
     let moving = kind == "6" || kind == "Animation"
     if !moving && kind != "4" && kind != "Sprite" { return }
-    let s = Sprite { layer: layer_of(cell(cells, 1)?)?, hold: origin_of(cell(cells, 2)?)?, path: named(cell(cells, 3)?), at: P { x: number(cells, 4, FAR_AWAY)?.to_f32(), y: number(cells, 5, FAR_AWAY)?.to_f32() } }
+    let s = Sprite { layer: layer_of(cell(cells, 1)?)?, hold: origin_of(cell(cells, 2)?)?, path: named(cell(cells, 3)?), at: P { x: number(cells, 4, FAR_AWAY)?.to_f32(), y: number(cells, 5, FAR_AWAY)?.to_f32() }, row: r.row, told: r.told }
     if moving {
         s.moves = true
         s.frames = number(cells, 6, FAR)?.max(0.0).to_u64()
@@ -307,7 +309,9 @@ fn tidy(line: str) -> str {
 
 fn Reader.read(mut r: Reader, text: str) {
     let section = "[General]"
+    r.row = NOWHERE
     for whole_line in text.lines() {
+        r.row = if r.row == NOWHERE { 0 } else { r.row + 1 }
         let line = tidy(whole_line)
         if line.is_empty() { continue }
         if line.starts_with("[") && line.ends_with("]") {
@@ -335,6 +339,7 @@ fn Reader.read(mut r: Reader, text: str) {
 pub fn Board.of(chart: str, story: str, version: u64, back: str) -> Board {
     let r = Reader { version, back: plain(back) }
     r.read(chart)
+    r.told = true
     r.read(story)
     let b = std.mem.replace(mut r.board, Board {})
     b.looks = r.looks.len()
@@ -582,10 +587,10 @@ pub fn Album.read(mut a: Album, until: f64) needs { Mac } {
     a.waits = move left
 }
 
-pub fn Board.draw(b: Board, mut c: Paint, a: Album, at: f64, light: f32, over: bool) {
-    let k = c.room.h / 480.0
-    let half = c.room.h * (if b.wide { 16.0 / 9.0 } else { 4.0 / 3.0 }) / 2.0
-    let middle = c.room.w / 2.0
+pub fn Board.draw(b: Board, mut c: Paint, a: Album, at: f64, light: f32, over: bool, view: Area) {
+    let k = view.h / 480.0
+    let half = view.h * (if b.wide { 16.0 / 9.0 } else { 4.0 / 3.0 }) / 2.0
+    let middle = view.x + view.w / 2.0
     for s in b.sprites {
         if at < s.from || at >= s.to || (s.layer == OVER_ALL) != over || (s.layer == FAILING && b.passing) || (s.layer == PASSING && !b.passing) { continue }
         let shot = s.frame(at)
@@ -597,7 +602,7 @@ pub fn Board.draw(b: Board, mut c: Paint, a: Album, at: f64, light: f32, over: b
         if w == 0.0 || h == 0.0 || p.at.x.is_nan() || p.at.y.is_nan() { continue }
         let (x, y) = ((0.5 - p.hold.x) * w, (0.5 - p.hold.y) * h)
         let (cos, sin) = (p.turn.cos(), p.turn.sin())
-        let spot = P { x: middle + (p.at.x - 320.0) * k + x * cos - y * sin, y: p.at.y * k + x * sin + y * cos }
+        let spot = P { x: middle + (p.at.x - 320.0) * k + x * cos - y * sin, y: view.y + p.at.y * k + x * sin + y * cos }
         c.sprite(pic.id, spot, P { x: w, y: h }, p.turn, faded(p.tone.shade(light), p.alpha), p.add, middle - half, middle + half)
     }
 }

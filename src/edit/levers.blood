@@ -13,9 +13,9 @@ const MOST_TINTS: u64 = 8
 const DIALS_OF: [[Blank; 8]; 4] = [[.Size, .Approach, .Hard, .Drain, .Multiplier, .Ticks, .Lean, .Tint], [.Hard, .Drain, .Multiplier, .Ticks, .At, .At, .At, .At], [.Size, .Approach, .Drain, .Multiplier, .Ticks, .Tint, .At, .At], [.Size, .Hard, .Drain, .At, .At, .At, .At, .At]]
 const GRIDS: [f32; 5] = [0.0, 4.0, 8.0, 16.0, 32.0]
 
-@derive(Copy, Eq) pub enum Blank { Title, OwnTitle, Artist, OwnArtist, Mapper, Name, Source, Tags, Size, Approach, Hard, Drain, Multiplier, Ticks, Lean, Tint, At, Beat, Meter, Speed, Volume, Custom }
+@derive(Copy, Eq) pub enum Blank { Title, OwnTitle, Artist, OwnArtist, Mapper, Name, Source, Tags, Size, Approach, Hard, Drain, Multiplier, Ticks, Lean, Tint, At, Beat, Meter, Speed, Volume, Custom, Side(bool), Edge(bool), Worth(u64), Laps }
 
-@derive(Copy, Eq) pub enum Act { Leave, Desk(Desk), Undo, Redo, Save, Pack, Try, Roll, Pace(u64), Tool(Tool), Fresh, Ring(u8), Rim, Mode(u64), Tint(u64), MoreTints, Doom, Drown, Binds, Stock(bool), Spaced, Grid, Divide(bool), Space(bool), Zoom(bool), Rest, Fill(Blank), Nudge(Blank, bool), Pick(u64), Add(bool), Drop, Here, Kiai, Tap, Ticks, Preview, Level(bool), Files, Keep, Lose, Stay }
+@derive(Copy, Eq) pub enum Act { Leave, Desk(Desk), Undo, Redo, Save, Pack, Try, Roll, Pace(u64), Tool(Tool), Fresh, Ring(u8), Rim, Mode(u64), Tint(u64), MoreTints, Doom, Drown, Binds, Stock(bool), Spaced, Grid, Divide(bool), Space(bool), Zoom(bool), Rest, Fill(Blank), Nudge(Blank, bool), Pick(u64), Add(bool), Drop, Here, Kiai, Tap, Ticks, Preview, Level(bool), Files, Keep, Lose, Stay, Cast(u64), Turn(u64), Skill(u64), Strike, Raise(bool), Layer, Hold, Share, Cover, Bound(bool), Ease(bool), Effect, Flag(bool) }
 
 pub struct Lever { act: Act, area: Area, word: str = "", icon: u32 = 0, on: bool = false, name: str = "", told: str = "", idle: bool = false }
 
@@ -80,6 +80,7 @@ fn App.dials_shown(a: App) -> Vec<Blank> { [b for b in DIALS_OF[a.edit.craft.mod
 
 fn App.told_blank(a: App, b: Blank) -> str {
     for (one, _, key) in WORDS { if one == b { return a.edit.craft.told("[Metadata]", key) } }
+    if b is .Side(_) | .Edge(_) | .Worth(_) | .Laps { return a.told_design(b) }
     if b is .Tint {
         let all = a.edit.craft.tints()
         return if a.edit.tint < all.len() { hex_of(all[a.edit.tint]) } else { "" }
@@ -137,6 +138,7 @@ fn App.fill_blank(mut a: App, b: Blank, text: str) -> bool needs { Mac } {
         }
     }
     if b is .Tint { return a.fill_tint(text) }
+    if b is .Side(_) | .Edge(_) | .Worth(_) | .Laps { return a.fill_design(b, text) }
     let v = std.num.parse_f64(text.trim().replace(",", ".")) catch { std.Malformed { .. } => return false }
     if !v.is_finite() { return false }
     if a.scale_of(b) is .Some(s) {
@@ -185,7 +187,7 @@ fn App.nudge_blank(mut a: App, b: Blank, up: bool) needs { Mac } {
 fn App.end_typing(mut a: App) needs { Mac } {
     let .Some(b) = a.edit.blank.take() else { return }
     if a.edit.draft == a.told_blank(b) { return }
-    if !a.fill_blank(b, a.edit.draft) { a.say(if b is .Tint { "a colour is six signs, like FFC000" } else { "this is not a number" }) }
+    if !a.fill_blank(b, a.edit.draft) { a.say(if b is .Tint || (b is .Worth(_) && a.stunt_now() is .Some(s) && s.cells[0] == "C") { "a colour is six signs, like FFC000" } else { "this is not a number" }) }
     a.carved()
 }
 
@@ -196,8 +198,8 @@ fn App.start_typing(mut a: App, b: Blank) needs { Mac } {
 }
 
 fn App.next_blank(a: App, b: Blank, back: bool) -> Blank {
-    let all: Vec<Blank> = if a.edit.desk is .Timing { [one for one in a.peg_blanks()] } else { [w.0 for w in WORDS] }
-    if !(a.edit.desk is .Timing) { for one in a.dials_shown() { if !(one is .Tint) { all.push(one) } } }
+    let all: Vec<Blank> = if a.edit.desk is .Timing { a.peg_blanks() } else if a.edit.desk is .Design { a.design_blanks() } else { [w.0 for w in WORDS] }
+    if a.edit.desk is .Setup { for one in a.dials_shown() { if !(one is .Tint) { all.push(one) } } }
     for i in 0..all.len() { if all[i] == b { return all[(i + (if back { all.len() - 1 } else { 1 })) % all.len()] } }
     b
 }
@@ -218,7 +220,7 @@ fn blank_levers(mut out: Vec<Lever>, b: Blank, move name: str, box: Area, y: f32
 
 fn App.caption_levers(a: App, r: Room) -> Vec<Lever> {
     let out: Vec<Lever> = [Lever { act: .Leave, area: Area { x: 8.0, y: 6.0, w: 40.0, h: 32.0 }, icon: ICON_LEFT }]
-    let desks: [(Desk, str); 3] = [(.Setup, "Setup"), (.Compose, "Compose"), (.Timing, "Timing")]
+    let desks: [(Desk, str); 4] = [(.Setup, "Setup"), (.Compose, "Compose"), (.Design, "Design"), (.Timing, "Timing")]
     for i in 0..desks.len() { out.push(Lever { act: .Desk(desks[i].0), area: Area { x: 56.0 + i.to_f32() * 92.0, y: 6.0, w: 88.0, h: 32.0 }, word: desks[i].1.clone(), on: a.edit.desk == desks[i].0 }) }
     let x = r.w - 8.0
     for (act, word, w, idle) in [(Act.Pack, "Export", 72.0f32, false), (.Save, "Save", 60.0, !a.unsaved()), (.Redo, "Redo", 60.0, a.edit.later.is_empty()), (.Undo, "Undo", 60.0, a.edit.past.is_empty())] {
@@ -372,7 +374,7 @@ fn App.levers(a: App, r: Room) -> Vec<Lever> {
     }
     let out = a.caption_levers(r)
     for l in a.sill_levers(r) { out.push(l.clone()) }
-    for l in match a.edit.desk { .Setup => a.setup_levers(r), .Compose => a.compose_levers(r), .Timing => a.timing_levers(r) } { out.push(l.clone()) }
+    for l in match a.edit.desk { .Setup => a.setup_levers(r), .Compose => a.compose_levers(r), .Timing => a.timing_levers(r), .Design => a.design_levers(r) } { out.push(l.clone()) }
     out
 }
 
@@ -389,6 +391,7 @@ fn App.act_on(mut a: App, act: Act, when: f64) needs { Mac, std.sys.Fs } {
         .Desk(d) => {
             a.end_path(false)
             a.edit.desk = d
+            a.stage_tale()
         }
         .Undo => a.step_back(false),
         .Redo => a.step_back(true),
@@ -486,6 +489,7 @@ fn App.act_on(mut a: App, act: Act, when: f64) needs { Mac, std.sys.Fs } {
             a.edit.quits = false
             a.edit.dooms = false
         }
+        _ => a.act_design(act),
     }
 }
 

@@ -1,0 +1,217 @@
+namespace bloosu
+
+const BLANK_TALE: str = "[Events]
+//Background and Video events
+//Storyboard Layer 0 (Background)
+//Storyboard Layer 1 (Fail)
+//Storyboard Layer 2 (Pass)
+//Storyboard Layer 3 (Foreground)
+//Storyboard Layer 4 (Overlay)
+//Storyboard Sound Samples
+"
+
+pub struct Decor { shared: bool = false, from: u64 = 0, to: u64 = 0, layer: u64 = 0, hold: u64 = 1, path: str = "", at: P = P {}, sprite: u64 = NOWHERE, starts: f64 = 0.0, ends: f64 = 0.0 }
+
+pub struct Stunt { row: u64, deep: u64, cells: Vec<str>, lead: f64 = 0.0 }
+
+pub struct Graft { at: u64, cut: str, put: str }
+
+pub struct Stride { text: str, graft: Option<Graft> = .None }
+
+pub fn pages_of(text: str) -> Vec<Page> {
+    let out: Vec<Page> = []
+    let page = Page { name: "" }
+    for whole_line in text.lines() {
+        let line = whole_line.trim_end()
+        if line.starts_with("[") && line.ends_with("]") { out.push(std.mem.replace(mut page, Page { name: line })) } else { page.lines.push(line) }
+    }
+    out.push(move page)
+    [p.clone() for p in out if !p.name.is_empty() || !p.lines.is_empty()]
+}
+
+pub fn pages_text(pages: Vec<Page>) -> str {
+    let b = std.bytes.Bytes.new()
+    for p in pages {
+        if !p.name.is_empty() { b.push_str("${p.name}$EOL") }
+        for line in p.lines { b.push_str("$line$EOL") }
+    }
+    b.to_str() ?? ""
+}
+
+pub fn lines_of(pages: Vec<Page>, name: str) -> Vec<str> {
+    for p in pages { if p.name == name { return p.lines.clone() } }
+    []
+}
+
+pub fn words_of(pages: Vec<Page>) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for line in lines_of(pages, "[Variables]") {
+        let at = line.find("=") ?? line.len()
+        if at < line.len() { out.push((line[..at].clone(), line[at + 1..].clone())) }
+    }
+    out
+}
+
+fn expanded(line: str, words: Vec<(str, str)>) -> str {
+    let out = line.clone()
+    if out.contains("$") { for w in words { out = out.replace(w.0, w.1) } }
+    out
+}
+
+fn decor_of(line: str) -> Decor fails { std.Malformed } {
+    let cells = line.split(",")
+    if !["4", "6", "Sprite", "Animation"].to_vec().contains(cell(cells, 0)?) { fail std.Malformed { at: 0 } }
+    let hold: Option<u64> = .None
+    for i in 0..ORIGINS.len() { if cell(cells, 2)? == ORIGINS[i].0 || cell(cells, 2)? == "$i" { hold = .Some(i) } }
+    let .Some(i) = hold else { fail std.Malformed { at: 2 } }
+    Decor { layer: layer_of(cell(cells, 1)?)?, hold: i, path: named(cell(cells, 3)?), at: P { x: number(cells, 4, FAR_AWAY)?.to_f32(), y: number(cells, 5, FAR_AWAY)?.to_f32() } }
+}
+
+pub fn decors_in(lines: Vec<str>, words: Vec<(str, str)>, shared: bool) -> Vec<Decor> {
+    let out: Vec<Decor> = []
+    let open = false
+    for i in 0..lines.len() {
+        let line = tidy(lines[i])
+        if line.is_empty() { continue }
+        if line.starts_with(" ") || line.starts_with("_") {
+            if open { out[out.len() - 1].to = i + 1 }
+            continue
+        }
+        open = false
+        let d = decor_of(expanded(line, words)) catch { std.Malformed { .. } => continue }
+        open = true
+        d.shared = shared
+        d.from = i
+        d.to = i + 1
+        out.push(move d)
+    }
+    out
+}
+
+pub fn stunts_in(block: Vec<str>, words: Vec<(str, str)>) -> Vec<Stunt> {
+    let out: Vec<Stunt> = []
+    let lead: f64 = 0.0
+    for i in 1..block.len() {
+        let line = expanded(tidy(block[i]), words)
+        let deep: u64 = 0
+        while deep < line.len() && (line.byte(deep) == ' ' || line.byte(deep) == '_') { deep += 1 }
+        if deep == line.len() { continue }
+        let bare = line[deep..].clone()
+        let cells = bare.split(",")
+        for k in 0..cells.len() { cells[k] = cells[k].trim() }
+        if deep < 2 { lead = if cells[0] == "L" && cells.len() > 1 { real(cells[1]) ?? 0.0 } else { 0.0 } }
+        out.push(Stunt { row: i, deep, cells, lead: if deep < 2 { 0.0 } else { lead } })
+    }
+    out
+}
+
+pub fn neat(v: f64) -> str { trimmed(v, 4) }
+
+pub fn Stunt.text(s: Stunt) -> str { "${if s.deep > 1 { "  " } else { " " }}${std.text.join(s.cells, ",")}" }
+
+pub fn Stunt.groups(s: Stunt) -> bool { s.cells[0] == "L" || s.cells[0] == "T" }
+
+pub fn Stunt.size(s: Stunt) -> u64 {
+    match s.cells[0] {
+        "F" | "S" | "R" | "MX" | "MY" => 1,
+        "M" | "V" => 2,
+        "C" => 3,
+        _ => 0,
+    }
+}
+
+fn Stunt.cell_at(s: Stunt, i: u64) -> f64 { if i < s.cells.len() { real(s.cells[i]) ?? 0.0 } else { 0.0 } }
+
+pub fn Stunt.start(s: Stunt) -> f64 {
+    match s.cells[0] {
+        "L" => s.cell_at(1),
+        _ => s.cell_at(2),
+    }
+}
+
+pub fn Stunt.end(s: Stunt) -> f64 { if s.cells.len() > 3 && !s.cells[3].is_empty() { s.cell_at(3).max(s.start()) } else { s.start() } }
+
+pub fn Stunt.worth(s: Stunt, i: u64) -> f64 {
+    let n = s.size()
+    if i >= n && (4 + i >= s.cells.len() || s.cells[4 + i].is_empty()) { s.worth(i - n) } else { s.cell_at(4 + i) }
+}
+
+pub fn Stunt.filled(s: Stunt) -> Stunt {
+    let out = s.clone()
+    while out.cells.len() < 4 + s.size() * 2 { out.cells.push("") }
+    for i in 0..s.size() * 2 { if out.cells[4 + i].is_empty() { out.cells[4 + i] = neat(s.worth(i)) } }
+    out.cells[3] = neat(s.end())
+    out
+}
+
+pub fn Stunt.put_edge(mut s: Stunt, end: bool, at: f64) {
+    if s.cells[0] == "L" {
+        s.cells[1] = neat(at)
+        return
+    }
+    while s.cells.len() < 4 { s.cells.push("") }
+    let to = if end { at.max(s.start()) } else { s.end().max(at) }
+    if !end { s.cells[2] = neat(at) }
+    s.cells[3] = neat(to)
+}
+
+pub fn slid(block: Vec<str>, words: Vec<(str, str)>, by: P) -> Vec<str> {
+    let out = block.clone()
+    let head = expanded(block[0], words).split(",")
+    head[4] = neat((real(head[4]) ?? 0.0) + by.x.to_f64())
+    head[5] = neat((real(head[5]) ?? 0.0) + by.y.to_f64())
+    out[0] = std.text.join(head, ",")
+    for s in stunts_in(block, words) {
+        let kind = s.cells[0].clone()
+        if !(kind is "M" | "MX" | "MY") { continue }
+        let next = s.filled()
+        for i in 4..next.cells.len() {
+            let down = kind == "MY" || (kind == "M" && i % 2 == 1)
+            next.cells[i] = neat(next.cell_at(i) + (if down { by.y } else { by.x }).to_f64())
+        }
+        out[s.row] = next.text()
+    }
+    out
+}
+
+pub fn delayed(block: Vec<str>, words: Vec<(str, str)>, by: f64) -> Vec<str> {
+    let out = block.clone()
+    for s in stunts_in(block, words) {
+        if s.deep > 1 { continue }
+        let next = s.clone()
+        for i in if s.cells[0] == "L" { 1..2u64 } else { 2..4u64 } { if i < next.cells.len() && !next.cells[i].is_empty() { next.cells[i] = neat(next.cell_at(i) + by) } }
+        out[s.row] = next.text()
+    }
+    out
+}
+
+pub fn spliced(lines: Vec<str>, from: u64, to: u64, put: Vec<str>) -> Vec<str> {
+    let out = lines.slice(0, from)
+    for line in put { out.push(line.clone()) }
+    for i in to..lines.len() { out.push(lines[i].clone()) }
+    out
+}
+
+pub fn seat_for(lines: Vec<str>, all: Vec<Decor>, layer: u64) -> u64 {
+    let (last, under, full): (u64, u64, u64) = (0, 0, 0)
+    for d in all { if d.layer == layer { last = std.num.max(last, d.to) } }
+    for i in 0..lines.len() {
+        if lines[i].starts_with("//Storyboard Layer $layer") { under = i + 1 }
+        if !lines[i].trim().is_empty() { full = i + 1 }
+    }
+    if last > 0 { last } else if under > 0 { under } else { full }
+}
+
+pub fn Graft.between(old: str, new: str) -> Graft {
+    let (a, b) = (std.bytes.of_str(old), std.bytes.of_str(new))
+    let most = std.num.min(a.len(), b.len())
+    let at: u64 = 0
+    while at < most && a[at] == b[at] { at += 1 }
+    at = std.num.min(old.floor_char_boundary(at), new.floor_char_boundary(at))
+    let left: u64 = 0
+    while left < most - at && a[a.len() - 1 - left] == b[b.len() - 1 - left] { left += 1 }
+    while !old.is_char_boundary(old.len() - left) || !new.is_char_boundary(new.len() - left) { left -= 1 }
+    Graft { at, cut: new[at..new.len() - left].clone(), put: old[at..old.len() - left].clone() }
+}
+
+pub fn Graft.turned(g: Graft, text: str) -> (str, Graft) { ("${text[..g.at]}${g.put}${text[g.at + g.cut.len()..]}", Graft { at: g.at, cut: g.put.clone(), put: g.cut.clone() }) }

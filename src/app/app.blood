@@ -355,16 +355,9 @@ fn loose_text(path: str) -> str needs { std.sys.Fs } {
 }
 
 fn App.read_board(a: App, mut map: Beatmap) -> Board needs { std.sys.Fs } {
-    let song = a.library.songs[a.song]
-    let story = ""
-    for name in song.files.keys_view() {
-        if name.ends_with(".osb") {
-            story = loose_text(song.files.lookup(name) ?? "")
-            break
-        }
-    }
+    let (chart, story) = if a.tries() { (a.edit.text.clone(), a.edit.osb.clone()) } else { (loose_text(a.library.songs[a.song].charts[a.chart].file), a.tale_told()) }
     map.add_film(story)
-    let board = Board.of(loose_text(song.charts[a.chart].file), story, map.version, map.back)
+    let board = Board.of(chart, story, map.version, map.back)
     board.painted = !board.sprites.is_empty()
     if a.settings.story || map.mods.has(.Cinema) { board } else { Board { flashes: board.flashes, painted: board.painted } }
 }

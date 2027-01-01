@@ -1,0 +1,826 @@
+namespace bloosu
+
+const CAST_WIDE: f32 = 236.0
+const CAST_TALL: f32 = 27.0
+const WAY_KNOB: f32 = 8.0
+const USUAL_TURN: f64 = 500.0
+const SKILLS: [(str, str); 8] = [("F", "Fade"), ("M", "Move"), ("S", "Size"), ("V", "Stretch"), ("R", "Turn"), ("C", "Colour"), ("P", "Effect"), ("L", "Loop")]
+const SKILL_WIDE: [f32; 4] = [47.0, 58.0, 54.0, 65.0]
+const OTHER_SKILLS: [(str, str); 3] = [("MX", "Across"), ("MY", "Down"), ("T", "Trigger")]
+const EFFECTS: [(str, str); 3] = [("A", "add light"), ("H", "mirror"), ("V", "upside down")]
+const HOLDS_SHOWN: [(u64, str); 9] = [(0, "top left"), (5, "top"), (3, "top right"), (2, "left"), (1, "centre"), (7, "right"), (8, "bottom left"), (4, "bottom"), (9, "bottom right")]
+const LAYERS_SHOWN: [str; 5] = ["background", "fail", "pass", "foreground", "overlay"]
+const EASES: [str; 35] = ["linear", "out", "in", "quad in", "quad out", "quad in out", "cubic in", "cubic out", "cubic in out", "quart in", "quart out", "quart in out", "quint in", "quint out", "quint in out", "sine in", "sine out", "sine in out", "expo in", "expo out", "expo in out", "circ in", "circ out", "circ in out", "elastic in", "elastic out", "half elastic", "low elastic", "elastic in out", "back in", "back out", "back in out", "bounce in", "bounce out", "bounce in out"]
+
+fn theatre(r: Room) -> Area {
+    let s = stage_area(r)
+    let (w, h) = (s.w - CAST_WIDE - FLANK - 32.0, s.h - 24.0)
+    let tall = h.min(w * 9.0 / 16.0)
+    let wide = tall * 16.0 / 9.0
+    Area { x: CAST_WIDE + 16.0 + (w - wide) / 2.0, y: s.y + (s.h - tall) / 2.0, w: wide, h: tall }
+}
+
+fn cast_area(r: Room) -> Area {
+    let s = stage_area(r)
+    let rows = ((s.h - 124.0) / 2.0 / CAST_TALL).floor()
+    Area { x: 8.0, y: s.y + 44.0, w: CAST_WIDE, h: rows * CAST_TALL }
+}
+
+fn skills_area(r: Room) -> Area {
+    let b = cast_area(r)
+    Area { x: b.x, y: b.y + b.h + 8.0, w: b.w, h: 60.0 }
+}
+
+fn stunts_area(r: Room) -> Area {
+    let b = skills_area(r)
+    Area { x: b.x, y: b.y + b.h + 8.0, w: b.w, h: cast_area(r).h }
+}
+
+fn Area.scene(v: Area, p: P) -> P { P { x: (p.x - v.x - v.w / 2.0) / v.h * 480.0 + 320.0, y: (p.y - v.y) / v.h * 480.0 } }
+
+fn Area.seen(v: Area, p: P) -> P { P { x: v.x + v.w / 2.0 + (p.x - 320.0) * v.h / 480.0, y: v.y + p.y * v.h / 480.0 } }
+
+fn App.tale_told(a: App) -> str needs { std.sys.Fs } {
+    let files = a.library.songs[a.song].files
+    for name in files.keys_view() { if name.ends_with(".osb") { return loose_text(files.lookup(name) ?? "") } }
+    ""
+}
+
+fn App.tale_lines(a: App, shared: bool) -> Vec<str> { lines_of(if shared { a.edit.tale } else { a.edit.craft.pages }, "[Events]") }
+
+fn App.tale_words(a: App, shared: bool) -> Vec<(str, str)> { if shared { words_of(a.edit.tale) } else { [] } }
+
+fn App.star(a: App) -> Option<u64> {
+    let (shared, from) = a.edit.star ?? return .None
+    for i in 0..a.edit.decors.len() { if a.edit.decors[i].shared == shared && a.edit.decors[i].from == from { return .Some(i) } }
+    .None
+}
+
+fn App.star_block(a: App) -> Vec<str> {
+    let i = a.star() ?? return []
+    let d = a.edit.decors[i]
+    a.tale_lines(d.shared).slice(d.from, d.to)
+}
+
+fn App.stunt_now(a: App) -> Option<Stunt> {
+    for s in a.edit.stunts { if s.row == a.edit.stunt { return .Some(s.clone()) } }
+    .None
+}
+
+fn App.read_stunts(mut a: App, block: Vec<str>) {
+    a.edit.stunts = if block.is_empty() { [] } else { stunts_in(block, a.tale_words(a.edit.star is .Some((true, _)))) }
+    if a.stunt_now() is .None { a.edit.stunt = 0 }
+}
+
+fn App.stage_tale(mut a: App) needs { Mac } {
+    a.play.board = Board {}
+    a.edit.decors = []
+    a.edit.stunts = []
+    if !(a.edit.desk is .Design) { return }
+    let (own, common, words) = (a.tale_lines(false), a.tale_lines(true), words_of(a.edit.tale))
+    let heads = std.text.join(["${w.0}=${w.1}" for w in words], "\n")
+    let b = Board.of("[Events]\n${std.text.join(own, "\n")}\n[General]\n${std.text.join(lines_of(a.edit.craft.pages, "[General]"), "\n")}", "[Variables]\n$heads\n[Events]\n${std.text.join(common, "\n")}", a.edit.craft.version, a.edit.craft.back())
+    let all = decors_in(own, [], false)
+    for d in decors_in(common, words, true) { all.push(d.clone()) }
+    let above = 2 + std.num.max(words.len(), 1)
+    let spots: Map<u64, u64> = Map.new()
+    for i in 0..b.sprites.len() { spots.insert((b.sprites[i].row - (if b.sprites[i].told { above } else { 1 })) * 2 + (if b.sprites[i].told { 1 } else { 0 }), i) }
+    for d in mut all {
+        d.sprite = spots.lookup(d.from * 2 + (if d.shared { 1 } else { 0 })) ?? NOWHERE
+        if d.sprite == NOWHERE { continue }
+        d.starts = b.sprites[d.sprite].from
+        d.ends = b.sprites[d.sprite].to
+    }
+    all.sort_by { x, y => x.layer.cmp(y.layer) }
+    a.edit.decors = [all[all.len() - 1 - i].clone() for i in 0..all.len()]
+    a.play.album.open(mut b, a.song, a.library.songs[a.song].files, a.skin_files())
+    a.play.board = move b
+    a.read_stunts(a.star_block())
+    a.face_stage()
+}
+
+fn App.face_stage(mut a: App) {
+    a.play.board.passing = true
+    if a.star() is .Some(i) { a.play.board.passing = a.edit.decors[i].layer != FAILING }
+}
+
+fn App.restage(mut a: App, block: Vec<str>) {
+    a.read_stunts(block)
+    let i = a.star() ?? return
+    let k = a.edit.decors[i].sprite
+    if k == NOWHERE { return }
+    let words = a.tale_words(a.edit.decors[i].shared)
+    let b = Board.of("[Events]\n${std.text.join([expanded(line, words) for line in block], "\n")}", "", a.edit.craft.version, "")
+    if b.sprites.is_empty() { return }
+    let s = b.sprites[0].clone()
+    s.shots = a.play.board.sprites[k].shots.clone()
+    a.play.board.sprites[k] = move s
+}
+
+fn App.splice(mut a: App, shared: bool, from: u64, to: u64, put: Vec<str>) {
+    if !shared {
+        let at = a.edit.craft.page("[Events]")
+        a.edit.craft.pages[at].lines = spliced(a.edit.craft.pages[at].lines, from, to, put)
+        if a.edit.craft.seat > from { a.edit.craft.seat = a.edit.craft.seat + put.len() - (to - from) }
+        return
+    }
+    a.edit.frayed = true
+    for p in mut a.edit.tale { if p.name == "[Events]" {
+        p.lines = spliced(p.lines, from, to, put)
+        return
+    } }
+}
+
+fn App.put_block(mut a: App, block: Vec<str>) {
+    let i = a.star() ?? return
+    let d = a.edit.decors[i].clone()
+    a.splice(d.shared, d.from, d.to, block)
+}
+
+fn App.put_stunt(mut a: App, s: Stunt) {
+    let block = a.star_block()
+    if s.row >= block.len() { return }
+    block[s.row] = s.text()
+    a.put_block(block)
+}
+
+fn App.choose_decor(mut a: App, i: Option<u64>) {
+    a.edit.stunt = 0
+    a.edit.star = .None
+    if i is .Some(k) { if k < a.edit.decors.len() { a.edit.star = .Some((a.edit.decors[k].shared, a.edit.decors[k].from)) } }
+    a.read_stunts(a.star_block())
+    a.face_stage()
+    a.edit.turns = 0.0
+    if i is .Some(k) {
+        let (h, top) = (cast_area(a.room).h, k.to_f32() * CAST_TALL)
+        a.edit.cast = a.edit.cast.min(top).max(top + CAST_TALL - h).max(0.0)
+    }
+}
+
+fn App.stage_time(a: App) -> f64 { if a.edit.craft.marks.is_empty() { a.edit.at.round() } else { a.play.game.map.snapped(a.edit.at, a.edit.divisor).round() } }
+
+fn App.turn_long(a: App) -> f64 { if a.edit.craft.marks.is_empty() { USUAL_TURN } else { a.play.game.map.beat_of(a.edit.at).length.round() } }
+
+fn App.plant_decor(mut a: App, shared: bool, layer: u64, block: Vec<str>) needs { Mac } {
+    if shared && !has_page(a.edit.tale, "[Events]") { for p in pages_of(BLANK_TALE) { a.edit.tale.push(p.clone()) } }
+    let lines = a.tale_lines(shared)
+    let at = seat_for(lines, [d.clone() for d in a.edit.decors if d.shared == shared], layer)
+    a.splice(shared, at, at, block)
+    a.edit.star = .Some((shared, at))
+    a.edit.stunt = 0
+    a.carved()
+    a.choose_decor(a.star())
+}
+
+fn has_page(all: Vec<Page>, name: str) -> bool {
+    for p in all { if p.name == name { return true } }
+    false
+}
+
+fn App.add_decor(mut a: App, name: str) needs { Mac } {
+    let at = a.stage_time()
+    let shared = if a.edit.star is .Some((own, _)) { own } else { true }
+    a.plant_decor(shared, BEHIND, ["Sprite,Background,Centre,\"$name\",320,240", " F,0,${neat(at)},${neat(at + a.turn_long() * 4.0)},1,1"])
+}
+
+fn App.bring_picture(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    let (song, clean) = (a.library.songs[a.song].clone(), path.replace("\\", "/"))
+    let inner = if !song.folder.is_empty() && clean.starts_with("${song.folder}/") && !clean.contains(",") { clean[song.folder.len() + 1..].clone() } else { "" }
+    if !a.need_own() { return }
+    let dir = a.library.songs[a.song].folder.clone()
+    if inner.is_empty() {
+        let leaf = leaf_of(path).replace(",", "_")
+        let dot = leaf.rfind(".") ?? leaf.len()
+        let (stem, kind) = (leaf[..dot].clone(), leaf[dot + 1..].clone())
+        let to = "$dir/sb/$leaf"
+        try {
+            let bytes = std.sys.Fs.read(path)?
+            std.sys.Fs.make_dir_all("$dir/sb")?
+            if std.sys.Fs.exists(to)? { if std.sys.Fs.read(to)? != bytes { to = free_path("$dir/sb", stem, kind)? } }
+            std.sys.Fs.write_atomic(to, bytes)?
+        } catch { std.sys.IoError { path: at, .. } => {
+            a.say("cannot copy $at")
+            return
+        } }
+        inner = to[dir.len() + 1..].clone()
+        a.library.songs[a.song].files = listed(dir)
+    }
+    a.add_decor(inner)
+}
+
+fn App.pose_now(a: App) -> Pose {
+    let i = a.star() ?? return Pose {}
+    let d = a.edit.decors[i]
+    if d.sprite == NOWHERE { Pose { at: d.at } } else { a.play.board.sprites[d.sprite].pose(a.edit.at) }
+}
+
+fn App.add_stunt(mut a: App, kind: str) needs { Mac } {
+    let i = a.star() ?? return
+    let (block, chosen, at, p) = (a.star_block(), a.stunt_now(), a.stage_time(), a.pose_now())
+    if kind == "L" {
+        let .Some(s) = chosen else {
+            a.say("choose the command that repeats first")
+            return
+        }
+        if s.deep > 1 || s.groups() {
+            a.say("a loop cannot hold another loop")
+            return
+        }
+        let inner = s.filled()
+        inner.deep = 2
+        inner.cells[3] = neat(s.end() - s.start())
+        inner.cells[2] = "0"
+        a.put_block(spliced(block, s.row, s.row + 1, [" L,${neat(s.start())},2", inner.text()]))
+        a.carved()
+        return
+    }
+    let (row, deep, from): (u64, u64, f64) = (block.len(), 1, at)
+    if chosen is .Some(s) && (s.deep > 1 || s.groups()) {
+        deep = 2
+        from = if s.groups() { if s.cells[0] == "L" { (at - s.start()).max(0.0) } else { 0.0 } } else { (at - s.lead).max(0.0) }
+        row = s.row + 1
+        while row < block.len() && (block[row].starts_with("  ") || block[row].starts_with("__")) { row += 1 }
+    }
+    let (sized, stretched) = (false, false)
+    for s in a.edit.stunts {
+        sized = sized || s.cells[0] == "S"
+        stretched = stretched || s.cells[0] == "V"
+    }
+    let values: Vec<f64> = match kind {
+        "F" => [p.alpha.to_f64()],
+        "M" => [p.at.x.to_f64(), p.at.y.to_f64()],
+        "S" => [if stretched { 1.0 } else { p.size.x.abs().to_f64() }],
+        "V" => if sized { [1.0, 1.0] } else { [p.size.x.to_f64(), p.size.y.to_f64()] },
+        "R" => [p.turn.to_f64()],
+        "C" => [(v * 255.0).round().to_f64() for v in [p.tone.x, p.tone.y, p.tone.z]],
+        _ => [],
+    }
+    let cells: Vec<str> = [kind.clone(), "0", neat(from), neat(from + a.turn_long())]
+    for _ in 0..2u32 { for v in values { cells.push(neat(v)) } }
+    if kind == "P" {
+        if deep == 1 && a.edit.decors[i].sprite != NOWHERE { cells[2] = neat(a.edit.decors[i].starts) }
+        cells[3] = cells[2].clone()
+        cells.push("A")
+    }
+    a.put_block(spliced(block, row, row, [Stunt { row, deep, cells }.text()]))
+    a.edit.stunt = row
+    a.carved()
+    a.show_stunt()
+}
+
+fn App.show_stunt(mut a: App) {
+    for i in 0..a.edit.stunts.len() {
+        if a.edit.stunts[i].row != a.edit.stunt { continue }
+        let (h, top) = (stunts_area(a.room).h, i.to_f32() * CAST_TALL)
+        a.edit.turns = a.edit.turns.min(top).max(top + CAST_TALL - h).max(0.0)
+    }
+}
+
+fn App.drop_design(mut a: App) needs { Mac } {
+    let i = a.star() ?? return
+    let d = a.edit.decors[i].clone()
+    if a.stunt_now() is .Some(s) {
+        let (block, to) = (a.star_block(), s.row + 1)
+        if s.groups() { while to < block.len() && (block[to].starts_with("  ") || block[to].starts_with("__")) { to += 1 } }
+        a.put_block(spliced(block, s.row, to, []))
+        a.edit.stunt = 0
+    } else {
+        a.splice(d.shared, d.from, d.to, [])
+        a.edit.star = .None
+    }
+    a.carved()
+}
+
+fn App.raise_decor(mut a: App, up: bool) needs { Mac } {
+    let i = a.star() ?? return
+    let d = a.edit.decors[i].clone()
+    let other: Option<Decor> = .None
+    for k in 0..a.edit.decors.len() {
+        let o = a.edit.decors[k].clone()
+        if o.shared != d.shared || o.layer != d.layer { continue }
+        if up && k < i { other = .Some(o) } else if !up && k > i && other is .None { other = .Some(o) }
+    }
+    let .Some(o) = other else { return }
+    let block = a.star_block()
+    let at = if up { o.to - (d.to - d.from) } else { o.from }
+    a.splice(d.shared, d.from, d.to, [])
+    a.splice(d.shared, at, at, block)
+    a.edit.star = .Some((d.shared, at))
+    a.carved()
+    a.edit.stunt = 0
+}
+
+fn App.share(mut a: App) needs { Mac } {
+    let i = a.star() ?? return
+    let d = a.edit.decors[i].clone()
+    let (block, words) = (a.star_block(), a.tale_words(d.shared))
+    a.splice(d.shared, d.from, d.to, [])
+    a.edit.decors = decors_in(a.tale_lines(!d.shared), a.tale_words(!d.shared), !d.shared)
+    a.plant_decor(!d.shared, d.layer, [expanded(line, words) for line in block])
+}
+
+fn App.put_head(mut a: App, i: u64, word: str) needs { Mac } {
+    let k = a.star() ?? return
+    let block = a.star_block()
+    let cells = expanded(block[0], a.tale_words(a.edit.decors[k].shared)).split(",")
+    cells[i] = word.clone()
+    block[0] = std.text.join(cells, ",")
+    a.put_block(block)
+    a.carved()
+}
+
+fn App.turn_layer(mut a: App) needs { Mac } { if a.star() is .Some(i) { a.put_head(1, LAYERS[(a.edit.decors[i].layer + 1) % LAYERS.len()]) } }
+
+fn App.turn_hold(mut a: App) needs { Mac } {
+    let i = a.star() ?? return
+    let at: u64 = 0
+    for k in 0..HOLDS_SHOWN.len() { if HOLDS_SHOWN[k].0 == a.edit.decors[i].hold { at = k } }
+    a.put_head(2, ORIGINS[HOLDS_SHOWN[(at + 1) % HOLDS_SHOWN.len()].0].0)
+}
+
+fn App.star_pic(a: App) -> Option<Pic> {
+    let i = a.star() ?? return .None
+    let k = a.edit.decors[i].sprite
+    if k == NOWHERE || a.play.board.sprites[k].shots.is_empty() || a.play.board.sprites[k].shots[0] == LOST_PAGE { return .None }
+    let pic = a.play.album.pics[a.play.board.sprites[k].shots[0]]
+    if pic.h > 0.0 { .Some(pic) } else { .None }
+}
+
+fn App.fill_screen(mut a: App) needs { Mac } {
+    let (i, pic) = (a.star() ?? return, a.star_pic() ?? return)
+    let size = neat((480.0 / pic.h).to_f64())
+    let block = slid(a.star_block(), a.tale_words(a.edit.decors[i].shared), P { x: 320.0, y: 240.0 }.minus(a.edit.decors[i].at))
+    let out: Vec<str> = []
+    let skip: Vec<u64> = [s.row for s in a.edit.stunts if s.deep == 1 && (s.cells[0] == "S" || s.cells[0] == "V")]
+    for k in 0..block.len() { if !skip.contains(k) { out.push(block[k].clone()) } }
+    out.push(" S,0,${neat(a.edit.decors[i].starts)},,$size")
+    a.put_block(out)
+    a.edit.stunt = 0
+    a.carved()
+}
+
+fn App.turn_ease(mut a: App, up: bool) needs { Mac } {
+    let .Some(s) = a.stunt_now() else { return }
+    if s.groups() || s.cells.len() < 2 { return }
+    let now = s.cell_at(1).max(0.0).to_u64()
+    s.cells[1] = "${(now + (if up { 1 } else { EASES.len() - 1 })) % EASES.len()}"
+    a.put_stunt(s)
+    a.carved()
+}
+
+fn App.turn_effect(mut a: App) needs { Mac } {
+    let .Some(s) = a.stunt_now() else { return }
+    if s.cells.len() < 5 { return }
+    let at: u64 = 0
+    for k in 0..EFFECTS.len() { if EFFECTS[k].0 == s.cells[4] { at = k } }
+    s.cells[4] = EFFECTS[(at + 1) % EFFECTS.len()].0.clone()
+    a.put_stunt(s)
+    a.carved()
+}
+
+fn App.edge_here(mut a: App, end: bool) needs { Mac } {
+    let .Some(s) = a.stunt_now() else { return }
+    s.put_edge(end, a.stage_time() - s.lead)
+    a.put_stunt(s)
+    a.carved()
+}
+
+fn App.turn_flag(mut a: App, key: str) needs { Mac } {
+    a.edit.craft.tell("[General]", key, if a.edit.craft.told("[General]", key) == "1" { "0" } else { "1" })
+    a.carved()
+}
+
+fn Stunt.tone(s: Stunt, end: bool) -> u32 {
+    let out: u32 = 0xFF
+    for i in 0..3u64 { out = (out << 8) | s.worth(i + (if end { 3 } else { 0 })).clamp(0.0, 255.0).round().to_u32() }
+    out
+}
+
+fn App.told_design(a: App, b: Blank) -> str {
+    let i = a.star() ?? return ""
+    if b is .Side(down) { return neat((if down { a.edit.decors[i].at.y } else { a.edit.decors[i].at.x }).to_f64()) }
+    let .Some(s) = a.stunt_now() else { return "" }
+    match b {
+        .Edge(end) => neat(if end { s.end() } else { s.start() }),
+        .Laps => if s.cells.len() > 2 { s.cells[2].clone() } else { "1" },
+        .Worth(k) => match s.cells[0] {
+            "C" => hex_of(s.tone(k == 1)),
+            "R" => trimmed(s.worth(k) * 180.0 / std.f64.PI, 2),
+            _ => neat(s.worth(k)),
+        },
+        _ => "",
+    }
+}
+
+fn App.fill_design(mut a: App, b: Blank, text: str) -> bool {
+    let i = a.star() ?? return false
+    if b is .Worth(k) && a.stunt_now() is .Some(s) && s.cells[0] == "C" {
+        let tone = tone_in(text) ?? return false
+        let next = s.filled()
+        for j in 0..3u64 { next.cells[4 + k * 3 + j] = "${(tone >> (16 - j.to_u32() * 8)) & 255}" }
+        a.put_stunt(next)
+        return true
+    }
+    let v = real(text.trim().replace(",", ".")) catch { std.Malformed { .. } => return false }
+    if b is .Side(down) {
+        let at = a.edit.decors[i].at
+        let far = v.clamp(-FAR_AWAY, FAR_AWAY).to_f32()
+        a.put_block(slid(a.star_block(), a.tale_words(a.edit.decors[i].shared), if down { P { y: far - at.y } } else { P { x: far - at.x } }))
+        return true
+    }
+    let .Some(s) = a.stunt_now() else { return false }
+    match b {
+        .Edge(end) => s.put_edge(end, v.round()),
+        .Laps => {
+            while s.cells.len() < 3 { s.cells.push("") }
+            s.cells[2] = "${v.round().clamp(1.0, 100000.0).to_u64()}"
+        }
+        .Worth(k) => {
+            s = s.filled()
+            s.cells[4 + k] = match s.cells[0] {
+                "F" => neat(v.clamp(0.0, 1.0)),
+                "R" => neat(v * std.f64.PI / 180.0),
+                _ => neat(v),
+            }
+        }
+        _ => return false,
+    }
+    a.put_stunt(s)
+    true
+}
+
+fn App.design_blanks(a: App) -> Vec<Blank> {
+    if a.star() is .None { return [] }
+    let out: Vec<Blank> = [.Side(false), .Side(true)]
+    let .Some(s) = a.stunt_now() else { return out }
+    if s.cells[0] == "T" { return out }
+    out.push(.Edge(false))
+    if s.cells[0] == "L" {
+        out.push(.Laps)
+        return out
+    }
+    out.push(.Edge(true))
+    let n = if s.cells[0] == "C" { 2 } else { s.size() * 2 }
+    for k in 0..n { out.push(.Worth(k)) }
+    out
+}
+
+fn App.design_levers(a: App, r: Room) -> Vec<Lever> {
+    let s = stage_area(r)
+    let out: Vec<Lever> = []
+    let (star, x) = (a.star(), 8.0f32)
+    let at = x
+    for (act, word, w) in [(Act.Files, "+ Picture", 78.0f32), (.Raise(true), "Up", 34.0), (.Raise(false), "Down", 54.0), (.Strike, "Delete", 58.0)] {
+        out.push(Lever { act, area: Area { x: at, y: s.y + 8.0, w, h: 30.0 }, word: word.clone(), idle: !(act is .Files) && star is .None })
+        at += w + 4.0
+    }
+    let (cast, skills, turns) = (cast_area(r), skills_area(r), stunts_area(r))
+    for i in 0..a.edit.decors.len() {
+        let y = cast.y + i.to_f32() * CAST_TALL - a.edit.cast
+        if y < cast.y - 1.0 || y + CAST_TALL > cast.y + cast.h + 1.0 { continue }
+        out.push(Lever { act: .Cast(i), area: Area { x: cast.x, y, w: cast.w, h: CAST_TALL - 2.0 }, on: star == .Some(i) })
+    }
+    for k in 0..SKILLS.len() {
+        let left = skills.x
+        for n in 0..k % 4 { left += SKILL_WIDE[n] + 4.0 }
+        out.push(Lever { act: .Skill(k), area: Area { x: left, y: skills.y + (k / 4).to_f32() * 32.0, w: SKILL_WIDE[k % 4], h: 28.0 }, word: SKILLS[k].1.clone(), idle: star is .None })
+    }
+    for i in 0..a.edit.stunts.len() {
+        let y = turns.y + i.to_f32() * CAST_TALL - a.edit.turns
+        if y < turns.y - 1.0 || y + CAST_TALL > turns.y + turns.h + 1.0 { continue }
+        out.push(Lever { act: .Turn(a.edit.stunts[i].row), area: Area { x: turns.x, y, w: turns.w, h: CAST_TALL - 2.0 }, on: a.edit.stunt == a.edit.stunts[i].row })
+    }
+    a.side_levers(mut out, Area { x: r.w - FLANK, y: s.y + 8.0, w: FLANK - 8.0, h: 30.0 })
+    out
+}
+
+fn App.side_levers(a: App, mut out: Vec<Lever>, box: Area) {
+    let half = (box.w - 6.0) / 2.0
+    let .Some(i) = a.star() else {
+        out.push(Lever { act: .Flag(false), area: Area { x: box.x, y: box.y, w: box.w, h: 30.0 }, word: "Wide screen", on: a.edit.craft.told("[General]", "WidescreenStoryboard") == "1" })
+        out.push(Lever { act: .Flag(true), area: Area { x: box.x, y: box.y + 36.0, w: box.w, h: 30.0 }, word: "Warn of flashes", on: a.edit.craft.told("[General]", "EpilepsyWarning") == "1" })
+        return
+    }
+    let d = a.edit.decors[i]
+    let hold = ""
+    for h in HOLDS_SHOWN { if h.0 == d.hold { hold = h.1.clone() } }
+    let pairs: Vec<(f32, Act, str, str, Act, str, str)> = [(18.0, .Layer, LAYERS_SHOWN[d.layer].clone(), "Layer", .Hold, if hold.is_empty() { "own" } else { hold }, "Origin"), (114.0, .Share, if d.shared { "all" } else { "this one" }, "Difficulties", .Cover, "Fill", "Screen")]
+    for p in pairs {
+        out.push(Lever { act: p.1, area: Area { x: box.x, y: box.y + p.0, w: half, h: 30.0 }, word: p.2.clone(), name: p.3.clone() })
+        out.push(Lever { act: p.4, area: Area { x: box.x + half + 6.0, y: box.y + p.0, w: half, h: 30.0 }, word: p.5.clone(), name: p.6.clone(), idle: p.4 is .Cover && a.star_pic() is .None })
+    }
+    half_blank(mut out, box, 66.0, 0, .Side(false), "X")
+    half_blank(mut out, box, 66.0, 1, .Side(true), "Y")
+    let .Some(s) = a.stunt_now() else { return }
+    let kind = s.cells[0].clone()
+    if kind == "T" { return }
+    half_blank(mut out, box, 168.0, 0, .Edge(false), "Start, ms")
+    if kind == "L" { half_blank(mut out, box, 168.0, 1, .Laps, "Times") } else { half_blank(mut out, box, 168.0, 1, .Edge(true), "End, ms") }
+    for end in [false, true] { if kind != "L" || !end { out.push(Lever { act: .Bound(end), area: Area { x: box.x + (if end { half + 6.0 } else { 0.0 }), y: box.y + 202.0, w: half, h: 26.0 }, word: if end { "End here" } else { "Start here" } }) } }
+    if kind == "L" { return }
+    if kind == "P" {
+        let told = ""
+        for e in EFFECTS { if s.cells.len() > 4 && e.0 == s.cells[4] { told = e.1.clone() } }
+        out.push(Lever { act: .Effect, area: Area { x: box.x, y: box.y + 252.0, w: box.w, h: 30.0 }, word: told, name: "Effect, lasts when the end is the start" })
+        return
+    }
+    if kind == "M" || kind == "V" {
+        for (k, name) in [(0u64, "From x"), (1, "From y"), (2, "To x"), (3, "To y")] { half_blank(mut out, box, if k > 1 { 300.0 } else { 252.0 }, k % 2, .Worth(k), name.clone()) }
+    } else {
+        half_blank(mut out, box, 252.0, 0, .Worth(0), if kind == "R" { "From, °" } else { "From" })
+        half_blank(mut out, box, 252.0, 1, .Worth(1), if kind == "R" { "To, °" } else { "To" })
+    }
+    couple(mut out, box, if kind == "M" || kind == "V" { 330.0 } else { 282.0 }, "Easing", EASES[std.num.min(s.cell_at(1).max(0.0).to_u64(), EASES.len() - 1)].clone(), .Ease(false), .Ease(true))
+}
+
+fn half_blank(mut out: Vec<Lever>, box: Area, y: f32, k: u64, b: Blank, move name: str) {
+    let half = (box.w - 6.0) / 2.0
+    out.push(Lever { act: .Fill(b), area: Area { x: box.x + k.to_f32() * (half + 6.0), y: box.y + y, w: half, h: 30.0 }, name })
+}
+
+fn App.act_design(mut a: App, act: Act) needs { Mac } {
+    match act {
+        .Cast(i) => {
+            a.choose_decor(.Some(i))
+            let d = a.edit.decors[i].clone()
+            if d.sprite != NOWHERE && (a.edit.at < d.starts || a.edit.at >= d.ends) { a.move_to(d.starts.max(0.0).ceil()) }
+        }
+        .Turn(row) => {
+            a.edit.stunt = if a.edit.stunt == row { 0 } else { row }
+            if a.stunt_now() is .Some(s) && !(s.cells[0] == "T") {
+                let (from, to) = (s.lead + s.start(), s.lead + s.end())
+                if a.edit.at < from || a.edit.at > to { a.move_to(from) }
+            }
+        }
+        .Skill(k) => a.add_stunt(SKILLS[k].0),
+        .Strike => a.drop_design(),
+        .Raise(up) => a.raise_decor(up),
+        .Layer => a.turn_layer(),
+        .Hold => a.turn_hold(),
+        .Share => a.share(),
+        .Cover => a.fill_screen(),
+        .Bound(end) => a.edge_here(end),
+        .Ease(up) => a.turn_ease(up),
+        .Effect => a.turn_effect(),
+        .Flag(flashes) => a.turn_flag(if flashes { "EpilepsyWarning" } else { "WidescreenStoryboard" }),
+        _ => {}
+    }
+}
+
+fn App.corners(a: App, i: u64) -> Option<[P; 4]> {
+    let d = a.edit.decors[i]
+    if d.sprite == NOWHERE { return .None }
+    let at = a.edit.at
+    let s = a.play.board.sprites[d.sprite]
+    if at < s.from || at >= s.to { return .None }
+    let shot = s.frame(at)
+    if shot >= s.shots.len() || s.shots[shot] == LOST_PAGE { return .None }
+    let (pic, p) = (a.play.album.pics[s.shots[shot]], s.pose(at))
+    let (w, h) = (pic.w * p.size.x, pic.h * p.size.y)
+    let (cos, sin) = (p.turn.cos(), p.turn.sin())
+    let (left, top) = (-p.hold.x * w, -p.hold.y * h)
+    let out: [P; 4] = [P {}; 4]
+    for k in 0..4u64 {
+        let (x, y) = (left + (if k == 1 || k == 2 { w } else { 0.0 }), top + (if k > 1 { h } else { 0.0 }))
+        out[k] = P { x: p.at.x + x * cos - y * sin, y: p.at.y + x * sin + y * cos }
+    }
+    .Some(out)
+}
+
+fn App.decors_at(a: App, p: P) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..a.edit.decors.len() {
+        let .Some(c) = a.corners(i) else { continue }
+        let d = a.edit.decors[i]
+        if (d.layer == FAILING && a.play.board.passing) || (d.layer == PASSING && !a.play.board.passing) || a.play.board.sprites[d.sprite].pose(a.edit.at).alpha <= 0.0 { continue }
+        let (left, right) = (false, false)
+        for k in 0..4u64 {
+            let (from, to) = (c[k], c[(k + 1) % 4])
+            let side = (to.x - from.x) * (p.y - from.y) - (to.y - from.y) * (p.x - from.x)
+            left = left || side < 0.0
+            right = right || side > 0.0
+        }
+        if left != right { out.push(i) }
+    }
+    out
+}
+
+fn App.way(a: App) -> Option<(P, P)> {
+    let .Some(s) = a.stunt_now() else { return .None }
+    if s.cells[0] != "M" { return .None }
+    .Some((P { x: s.worth(0).to_f32(), y: s.worth(1).to_f32() }, P { x: s.worth(2).to_f32(), y: s.worth(3).to_f32() }))
+}
+
+fn App.press_theatre(mut a: App) needs { Mac } {
+    let v = theatre(a.room)
+    a.edit.block = a.star_block()
+    if a.way() is .Some((from, to)) {
+        for (end, at) in [(true, v.seen(to)), (false, v.seen(from))] {
+            if at.far(a.pointer) <= WAY_KNOB + 3.0 {
+                a.edit.drag = .Way(end)
+                return
+            }
+        }
+    }
+    if !v.holds(a.pointer) { return }
+    let p = v.scene(a.pointer)
+    let under = a.decors_at(p)
+    if a.star() is .Some(i) && under.contains(i) {
+        a.edit.drag = .Decor(p, true)
+        return
+    }
+    a.choose_decor(if under.is_empty() { .None } else { .Some(under[0]) })
+    if under.is_empty() { return }
+    a.edit.block = a.star_block()
+    a.edit.drag = .Decor(p, false)
+}
+
+fn App.towed_block(a: App) -> Vec<str> {
+    let p = theatre(a.room).scene(a.pointer)
+    let words = a.tale_words(a.edit.star is .Some((true, _)))
+    match a.edit.drag {
+        .Decor(from, _) => slid(a.edit.block, words, P { x: (p.x - from.x).round(), y: (p.y - from.y).round() }),
+        .Way(end) => {
+            let out = a.edit.block.clone()
+            for s in stunts_in(out, words) {
+                if s.row != a.edit.stunt { continue }
+                let next = s.filled()
+                next.cells[if end { 6 } else { 4 }] = neat(p.x.round().to_f64())
+                next.cells[if end { 7 } else { 5 }] = neat(p.y.round().to_f64())
+                out[s.row] = next.text()
+            }
+            out
+        }
+        _ => a.edit.block.clone(),
+    }
+}
+
+fn App.let_decor_go(mut a: App, block: Vec<str>, was: bool) needs { Mac } {
+    if a.edit.moved {
+        a.put_block(block)
+        a.edit.stale = true
+        a.mend()
+        return
+    }
+    let under = a.decors_at(theatre(a.room).scene(a.pointer))
+    let i = a.star() ?? return
+    if !was || under.len() < 2 { return }
+    for k in 0..under.len() { if under[k] == i {
+        a.choose_decor(.Some(under[(k + 1) % under.len()]))
+        return
+    } }
+}
+
+fn App.key_design(mut a: App, code: u32) -> bool needs { Mac } {
+    match code {
+        DELETE | BACKSPACE => a.drop_design(),
+        KEY_J => a.nudge_design(false),
+        KEY_K => a.nudge_design(true),
+        ESCAPE => {
+            if a.star() is .None { return false }
+            if a.edit.stunt != 0 { a.edit.stunt = 0 } else { a.choose_decor(.None) }
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn App.order_design(mut a: App, code: u32) -> bool needs { Mac } {
+    if code == KEY_V {
+        let .Some((shared, block)) = a.edit.troupe.clone() else { return true }
+        let words = a.tale_words(shared)
+        let first = std.f64.INFINITY
+        for s in stunts_in(block, words) { if s.deep < 2 && s.cells[0] != "T" { first = first.min(s.start()) } }
+        let d = decor_of(expanded(block[0], words)) catch { std.Malformed { .. } => return true }
+        a.plant_decor(shared, d.layer, if first.is_finite() { delayed(block, words, a.stage_time() - first) } else { block })
+        return true
+    }
+    let i = a.star() ?? return false
+    let shared = a.edit.decors[i].shared
+    let by = match code {
+        LEFT_ARROW => P { x: -1.0 },
+        RIGHT_ARROW => P { x: 1.0 },
+        UP => P { y: -1.0 },
+        DOWN => P { y: 1.0 },
+        KEY_C | KEY_X => {
+            a.edit.troupe = .Some((shared, a.star_block()))
+            if code == KEY_X {
+                a.edit.stunt = 0
+                a.drop_design()
+            }
+            return true
+        }
+        _ => return false,
+    }
+    a.put_block(slid(a.star_block(), a.tale_words(shared), by))
+    a.carved()
+    true
+}
+
+fn App.nudge_design(mut a: App, ahead: bool) needs { Mac } {
+    let i = a.star() ?? return
+    let words = a.tale_words(a.edit.decors[i].shared)
+    let m = a.play.game.map
+    if a.stunt_now() is .Some(s) && s.cells[0] != "T" {
+        let from = s.lead + s.start()
+        let by = m.beside(from, a.edit.divisor, ahead).round() - from
+        let to = s.end()
+        if s.lead > 0.0 && s.start() + by < 0.0 { return }
+        s.put_edge(true, to + by.max(0.0))
+        s.put_edge(false, s.start() + by)
+        s.put_edge(true, to + by)
+        a.put_stunt(s)
+    } else {
+        let from = a.edit.decors[i].starts
+        a.put_block(delayed(a.star_block(), words, m.beside(from, a.edit.divisor, ahead).round() - from))
+    }
+    a.carved()
+}
+
+fn App.draw_design(a: App, mut c: Paint) needs { Mac } {
+    let (s, v) = (stage_area(c.room), theatre(c.room))
+    c.plate(s, 0.0, 0xFF140B0E)
+    c.plate(v, 0.0, 0xFF000000)
+    if !a.play.board.covers && !a.back.is_empty() { c.cover(v, 0.0, 0.0, 1.0) }
+    a.play.board.draw(mut c, a.play.album, a.edit.at, 1.0, false, v)
+    a.play.board.draw(mut c, a.play.album, a.edit.at, 1.0, true, v)
+    let (low, high) = (v.seen(P { x: 64.0, y: 56.0 }), v.seen(P { x: 576.0, y: 440.0 }))
+    c.frame(Area { x: low.x, y: low.y, w: high.x - low.x, h: high.y - low.y }, 2.0, 0, faded(WHITE, 0.14), 1.0)
+    if a.star() is .Some(i) { if a.corners(i) is .Some(k) {
+        for n in 0..4u64 {
+            let (from, to) = (v.seen(k[n]), v.seen(k[(n + 1) % 4]))
+            c.bar(from, to.minus(from).y.atan2(to.minus(from).x), 0.0, from.far(to), 2.0, GOLD)
+        }
+        c.ring(v.seen(a.pose_now().at), 5.0, 2.0, GOLD)
+    } }
+    let way = a.way()
+    if way is .Some((from, to)) {
+        let (x, y) = (v.seen(from), v.seen(to))
+        c.bar(x, y.minus(x).y.atan2(y.minus(x).x), 0.0, x.far(y), 2.0, ROSE)
+    }
+    for side in [Area { x: 0.0, y: 0.0, w: c.room.w, h: v.y }, Area { x: 0.0, y: v.y + v.h, w: c.room.w, h: c.room.h - v.y - v.h }, Area { x: 0.0, y: v.y, w: v.x, h: v.h }, Area { x: v.x + v.w, y: v.y, w: c.room.w - v.x - v.w, h: v.h }] { c.plate(side, 0.0, 0xFF140B0E) }
+    c.frame(v, 0.0, 0, faded(WHITE, 0.22), 1.5)
+    if way is .Some((from, to)) {
+        let (x, y) = (v.seen(from), v.seen(to))
+        let room = Area { x: CAST_WIDE + 16.0, y: s.y, w: c.room.w - CAST_WIDE - FLANK - 24.0, h: s.h }
+        if room.holds(x) { c.ring(x, WAY_KNOB, 3.0, ROSE) }
+        if room.holds(y) { c.disc(y, WAY_KNOB, ROSE) }
+    }
+    a.draw_cast(mut c)
+}
+
+fn App.draw_cast(a: App, mut c: Paint) needs { Mac } {
+    let (cast, turns, s) = (cast_area(c.room), stunts_area(c.room), stage_area(c.room))
+    for (box, n, at) in [(cast, a.edit.decors.len(), a.edit.cast), (turns, a.edit.stunts.len(), a.edit.turns)] {
+        c.plate(box, 8.0, 0x12FFFFFF)
+        let tall = n.to_f32() * CAST_TALL
+        if tall > box.h { c.plate(Area { x: box.x + box.w + 2.0, y: box.y + at / tall * box.h, w: 3.0, h: (box.h * box.h / tall).max(12.0) }, 1.5, faded(WHITE, 0.4)) }
+    }
+    if a.edit.decors.is_empty() { for (i, line) in [(0u64, "No pictures yet."), (1, "Drop a picture on the window"), (2, "or press + Picture.")] { c.write(line, P { x: cast.x + cast.w / 2.0, y: cast.y + 26.0 + i.to_f32() * 22.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.5) } }
+    if a.edit.stunts.is_empty() { c.write(if a.star() is .None { "Choose a picture first" } else { "No commands, so it is not seen" }, P { x: turns.x + turns.w / 2.0, y: turns.y + 26.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.5) }
+    let hint = if a.star() is .None { "Click a picture to choose it" } else if a.way() is .Some(_) { "Drag the ring to the start of the way and the dot to its end" } else { "Drag the picture with its whole way, click again for the one behind it" }
+    let v = theatre(c.room)
+    c.write(fitted(hint, 12.0, .Plain, v.w), P { x: v.x + v.w / 2.0, y: (v.y + v.h + 11.0).min(s.y + s.h - 6.0) }, 12.0, .Plain, faded(WHITE, 0.65), 0.5)
+}
+
+fn skill_name(kind: str) -> str {
+    for s in SKILLS { if s.0 == kind { return s.1.clone() } }
+    for s in OTHER_SKILLS { if s.0 == kind { return s.1.clone() } }
+    kind.clone()
+}
+
+fn App.draw_part(a: App, mut c: Paint, l: Lever, h: Heat) needs { Mac } {
+    let area = l.area
+    let y = area.y + area.h / 2.0
+    c.plate(area, 6.0, if l.on { faded(ROSE, 0.55) } else { mixed(0x14FFFFFF, 0x38FFFFFF, h.warm) })
+    if l.act is .Cast(i) {
+        let d = a.edit.decors[i]
+        let seen = d.sprite != NOWHERE && a.edit.at >= d.starts && a.edit.at < d.ends
+        c.write(fitted(leaf_of(d.path), 13.0, .Plain, area.w - 92.0), P { x: area.x + 8.0, y }, 13.0, .Plain, faded(WHITE, if seen { 1.0 } else { 0.6 }), 0.0)
+        c.write(if d.sprite == NOWHERE { "never" } else { stamp(d.starts) }, P { x: area.x + area.w - 8.0, y }, 12.0, .Plain, faded(WHITE, 0.6), 1.0)
+    }
+    if l.act is .Turn(row) {
+        for s in a.edit.stunts {
+            if s.row != row { continue }
+            c.write(skill_name(s.cells[0]), P { x: area.x + 8.0 + (if s.deep > 1 { 14.0 } else { 0.0 }), y }, 13.0, .Bold, WHITE, 0.0)
+            let text = match s.cells[0] {
+                "T" => if s.cells.len() > 1 { s.cells[1].clone() } else { "" },
+                "L" => "${stamp(s.start())}, ${if s.cells.len() > 2 { s.cells[2].clone() } else { "1" }} times",
+                _ => if s.deep > 1 { "+${digits(s.start().round())} – ${digits(s.end().round())} ms" } else { "${stamp(s.start())} – ${stamp(s.end())}" },
+            }
+            c.write(fitted(text, 12.0, .Plain, area.w - 84.0), P { x: area.x + area.w - 8.0, y }, 12.0, .Plain, faded(WHITE, 0.7), 1.0)
+        }
+    }
+}
+
+fn App.draw_turns(a: App, mut c: Paint, band: Area) {
+    let i = a.star() ?? return
+    let d = a.edit.decors[i]
+    if d.sprite == NOWHERE { return }
+    let (x, far) = (a.x_of(d.starts).max(0.0), a.x_of(d.ends).min(band.w))
+    if far > x { c.plate(Area { x, y: band.y + 2.0, w: far - x, h: 5.0 }, 2.5, GOLD) }
+    let .Some(s) = a.stunt_now() else { return }
+    if s.cells[0] == "T" || s.cells[0] == "L" { return }
+    let (from, to) = (a.x_of(s.lead + s.start()).max(0.0), a.x_of(s.lead + s.end()).min(band.w))
+    if to >= from { c.plate(Area { x: from - 1.0, y: band.y + 9.0, w: to - from + 2.0, h: 7.0 }, 3.0, ROSE) }
+}

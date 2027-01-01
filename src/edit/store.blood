@@ -37,6 +37,18 @@ fn Song.inner(s: Song, name: str) -> str {
 
 pub fn write_level(path: str, c: Craft) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.write_atomic(path, std.bytes.of_str(c.text()))? }
 
+pub fn write_tale(dir: str, c: Craft, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let files = listed(dir)
+    let path = "$dir/${file_name("${c.told("[Metadata]", "Artist")} - ${c.told("[Metadata]", "Title")} (${c.told("[Metadata]", "Creator")})")}.osb"
+    for name in files.keys_view() {
+        if name.ends_with(".osb") {
+            path = files.lookup(name) ?? path
+            break
+        }
+    }
+    std.sys.Fs.write_atomic(path, std.bytes.of_str(text))?
+}
+
 pub fn copy_song(home: str, s: Song, c: Craft) -> (str, str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let dir = spare_folder(home, c.song_name())?
     std.sys.Fs.make_dir_all(dir)?

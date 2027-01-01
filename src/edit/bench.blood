@@ -7,11 +7,11 @@ const PACES: [f64; 4] = [0.25, 0.5, 0.75, 1.0]
 const SPIN_RATE: f64 = 2.862
 const LONGEST_MAP: f64 = 600000.0
 
-@derive(Copy, Eq) pub enum Desk { Setup, Compose, Timing }
+@derive(Copy, Eq) pub enum Desk { Setup, Compose, Design, Timing }
 
 @derive(Copy, Eq) pub enum Tool { Choose, Circle, Slider, Spinner }
 
-@derive(Copy, Eq) pub enum Drag { None, Box(P), Notes(P, P), Bend(u64), Time(f64, f64), Tail, Fall(f64, f64, u64), Reach, Pull, Pan(f32, f64), Seek }
+@derive(Copy, Eq) pub enum Drag { None, Box(P), Notes(P, P), Bend(u64), Time(f64, f64), Tail, Fall(f64, f64, u64), Reach, Pull, Pan(f32, f64), Seek, Decor(P, bool), Way(bool) }
 
 pub struct Bench {
     craft: Craft = Craft {}
@@ -19,8 +19,8 @@ pub struct Bench {
     file: str = ""
     text: str = ""
     saved: str = ""
-    past: Vec<str> = []
-    later: Vec<str> = []
+    past: Vec<Stride> = []
+    later: Vec<Stride> = []
     at: f64 = 0.0
     rolls: bool = false
     pace: u64 = 3
@@ -62,9 +62,22 @@ pub struct Bench {
     binds: bool = true
     dooms: bool = false
     tint: u64 = 0
+    tale: Vec<Page> = []
+    osb: str = ""
+    osb_saved: str = ""
+    torn: bool = false
+    frayed: bool = false
+    decors: Vec<Decor> = []
+    stunts: Vec<Stunt> = []
+    star: Option<(bool, u64)> = .None
+    stunt: u64 = 0
+    block: Vec<str> = []
+    troupe: Option<(bool, Vec<str>)> = .None
+    cast: f32 = 0.0
+    turns: f32 = 0.0
 }
 
-fn App.unsaved(a: App) -> bool { a.edit.text != a.edit.saved }
+fn App.unsaved(a: App) -> bool { a.edit.text != a.edit.saved || a.edit.torn }
 
 fn App.edit_sound(a: App) -> str { a.library.songs[a.song].files.lookup(plain(a.edit.craft.told("[General]", "AudioFilename"))) ?? "" }
 
@@ -90,6 +103,9 @@ fn App.open_bench(mut a: App) needs { Mac, std.sys.Fs } {
     if !DIVISORS.to_vec().contains(b.divisor) { b.divisor = 4 }
     b.spacing = (std.num.parse_f64(craft.told("[Editor]", "DistanceSpacing")) ?? 1.0).clamp(0.1, 6.0)
     b.craft = move craft
+    b.tale = pages_of(a.tale_told())
+    b.osb = pages_text(b.tale)
+    b.osb_saved = b.osb.clone()
     a.edit = move b
     a.watching = .None
     a.drill = .None
@@ -104,7 +120,7 @@ fn App.open_bench(mut a: App) needs { Mac, std.sys.Fs } {
 fn App.dress_bench(mut a: App) needs { Mac } {
     let files = a.library.songs[a.song].files.clone()
     if !a.play.album.suits(a.song, a.play.game.map) { a.play.album.dress(a.look, a.settings, files, a.skin_files(), a.play.game.map) }
-    a.play.album.open(mut a.play.board, a.song, files, a.skin_files())
+    if a.edit.desk is .Design { a.stage_tale() } else { a.play.album.open(mut a.play.board, a.song, files, a.skin_files()) }
 }
 
 fn App.hear_song(mut a: App) needs { Mac } {
@@ -146,6 +162,7 @@ fn App.build_bench(mut a: App) needs { Mac } {
         a.play.game.map.colours = tints
         a.play.tones = a.play.game.map.tones()
     }
+    a.stage_tale()
 }
 
 fn App.carved(mut a: App) needs { Mac } {
@@ -156,23 +173,39 @@ fn App.carved(mut a: App) needs { Mac } {
 fn App.mend(mut a: App) needs { Mac } {
     if !a.edit.stale { return }
     a.edit.stale = false
+    if a.edit.drag is .Decor(_, _) | .Way(_) { return }
     a.build_bench()
     if !(a.edit.drag is .None) { return }
     let text = a.edit.craft.text()
-    if text == a.edit.text { return }
-    a.edit.past.push(std.mem.replace(mut a.edit.text, text))
+    let graft: Option<Graft> = .None
+    if a.edit.frayed {
+        let osb = pages_text(a.edit.tale)
+        if osb != a.edit.osb { graft = .Some(Graft.between(a.edit.osb, osb)) }
+        a.edit.osb = osb
+        a.edit.frayed = false
+        a.edit.torn = a.edit.osb != a.edit.osb_saved
+    }
+    if text == a.edit.text && graft is .None { return }
+    a.edit.past.push(Stride { text: std.mem.replace(mut a.edit.text, text), graft })
     if a.edit.past.len() > PAST_STEPS { a.edit.past = a.edit.past.slice(1, a.edit.past.len()) }
     a.edit.later = []
 }
 
 fn App.step_back(mut a: App, ahead: bool) needs { Mac } {
     let next = if ahead { a.edit.later.pop() ?? return } else { a.edit.past.pop() ?? return }
-    let craft = Craft.read(next) catch { _ => {
+    let craft = Craft.read(next.text) catch { _ => {
         a.say("this step can no longer be read")
         return
     } }
-    let now = std.mem.replace(mut a.edit.text, next)
-    if ahead { a.edit.past.push(now) } else { a.edit.later.push(now) }
+    let now = Stride { text: std.mem.replace(mut a.edit.text, next.text.clone()) }
+    if next.graft is .Some(g) {
+        let (osb, back) = g.turned(a.edit.osb)
+        a.edit.osb = osb
+        a.edit.tale = pages_of(a.edit.osb)
+        a.edit.torn = a.edit.osb != a.edit.osb_saved
+        now.graft = .Some(back)
+    }
+    if ahead { a.edit.past.push(move now) } else { a.edit.later.push(move now) }
     a.edit.craft = move craft
     a.edit.node = .None
     a.edit.peg = NOWHERE
@@ -373,7 +406,7 @@ fn App.save_bench(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     a.edit.craft.tell("[Editor]", "BeatDivisor", "${a.edit.divisor}")
     a.edit.craft.tell("[Editor]", "DistanceSpacing", digits(a.edit.spacing))
     let (dir, file) = try {
-        if is_ours(a.home, song.folder) {
+        let out = if is_ours(a.home, song.folder) {
             write_level(a.edit.file, a.edit.craft)?
             (song.folder.clone(), a.edit.file.clone())
         } else {
@@ -383,6 +416,8 @@ fn App.save_bench(mut a: App) -> bool needs { Mac, std.sys.Fs } {
                 twin
             } else { copy_song(a.home, song, a.edit.craft)? }
         }
+        if a.edit.torn { write_tale(out.0, a.edit.craft, a.edit.osb)? }
+        out
     } catch { std.sys.IoError { path, .. } => {
         a.say("cannot save the map: $path")
         return false
@@ -390,6 +425,8 @@ fn App.save_bench(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     a.edit.file = file.clone()
     a.edit.text = a.edit.craft.text()
     a.edit.saved = a.edit.text.clone()
+    a.edit.osb_saved = a.edit.osb.clone()
+    a.edit.torn = false
     if !a.relist(dir, file) { return false }
     a.play.album.song = .Some(a.song)
     a.say(if dir == song.folder { "saved" } else { "saved as your own copy, the map of osu! is not changed" })
@@ -469,6 +506,10 @@ fn App.bring_to_bench(mut a: App, path: str) needs { Mac, std.sys.Fs } {
     let song = is_one_of(path, SONG_ENDS)
     if !song && !is_one_of(path, BACK_ENDS) {
         a.say("drop an .mp3, .ogg or .wav for the song, a .jpg or .png for the background")
+        return
+    }
+    if !song && a.edit.desk is .Design {
+        a.bring_picture(path)
         return
     }
     if !a.need_own() { return }

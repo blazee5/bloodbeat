@@ -1,0 +1,63 @@
+namespace bloosu
+
+const ACTOR: str = "Sprite,Foreground,Centre,\"sb\\dot.png\",320,240"
+
+test "pictures of a storyboard are found with the lines of their commands" {
+    let lines: Vec<str> = ["//Storyboard Layer 0 (Background)", "Sprite,Background,TopLeft,\"a.png\",1,2", " F,0,0,100,0,1", "// a word", " L,0,2", "  S,0,0,10,1,2", "", "5,100,0,\"boom.wav\",70", " F,0,0,1,1", "6,3,7,$$pic,$$x,4,2,100", "_M,0,0,,5,6"]
+    let all = decors_in(lines, [("$$pic", "\"B.png\""), ("$$x", "3")], true)
+    assert [(d.from, d.to) for d in all] == [(1u64, 6u64), (9, 11)]
+    assert all[0].layer == BEHIND && all[0].hold == 0 && all[0].path == "a.png" && all[0].at == P { x: 1.0, y: 2.0 }
+    assert all[1].shared && all[1].layer == ABOVE && ORIGINS[all[1].hold].0 == "CentreRight" && all[1].path == "b.png" && all[1].at == P { x: 3.0, y: 4.0 }
+}
+
+test "commands know their depth, the start of their loop and the values they leave out" {
+    let all = stunts_in([ACTOR, " M,0,100,,5,6", " L,1000,3", "  F,1,0,50,0.5,1", "__C,0,0,50,10,20,30", " R,0,7,9,2"], [])
+    assert [(s.row, s.deep, s.lead) for s in all] == [(1u64, 1u64, 0.0f64), (2, 1, 0.0), (3, 2, 1000.0), (4, 2, 1000.0), (5, 1, 0.0)]
+    assert all[0].start() == 100.0 && all[0].end() == 100.0 && all[0].worth(2) == 5.0 && all[0].worth(3) == 6.0
+    assert all[0].filled().text() == " M,0,100,100,5,6,5,6"
+    assert all[1].start() == 1000.0 && all[2].worth(1) == 1.0
+    assert all[3].filled().text() == "  C,0,0,50,10,20,30,10,20,30"
+}
+
+test "the end of a command never comes before its start" {
+    let s = stunts_in([ACTOR, " F,0,100,200,1"], [])[0].clone()
+    s.put_edge(false, 300.0)
+    assert s.start() == 300.0 && s.end() == 300.0
+    s.put_edge(true, 50.0)
+    assert s.end() == 300.0
+    s.put_edge(true, 900.0)
+    assert s.text() == " F,0,300,900,1"
+}
+
+test "a picture is moved with its whole way and nothing else changes" {
+    let block: Vec<str> = [ACTOR, " M,0,0,100,10,20,30,40", " MX,0,0,100,5", " MY,0,0,100,5", " V,0,0,100,1,2", " L,50,2", "  M,0,0,9,1,1"]
+    assert slid(block, [], P { x: 2.0, y: -3.0 }) == ["Sprite,Foreground,Centre,\"sb\\dot.png\",322,237", " M,0,0,100,12,17,32,37", " MX,0,0,100,7,7", " MY,0,0,100,2,2", " V,0,0,100,1,2", " L,50,2", "  M,0,0,9,3,-2,3,-2"]
+}
+
+test "a picture is moved in time by its outer commands, loops keep their own clock" {
+    let block: Vec<str> = [ACTOR, " F,0,0,,1", " L,50,2", "  S,0,5,9,1", " T,Passing,100,200", "  S,0,0,9,1"]
+    assert delayed(block, [], 1000.0) == [ACTOR, " F,0,1000,,1", " L,1050,2", "  S,0,5,9,1", " T,Passing,1100,1200", "  S,0,0,9,1"]
+}
+
+test "a new picture goes above the others of its layer, or under the title of the layer" {
+    let lines: Vec<str> = ["//Storyboard Layer 0 (Background)", "Sprite,Background,Centre,\"a.png\",1,2", " F,0,0,100,0,1", "//Storyboard Layer 1 (Fail)", "//Storyboard Sound Samples", ""]
+    let all = decors_in(lines, [], false)
+    assert seat_for(lines, all, BEHIND) == 3 && seat_for(lines, all, FAILING) == 4 && seat_for(lines, all, OVER_ALL) == 5
+}
+
+test "one step of a storyboard is kept as its difference and goes both ways" {
+    for (old, new) in [("один два три", "один четыре три"), ("", "x"), ("aaa", "aa"), ("aa", "aaaa"), ("я", "ю"), ("same", "same")] {
+        let (back, ahead) = Graft.between(old, new).turned(new)
+        assert back == old
+        assert ahead.turned(old).0 == new
+    }
+    let g = Graft.between("${"line\n".repeat(1000)}a\nend", "${"line\n".repeat(1000)}b\nend")
+    assert g.cut == "b" && g.put == "a"
+}
+
+test "a storyboard file is written back as it was" {
+    let text = "[Variables]\n$$a=1\n\n[Events]\n//Storyboard Layer 0 (Background)\nSprite,Background,Centre,\"a.png\",1,2\n F,0,0,100,0,1\n"
+    assert pages_text(pages_of(text)).replace("\r\n", "\n") == text
+    assert words_of(pages_of(text)) == [("$$a", "1")]
+    assert pages_of("").is_empty() && pages_text([]) == ""
+}

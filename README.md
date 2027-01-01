@@ -59,6 +59,10 @@ and choose Edit. For a new map, drop an `.mp3`, `.ogg` or `.wav` file on the men
 3. **Compose**: place the notes, and drag them on the field or on the timeline at the top. Taiko and mania have a field that
    scrolls. Catch is placed on the field of osu!, and its fruits fall beside it as in the game. Test plays the map from the
    place where you are.
+4. **Design**: change the storyboard. Drop a picture on the window to add it where the song is, then give it commands: fade,
+   move, size, stretch, turn, colour, effect, and a loop around a command. Drag a picture on the screen with its whole way,
+   or the two ends of a move. Each picture has its layer and its place in the order, and is seen in all difficulties or only
+   in this one. With nothing chosen, Wide screen lets the storyboard use the sides of the screen.
 
 Choose the mode before the first note: a difficulty with notes can only go from osu! to catch and back.
 
@@ -123,7 +127,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - `src/taiko`: the taiko mode: its maps, rules, stars and drawing
 - `src/catch`: the catch mode: its maps, rules, stars and drawing
 - `src/files`: reading the libraries of osu!, `.osz` files and replays
-- `src/edit`: the editor: reading and writing `.osu` files, the field, the timeline, timing and setup
+- `src/edit`: the editor: reading and writing `.osu` and `.osb` files, the field, the timeline, timing, setup and storyboards
 - `src/net`: the map mirror, signing in to osu! and downloads
 - `host`: the window, graphics, sound and video of each system in C and Objective-C, with fonts and sounds
 - `server`: the Cloudflare Worker that keeps the secret of the shared OAuth application
@@ -174,8 +178,8 @@ Mac and takes the blood from `host/host_mac.m`.
 - storyboards with their animations, triggers and sounds
 - maps from osu!lazer, osu!stable and `.osz` files; maps you get in osu! while Bloosu is open appear by themselves
 - an editor of maps for all four modes: circles, sliders of lines, arcs and Bézier curves, spinners, hits, drum rolls, swells,
-  mania notes and holds, breaks, hit sounds for each edge of a slider, timing, difficulties, combo colours, bookmarks, undo, a
-  test from any place, and export to `.osz`
+  mania notes and holds, breaks, hit sounds for each edge of a slider, timing, difficulties, combo colours, bookmarks,
+  storyboards, undo, a test from any place, and export to `.osz`
 - delete maps you added, hide any map or difficulty, and clear the scores made in Bloosu
 - a search for maps online, with previews and downloads; in the look of osu!stable it is osu!direct
 - your osu! profile in the menu, and in song select in the look of osu!stable
@@ -311,7 +315,7 @@ Mac and takes the blood from `host/host_mac.m`.
 
 | In the editor | |
 |---|---|
-| F1, F2, F4 | setup, compose, timing |
+| F1, F2, F3, F4 | setup, compose, design, timing |
 | F5 | test the map from here; Esc, then Back to the editor, ends the test |
 | Space or C | play and pause |
 | Z, X, V | go to the start, play from the start, go to the end |
@@ -341,6 +345,9 @@ Mac and takes the blood from `host/host_mac.m`.
 | Shift or Alt with Q, W, E, R | the sound set of the hits or of the additions: auto, normal, soft, drum |
 | Y, G | snap to the distance, snap to the grid |
 | T, in timing | tap to the beat |
+| design: click the same place again | choose the picture behind |
+| design: Delete; Ctrl+C, Ctrl+X, Ctrl+V | delete the chosen command, or the picture; copy, cut and paste the picture |
+| design: J and K, Ctrl+arrows | move it one step in time, or by one pixel |
 | Esc | let go of the tool and of the notes, then leave |
 
 The keys for hitting, smoke, the intro, pause, restart and the leaderboard can be changed in the settings, and hitting can have
@@ -431,17 +438,20 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **Online rankings** are found by the checksum of the map, so a map that was changed has none. Bloosu asks only after
   you stop on a map, keeps an answer for ten minutes and asks for at most 25 rankings a minute, because osu! wants
   programs to stay under 60 requests a minute.
-- **The editor** keeps every line of a file that it does not show, such as the storyboard and the colour of the slider border. A
-  note you did not touch is written back as it was. A map with a line that it does not understand is not opened, so nothing
+- **The editor** keeps every line of a file that it does not show, such as the sounds of a storyboard and the colour of the
+  slider border. A note or a command you did not touch is written back as it was. A map with a line that it does not understand is not opened, so nothing
   can get lost. A new BPM or a new first beat carries everything up to the next timing point along, so each note stays on its
   beat.
+- **Storyboards in the editor**: a new picture is copied into the `sb` folder of your map and goes into the `.osb` file, which
+  all difficulties share, until you choose "this one". Animations and triggers of a map stay as they are and can be moved or
+  deleted.
 - **Practice** never saves a score and cannot be failed. It starts at a new combo at least four seconds before the chosen
   place, and notes keep the numbers, the colours and the Wind Up speed of the whole map.
 
 ## Not here
 
-Playing online. The editor does not change storyboards, does not check a map against the ranking rules and does not upload it
-to osu!.
+Playing online. The editor does not add animations, triggers or sounds to a storyboard, does not check a map against the
+ranking rules and does not upload it to osu!.
 
 ## Credits
 

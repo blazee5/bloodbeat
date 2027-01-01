@@ -252,6 +252,7 @@ fn App.tow(mut a: App) needs { Mac } {
         .Tail => a.pull_end(a.time_under(a.pointer.x)),
         .Fall(from, lead, lane) => a.tow_fall(from, lead, lane),
         .Reach => a.pull_end(a.edit.at + a.chute(a.room).left(a.pointer)),
+        .Decor(_, _) | .Way(_) => a.restage(a.towed_block()),
         _ => {}
     }
 }
@@ -274,7 +275,10 @@ fn App.pull_end(mut a: App, at: f64) {
 fn App.let_drag_go(mut a: App) needs { Mac } {
     let drag = a.edit.drag
     if a.edit.stale && a.edit.moved { a.tow() }
+    let block = if drag is .Decor(_, _) | .Way(_) { a.towed_block() } else { [] }
     a.edit.drag = .None
+    if drag is .Decor(_, was) { a.let_decor_go(block, was) }
+    if drag is .Way(_) { a.let_decor_go(block, false) }
     if drag is .Pull && a.edit.moved { let _ = a.end_fall() }
     if drag is .Box(from) && a.edit.moved { if a.falls() { a.choose_falls(from) } else { a.choose_in(from) } }
     if a.edit.tapped.take() is .Some(k) && !a.edit.moved { a.edit.node = if k == NOWHERE || a.edit.node == .Some(k) { .None } else { .Some(k) } }

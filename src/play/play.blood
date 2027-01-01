@@ -862,14 +862,14 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
     let whole = Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }
     if p.board.covers { c.plate(whole, 0.0, 0xFF000000) } else if shown < 1.0 { c.cover(p.back_at ?? whole, 0.0, soft, light) }
     if shown > 0.0 { c.film(light, shown) }
-    if light > 0.0 { p.board.draw(mut c, p.album, at, light, false) }
+    if light > 0.0 { p.board.draw(mut c, p.album, at, light, false, whole) }
     if cinema {
-        p.board.draw(mut c, p.album, at, light, true)
+        p.board.draw(mut c, p.album, at, light, true, whole)
         return
     }
     if p.crew is .Some(one) { c.picture(one.pic, one.at, one.k, 0.0, one.tint, false) }
     if p.album.rig.on { p.draw_rack(mut c, l, s, at) } else if g.map.lanes > 0 { p.draw_stage(mut c, s, at) } else if g.map.mode == TAIKO { p.draw_band(mut c, l, s, at) } else if g.map.mode == CATCH { p.draw_plate(mut c, l, s, f, at) } else { p.draw_field(mut c, l, s, f, at) }
-    if light > 0.0 { p.board.draw(mut c, p.album, at, light, true) }
+    if light > 0.0 { p.board.draw(mut c, p.album, at, light, true, whole) }
     if s.fountains && g.map.kiai_began(at) is .Some(from) { draw_fountains(mut c, if s.style == 0 { [] } else { l.star }, JET, at - from) }
     if s.danger { p.draw_danger(mut c) }
     if g.map.bands { p.draw_bands(mut c, at) }

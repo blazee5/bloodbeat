@@ -1,0 +1,249 @@
+namespace bloosu
+
+const TALE_MAP: str = "osu file format v14
+
+[General]
+AudioFilename: song.mp3
+
+[Events]
+//Background and Video events
+0,0,\"bg.jpg\",0,0
+//Break Periods
+2,3200,5000
+//Storyboard Layer 0 (Background)
+Sprite,Background,Centre,\"own.png\",320,240
+ F,0,0,9000,1
+//Storyboard Layer 3 (Foreground)
+
+[TimingPoints]
+0,500,4,2,1,70,1,0
+
+[HitObjects]
+100,100,1000,5,2,0:0:0:0:
+"
+const TALE_FILE: str = "[Variables]
+$$life=0,9000
+[Events]
+//Storyboard Layer 0 (Background)
+Sprite,Background,Centre,\"a.png\",100,100
+ F,0,$$life,1
+ M,0,0,1000,100,100,200,100
+Sprite,Background,Centre,\"b.png\",400,300
+ F,0,$$life,1
+//Storyboard Layer 4 (Overlay)
+"
+const TALE_PATH: str = "/home/Bloosu/Songs/mine/set.osb"
+
+fn stage_of(dir: str) -> App needs { Mac, std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.Fs.write_atomic("$dir/set.osb", bytes(TALE_FILE))?
+    for name in ["own.png", "a.png", "b.png"] { std.sys.Fs.write_atomic("$dir/$name", bytes("dot"))? }
+    let a = desk_of("$dir/a.osu", TALE_MAP)?
+    a.does(.Desk(.Design))
+    for p in mut a.play.album.pics {
+        p.w = 50.0
+        p.h = 50.0
+    }
+    a
+}
+
+fn our_stage() -> App needs { Mac, std.sys.Fs } fails { std.sys.IoError } { stage_of("/home/Bloosu/Songs/mine")? }
+
+fn stage_spot(x: f32, y: f32) -> P { theatre(BENCH_ROOM).seen(P { x, y }) }
+
+fn App.cast_paths(a: App) -> Vec<str> { [d.path.clone() for d in a.edit.decors] }
+
+fn App.types(mut a: App, b: Blank, text: str) -> bool needs { Mac } {
+    let ok = a.fill_blank(b, text)
+    a.carved()
+    ok
+}
+
+fn App.star_path(a: App) -> str { if a.star() is .Some(i) { a.edit.decors[i].path.clone() } else { "" } }
+
+test "the storyboard of the file and of the whole map are shown together, the front one first" {
+    provide { std.sys.MemFs, Mac } {
+        let a = our_stage()?
+        assert a.cast_paths() == ["b.png", "a.png", "own.png"]
+        for d in a.edit.decors { assert a.play.board.sprites[d.sprite].path == d.path && d.starts == 0.0 && d.ends == 9000.0 }
+        a.does(.Desk(.Compose))
+        assert a.play.board.sprites.is_empty()
+        assert !a.unsaved()
+    }
+}
+
+test "buttons of the storyboard stay inside the window and never cover each other" {
+    provide { std.sys.MemFs, Mac } {
+        let a = our_stage()?
+        a.does(.Cast(1))
+        a.does(.Turn(1))
+        a.does(.Skill(7))
+        for kind in ["", "F", "M", "S", "V", "R", "C", "P", "L", "none"] {
+            if kind == "none" { a.choose_decor(.None) }
+            for k in 0..SKILLS.len() { if SKILLS[k].0 == kind && kind != "L" { a.add_stunt(kind) } }
+            for r in [Room { w: 900.0, h: 600.0 }, BENCH_ROOM, Room { w: 2560.0, h: 1080.0 }] {
+                let all = a.levers(r)
+                let v = theatre(r)
+                assert v.w > 300.0
+                for i in 0..all.len() {
+                    let one = all[i].area
+                    assert one.x >= 0.0 && one.y >= 0.0 && one.x + one.w <= r.w && one.y + one.h <= r.h
+                    assert one.x + one.w <= v.x || one.x >= v.x + v.w || one.y + one.h <= v.y || one.y >= v.y + v.h
+                    for k in 0..i { assert one.x + one.w <= all[k].area.x || all[k].area.x + all[k].area.w <= one.x || one.y + one.h <= all[k].area.y || all[k].area.y + all[k].area.h <= one.y }
+                }
+            }
+        }
+    }
+}
+
+test "a picture is dragged with its way, one undo puts it back and one redo moves it again" {
+    provide { std.sys.MemFs, Mac } {
+        let a = our_stage()?
+        a.drag_it(stage_spot(400.0, 300.0), stage_spot(410.0, 280.0))
+        assert a.star_path() == "b.png" && a.edit.decors[0].at == P { x: 410.0, y: 280.0 }
+        assert a.edit.past.len() == 1 && a.unsaved()
+        a.key(KEY_Z, CTRL)
+        assert a.edit.decors[0].at == P { x: 400.0, y: 300.0 } && !a.unsaved()
+        a.key(KEY_Y, CTRL)
+        assert a.edit.decors[0].at == P { x: 410.0, y: 280.0 }
+        a.drag_it(stage_spot(100.0, 100.0), stage_spot(150.0, 100.0))
+        assert a.star_path() == "a.png"
+        assert a.tale_lines(true).contains(" M,0,0,1000,150,100,250,100") && a.tale_lines(true).contains(" F,0,$$life,1")
+    }
+}
+
+test "the ends of a move are dragged on the picture" {
+    provide { std.sys.MemFs, Mac } {
+        let a = our_stage()?
+        a.does(.Cast(1))
+        a.does(.Turn(2))
+        a.drag_it(stage_spot(200.0, 100.0), stage_spot(300.0, 400.0))
+        assert a.tale_lines(true).contains(" M,0,0,1000,100,100,300,400")
+        a.drag_it(stage_spot(100.0, 100.0), stage_spot(50.0, 60.0))
+        assert a.tale_lines(true).contains(" M,0,0,1000,50,60,300,400")
+        assert a.edit.past.len() == 2
+    }
+}
+
+test "a second click on the same place takes the picture behind" {
+    provide { std.sys.MemFs, Mac } {
+        let a = our_stage()?
+        a.does(.Cast(2))
+        a.drag_it(stage_spot(320.0, 240.0), stage_spot(400.0, 300.0))
+        a.click_at(stage_spot(400.0, 300.0), MOUSE)
+        assert a.star_path() == "b.png"
+        a.click_at(stage_spot(400.0, 300.0), MOUSE)
+        assert a.star_path() == "own.png"
+        a.click_at(stage_spot(20.0, 20.0), MOUSE)
+        assert a.star() is .None
+    }
+}
+
+test "a new command starts from what is seen now, and a loop takes the chosen command in" {
+    provide { std.sys.MemFs, Mac } {
+        let a = our_stage()?
+        a.does(.Cast(1))
+        a.move_to(500.0)
+        a.does(.Skill(1))
+        assert a.tale_lines(true).contains(" M,0,500,1000,150,100,150,100")
+        a.does(.Skill(7))
+        let at = a.edit.stunt
+        let block = a.star_block()
+        assert block[at] == " L,500,2" && block[at + 1] == "  M,0,0,500,150,100,150,100"
+        a.move_to(750.0)
+        a.does(.Skill(0))
+        assert a.star_block()[at + 2] == "  F,0,250,750,1,1" && a.edit.stunt == at + 2
+        a.does(.Turn(at))
+        a.does(.Strike)
+        assert a.star_block().len() == 3
+    }
+}
+
+test "values of a command are typed as people read them" {
+    provide { std.sys.MemFs, Mac } {
+        let a = our_stage()?
+        a.does(.Cast(0))
+        a.add_stunt("R")
+        assert a.types(.Worth(1), "180") && a.told_blank(.Worth(1)) == "180"
+        assert a.star_block()[2] == " R,0,0,500,0,3.1416"
+        a.add_stunt("C")
+        assert a.types(.Worth(0), "#ff8000") && a.told_blank(.Worth(0)) == "FF8000" && a.told_blank(.Worth(1)) == "FFFFFF"
+        assert !a.types(.Worth(1), "red")
+        a.add_stunt("F")
+        assert a.types(.Worth(1), "7") && a.told_blank(.Worth(1)) == "1" && a.told_blank(.Worth(0)) == "1"
+        assert a.types(.Edge(false), "800") && a.told_blank(.Edge(true)) == "800"
+    }
+}
+
+test "pictures change their order, layer and file" {
+    provide { std.sys.MemFs, Mac } {
+        let a = our_stage()?
+        a.does(.Cast(0))
+        a.does(.Raise(false))
+        assert a.cast_paths() == ["a.png", "b.png", "own.png"] && a.star_path() == "b.png"
+        a.does(.Raise(true))
+        assert a.cast_paths() == ["b.png", "a.png", "own.png"] && a.star_path() == "b.png"
+        a.does(.Layer)
+        assert a.star() is .Some(0) && a.edit.decors[0].layer == FAILING && !a.play.board.passing
+        a.does(.Share)
+        assert a.star_path() == "b.png" && !a.edit.decors[0].shared && std.text.join(a.tale_lines(false), "").contains("b.png") && !std.text.join(a.tale_lines(true), "").contains("b.png")
+        assert a.star_block()[1] == " F,0,0,9000,1"
+        assert a.edit.craft.rests.len() == 1 && a.edit.craft.text().contains("//Break Periods\r\n2,3200,5000\r\n")
+    }
+}
+
+test "a picture is copied to the time of the cursor and deleted" {
+    provide { std.sys.MemFs, Mac } {
+        let a = our_stage()?
+        a.does(.Cast(1))
+        a.key(KEY_C, CTRL)
+        a.move_to(2000.0)
+        a.key(KEY_V, CTRL)
+        assert a.edit.decors.len() == 4 && a.star_block()[1] == " F,0,2000,11000,1" && a.star_path() == "a.png"
+        a.key(DELETE, 0)
+        assert a.edit.decors.len() == 3 && a.star() is .None
+    }
+}
+
+test "the storyboard is saved into its own file, and the test plays it unsaved" {
+    provide { std.sys.MemFs, Mac } {
+        let a = our_stage()?
+        a.drag_it(stage_spot(400.0, 300.0), stage_spot(420.0, 300.0))
+        a.does(.Try)
+        assert a.screen is .Play && a.play.board.sprites[2].at.x == 420.0
+        a.leave()
+        assert a.edit.decors.len() == 3 && a.unsaved() && !std.sys.Fs.read_text(TALE_PATH)?.contains("420")
+        assert a.save_bench() && !a.unsaved()
+        assert std.sys.Fs.read_text(TALE_PATH)?.contains("\"b.png\",420,300") && !std.sys.Fs.read_text("/home/Bloosu/Songs/mine/a.osu")?.contains("b.png")
+    }
+}
+
+test "a storyboard of osu! stays as it is, the changes go into an own copy" {
+    provide { std.sys.MemFs, Mac } {
+        let a = stage_of("/osu/Songs/1 a")?
+        a.drag_it(stage_spot(400.0, 300.0), stage_spot(420.0, 300.0))
+        assert a.save_bench()
+        assert std.sys.Fs.read_text("/osu/Songs/1 a/set.osb")? == TALE_FILE
+        assert a.tale_told().contains("\"b.png\",420,300") && a.library.songs[a.song].folder.starts_with("/home/Bloosu/Songs/")
+    }
+}
+
+test "a dropped picture becomes a part of the storyboard, not the background" {
+    provide { std.sys.MemFs, Mac } {
+        std.sys.Fs.make_dir_all("/pics")?
+        std.sys.Fs.write_atomic("/pics/New, one.png", bytes("new"))?
+        let a = mine()?
+        a.does(.Desk(.Design))
+        a.move_to(1000.0)
+        a.bring_to_bench("/pics/New, one.png")
+        assert a.edit.craft.back() == "bg.jpg" && a.star_path() == "sb/new_ one.png"
+        assert std.sys.Fs.read_text("/home/Bloosu/Songs/mine/sb/New_ one.png")? == "new"
+        assert a.star_block() == ["Sprite,Background,Centre,\"sb/New_ one.png\",320,240", " F,0,1000,3000,1,1"]
+        std.sys.Fs.write_atomic("/pics/New, one.png", bytes("other"))?
+        a.bring_to_bench("/pics/New, one.png")
+        assert a.star_path() == "sb/new_ one (1).png"
+        a.key(KEY_Z, CTRL)
+        a.key(KEY_Z, CTRL)
+        assert a.cast_paths() == ["a.png"] && a.edit.tale.is_empty() && !a.unsaved()
+    }
+}
