@@ -154,7 +154,7 @@ Mac and takes the blood from `host/host_mac.m`.
 - practice: play one part of a map in a loop, from song select, from the pause menu, from the place where you failed or from any place
   of a replay; at its own speed, with checkpoints, from the start again after a miss if you want, and with red marks where you
   missed last time
-- 123 settings with a search and a way back to the default for each one
+- 124 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, and up to 18 on two stages, with its own hit windows, long notes, health, stars, pp and scroll
   speed; notes can fall down or go up
@@ -197,7 +197,8 @@ Mac and takes the blood from `host/host_mac.m`.
   there is a pool of it under the lanes: hits make waves in it, and its level is your health. In taiko the drops are red and
   blue, and the drum holds as much blood as you have health. In catch you hold a dish: drops splash into it, it fills up during a
   combo and pours out at the end
-- skins from `.osk` files, and a list of skins with a search in the settings
+- skins from `.osk` files, and a list of skins with a search in the settings.
+  With "Own skin for each mode" each mode remembers the skin chosen in it
 - slider bodies of a skin's own, which osu! does not have: `sliderbody.png`, a strip 1 pixel wide with the middle of the slider at
   the top and its edge at the bottom. It takes the combo colour or `SliderTrackOverride`, and keeps its transparency. In a skin
   with this file the fourth number of `SliderBorder` and `SliderTrackOverride` is their opacity, from 0 to 255

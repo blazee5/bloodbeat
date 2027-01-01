@@ -1,0 +1,31 @@
+namespace bloosu
+
+fn clothed(each: bool) -> App { App { home: "/h", play: Play.new(Beatmap {}), settings: Settings { skin: "Rings", mode: 0, apart: each } } }
+
+test "a mode gets back the skin chosen in it, and the first time it keeps the one that is on" {
+    provide { Mac } {
+        let a = clothed(true)
+        a.enter_mode(MANIA)
+        assert a.settings.skin == "Rings" && !a.wears_at.is_finite()
+        a.settings.skin = "Bars"
+        a.enter_mode(0)
+        assert a.settings.skin == "Rings" && a.wears_at.is_finite()
+        a.enter_mode(TAIKO)
+        assert a.settings.skin == "Rings"
+        a.enter_mode(MANIA)
+        assert a.settings.skin == "Bars" && a.value_text(KNOBS[knob_of(.Skin)]) == "Bars (mania)"
+        a.settings = std.json.decode<Settings>(std.json.encode(a.settings))?
+        a.enter_mode(CATCH)
+        assert a.settings.skin == "Rings"
+    }
+}
+
+test "without the setting one skin is for all modes" {
+    provide { Mac } {
+        let a = clothed(false)
+        a.enter_mode(MANIA)
+        a.settings.skin = "Bars"
+        a.enter_mode(0)
+        assert a.settings.skin == "Bars" && !a.wears_at.is_finite() && a.value_text(KNOBS[knob_of(.Skin)]) == "Bars"
+    }
+}

@@ -1,7 +1,7 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 116] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 117] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Updates", .News, "Download new versions of Bloosu"),
     (0, "Song select", .Lottery, "Random algorithm"),
@@ -79,6 +79,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 116] = [
     (3, "Sounds", .MenuMusic, "Music in the main menu"),
     (3, "Sounds", .ModMusic, "Speed mods work in song select"),
     (4, "Skin", .Skin, "Current skin"),
+    (4, "Skin", .Apart, "Own skin for each mode"),
     (4, "Skin", .MapSkin, "Ignore all beatmap skins"),
     (4, "Skin", .MapColours, "Use beatmap combo colours"),
     (4, "Skin", .Cursor, "Cursor size"),

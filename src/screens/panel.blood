@@ -5,7 +5,7 @@ const MORE_KEYS: [(u32, str); 56] = [(56, "Left shift"), (60, "Right shift"), (5
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
-const NICKNAMES: [(Tweak, str); 53] = [
+const NICKNAMES: [(Tweak, str); 54] = [
     (.Flat, "hitsound normalise level loud quiet"),
     (.Feast, "fc ss perfect effect"),
     (.Late, "timing fast slow"),
@@ -25,6 +25,7 @@ const NICKNAMES: [(Tweak, str); 53] = [
     (.MapColours, "combo color override"),
     (.MapSounds, "samples override"),
     (.MapSkin, "override"),
+    (.Apart, "per mode taiko catch mania"),
     (.Stereo, "positional balance"),
     (.FitCursor, "cs"),
     (.Raw, "relative cursor sensitivity speed velocity"),
@@ -98,7 +99,10 @@ fn App.value_text(a: App, k: Knob) -> str {
         .Words(words) => word_of(words, v.to_u64()),
         .Key => if a.waiting is .Some(id) && id == k.id { "press a key" } else { key_name(v.to_u32()) },
         .Lanes(n) => if a.waiting is .Some(id) && id == k.id { "press key ${a.taken.len() + 1} of ${keys_in(n)}" } else { std.text.join([key_name(code) for code in a.settings.keys_for(n)], " ") },
-        .Skin => if a.settings.skin.is_empty() { OWN_SKIN.clone() } else { a.settings.skin.clone() },
+        .Skin => {
+            let name = if a.settings.skin.is_empty() { OWN_SKIN.clone() } else { a.settings.skin.clone() }
+            if a.settings.apart { "$name (${MODE_NAMES[a.mode()]})" } else { name }
+        },
         .Folder => if a.settings.folder.is_empty() { "found by itself" } else { a.settings.folder.clone() },
         .Seed | .Own(_) => "",
     }
