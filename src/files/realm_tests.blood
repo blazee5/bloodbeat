@@ -10,3 +10,17 @@ test "a file that is not a library is refused" {
     assert (try open(std.bytes.of_str("just some text, long enough to hold a header"))) is .Err(_)
     assert (try open([])) is .Err(_)
 }
+
+test "a table of full clusters has no list of row offsets" {
+    let b: Vec<u8> = [
+        0x41, 0x41, 0x41, 0x41, 0xc5, 0, 0, 5, 0, 0, 3, 0, 7, 0, 24, 0, 48, 0, 0, 0, 0, 0, 0, 0,
+        0x41, 0x41, 0x41, 0x41, 0x45, 0, 0, 2, 3, 0, 72, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0x41, 0x41, 0x41, 0x41, 0x45, 0, 0, 2, 5, 0, 80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]
+    let out: Vec<Leaf> = []
+    gather(b, 0, 0, 0, mut out)?
+    assert out.len() == 2
+    assert out[0].keys == [0u64]
+    assert out[1].keys == [256u64, 257]
+    assert out[1].slot == 80
+}
