@@ -121,12 +121,7 @@ fn App.draw_wheel(a: App, mut c: Paint, at: P, r: f32, now: f64) needs { Mac } {
     c.glow(at, r + 6.0, 34.0, 0x80000000)
     c.disc(at, r, 0xD01B1315)
     c.ring(at, r, 30.0, 0xFF38292C)
-    let steps = 60.0 * share
-    for i in 0..60u64 {
-        let part = i.to_f32()
-        if part >= steps { break }
-        c.arc(at, r, 30.0, part / 60.0, ((steps - part).min(1.0) / 60.0) + 0.002, mixed(0xFF4FC0FF, 0xFFA8F55A, part / 60.0))
-    }
+    if share > 0.0 { c.sweep(at, r, 30.0, share, 0xFF4FC0FF, 0xFFA8F55A) }
     for i in 0..RANKS.len() - 1 {
         let (from, to) = (RANKS[i].0.to_f32(), RANKS[i + 1].0.to_f32())
         let name = if i == 4 { "S" } else { RANKS[i].1 }

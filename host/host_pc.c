@@ -53,7 +53,8 @@ enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6, GAINED = 7 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
 enum { BACKSPACE = 51, LEFT_ARROW = 123, UNNAMED = 200, PASTED = 256 };
-enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
+enum { BOX = 0, COVER = 3, ARC = 4, RAMP = 6, PICTURE = 7, TORCH = 8, FILM = 9, THUMB = 10, RIBBON = 13, GORE = 15, CAPSULE = 20, BODY = 21, SHAPES = 22 };
+static const float BROAD = 1.0f / 256.0f;
 enum { EMPTY, WANTED, BUSY, READ, SHOWN, BROKEN };
 static const float WIDE = 1280.0f, TALL = 800.0f;
 
@@ -131,7 +132,7 @@ static struct {
 #undef X
 } gl;
 
-static const char *const STAGE = "#version 330 core\n"
+static const char *const STAGE =
 "layout(location = 0) in vec4 rect;\n"
 "layout(location = 1) in vec4 extra;\n"
 "layout(location = 2) in uvec3 looks;\n"
@@ -173,14 +174,18 @@ static const char *const STAGE = "#version 330 core\n"
 "  q = amount.x;\n"
 "}\n";
 
-static const char *const COMMON = "#version 330 core\n"
+static const char *const COMMON =
 "in vec2 spot;\n"
 "in vec2 uv;\n"
 "flat in vec2 half_size;\n"
 "flat in vec4 p;\n"
 "flat in vec4 fill;\n"
 "flat in vec4 edge;\n"
+"#ifdef ONLY\n"
+"const uint kind = ONLY;\n"
+"#else\n"
 "flat in uint kind;\n"
+"#endif\n"
 "flat in float q;\n"
 "uniform float scale;\n"
 "out vec4 colour;\n"
@@ -243,7 +248,8 @@ static const char *const PAINT =
 "vec3 hazed(sampler2D sharp, sampler2D soft, vec2 at, float k) {\n"
 "  ivec2 size = textureSize(soft, 0);\n"
 "  float want = k * float(max(size.x, size.y)) * 0.022;\n"
-"  return mix(texture(sharp, at).rgb, textureLod(soft, at, log2(max(want, 1.0))).rgb, min(want, 1.0));\n"
+"  vec3 c = want < 1.0 ? texture(sharp, at).rgb : vec3(0.0);\n"
+"  return want > 0.0 ? mix(c, textureLod(soft, at, log2(max(want, 1.0))).rgb, min(want, 1.0)) : c;\n"
 "}\n"
 "vec4 shade() {\n"
 "  float px = 1.0 / scale;\n"
@@ -264,17 +270,17 @@ static const char *const PAINT =
 "  if (kind == 9u) return over(vec4(texture(film, filling(uv, half_size * 2.0, film_size)).rgb * fill.rgb, fill.a), 1.0);\n"
 "  if (kind == 3u) {\n"
 "    vec2 room = half_size * 2.0;\n"
-"    vec2 a = filling(uv, room, now_size), b = filling(uv, room, was_size);\n"
-"    vec3 fresh = hazed(now, now_soft, a, p.y), old = hazed(was, was_soft, b, p.y);\n"
+"    vec3 c = hazed(now, now_soft, filling(uv, room, now_size), p.y);\n"
+"    if (fade < 1.0) c = mix(hazed(was, was_soft, filling(uv, room, was_size), p.y), c, fade);\n"
 "    float d = box(spot, half_size, p.x);\n"
-"    return over(vec4(mix(old, fresh, fade) * fill.rgb, fill.a), clamp(0.5 - d / px, 0.0, 1.0));\n"
+"    return over(vec4(c * fill.rgb, fill.a), clamp(0.5 - d / px, 0.0, 1.0));\n"
 "  }\n"
 "  if (kind == 4u) {\n"
 "    float r = half_size.x - p.z * 0.5;\n"
 "    float turn = fract((atan(spot.x, -spot.y) / 6.2831853) - p.x + 1.0);\n"
 "    float d = abs(length(spot) - r) - p.z * 0.5;\n"
 "    float ends = p.y >= 1.0 ? 1.0 : clamp(0.5 + min(turn, p.y - turn) * 6.2831853 * r / px, 0.0, 1.0);\n"
-"    return over(fill, clamp(0.5 - d / px, 0.0, 1.0) * ends);\n"
+"    return over(mix(fill, edge, turn), clamp(0.5 - d / px, 0.0, 1.0) * ends);\n"
 "  }\n"
 "  if (kind == 5u) {\n"
 "    float c = cos(p.x), n = sin(p.x);\n"
@@ -294,7 +300,9 @@ static const char *const PAINT =
 "    float f = max((abs(spot.x) * 2.0 * half_size.y - half_size.x * (spot.y + half_size.y)) / length(vec2(half_size.x, 2.0 * half_size.y)), spot.y - half_size.y);\n"
 "    return over(fill, clamp(0.5 - f / px, 0.0, 1.0) - (p.x > 0.0 ? clamp(0.5 - (f + p.x) / px, 0.0, 1.0) : 0.0));\n"
 "  }\n"
+"#ifdef ONLY\n"
 "  if (kind == 15u) return gore(spot, p, q, fill, px);\n"
+"#endif\n"
 "  float d = box(spot, half_size, kind == 11u ? 0.0 : min(p.x, min(half_size.x, half_size.y)));\n"
 "  if (kind == 11u) return over(fill, clamp(0.5 - d / px, 0.0, 1.0));\n"
 "  if (p.z > 0.0) { float a = clamp(0.5 - d / (p.z * 2.0), 0.0, 1.0); return over(fill, a * a * (3.0 - 2.0 * a)); }\n"
@@ -336,7 +344,7 @@ static const uint8_t ICONS[] = {
 static struct {
     SDL_Window *window;
     SDL_GLContext context;
-    Program paint, carve, settle;
+    Program paint, carve, settle, alone[SHAPES];
     GLuint array, buffer, mask_frame, target_frame, clocks[CLOCKS];
     uint32_t clock_head, clock_tail;
     GLsync fence;
@@ -530,10 +538,12 @@ static void forget(Texture t) {
     if (t.id) gl.DeleteTextures(1, &t.id);
 }
 
-static GLuint shader(GLenum kind, const char *head, const char *body) {
+static GLuint shader(GLenum kind, const char *head, const char *body, uint32_t only) {
     GLuint id = gl.CreateShader(kind);
-    const char *parts[] = { head, body };
-    gl.ShaderSource(id, 2, parts, NULL);
+    char first[64] = "#version 330 core\n";
+    if (only < SHAPES) SDL_snprintf(first, sizeof first, "#version 330 core\n#define ONLY %uu\n", only);
+    const char *parts[] = { first, head, body };
+    gl.ShaderSource(id, 3, parts, NULL);
     gl.CompileShader(id);
     GLint ok = 0;
     gl.GetShaderiv(id, GL_COMPILE_STATUS, &ok);
@@ -544,9 +554,9 @@ static GLuint shader(GLenum kind, const char *head, const char *body) {
     return 0;
 }
 
-static Program program(const char *body) {
+static Program program(const char *body, uint32_t only) {
     Program p = { .id = gl.CreateProgram() };
-    GLuint stage = shader(GL_VERTEX_SHADER, STAGE, ""), paint = shader(GL_FRAGMENT_SHADER, COMMON, body);
+    GLuint stage = shader(GL_VERTEX_SHADER, STAGE, "", SHAPES), paint = shader(GL_FRAGMENT_SHADER, COMMON, body, only);
     if (!stage || !paint) return (Program){ 0 };
     gl.AttachShader(p.id, stage);
     gl.AttachShader(p.id, paint);
@@ -569,6 +579,15 @@ static Program program(const char *body) {
     p.was = gl.GetUniformLocation(p.id, "was_size");
     p.film = gl.GetUniformLocation(p.id, "film_size");
     return p;
+}
+
+static const uint32_t LONE[] = { BOX, COVER, ARC, RAMP, PICTURE, TORCH, FILM, GORE };
+
+static const Program *program_of(const Inst *i, float room) {
+    if (i->kind == CAPSULE) return &g.carve;
+    if (i->kind == BODY) return &g.settle;
+    bool broad = i->w * (1.0f + i->wider) * i->h * (1.0f + i->taller) > room * BROAD;
+    return (broad || i->kind == GORE) && g.alone[i->kind].id ? &g.alone[i->kind] : &g.paint;
 }
 
 static void clear_atlas(void) {
@@ -650,10 +669,12 @@ static bool prepare(float w, float h, SDL_WindowFlags more) {
 #undef X
     gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
     gl.GetIntegerv(GL_MAX_TEXTURE_SIZE, &g.tallest);
-    g.paint = program(PAINT);
-    g.carve = program(CARVE);
-    g.settle = program(SETTLE);
-    if (!g.paint.id || !g.carve.id || !g.settle.id) return SDL_SetError("the shaders do not compile");
+    g.paint = program(PAINT, SHAPES);
+    g.carve = program(CARVE, SHAPES);
+    g.settle = program(SETTLE, SHAPES);
+    bool made = g.paint.id && g.carve.id && g.settle.id;
+    for (size_t i = 0; i < SDL_arraysize(LONE); i++) made = (g.alone[LONE[i]] = program(PAINT, LONE[i])).id && made;
+    if (!made) return SDL_SetError("the shaders do not compile");
     gl.GenVertexArrays(1, &g.array);
     gl.BindVertexArray(g.array);
     gl.GenBuffers(1, &g.buffer);
@@ -954,13 +975,17 @@ static void drop_haze(Image *levels) {
     for (int i = 0; i < HAZES; i++) free(levels[i].bits);
 }
 
-static void hang_cover(Image sharp, const Image *soft) {
+static void drop_was(void) {
     if (g.was.id != g.now.id) {
         forget(g.was);
         if (g.was_soft.id != g.was.id) forget(g.was_soft);
     }
     g.was = g.now;
     g.was_soft = g.now_soft;
+}
+
+static void hang_cover(Image sharp, const Image *soft) {
+    drop_was();
     g.now = upload(sharp, true);
     g.now_soft = upload_haze(soft);
     g.cover_at = g.target.id ? -1.0 : bc_now();
@@ -1083,37 +1108,38 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         g.mask = texture(w, h, GL_R16F, GL_RED, GL_FLOAT, NULL, false);
         gl.BindFramebuffer(GL_FRAMEBUFFER, g.mask_frame);
         gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g.mask.id, 0);
+        gl.ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        gl.Clear(GL_COLOR_BUFFER_BIT);
     }
+    double age = bc_now() - g.cover_at;
+    if (age > 0.4) drop_was();
     bool timed = g.clock_head - g.clock_tail < CLOCKS;
     if (timed) gl.BeginQuery(GL_TIME_ELAPSED, g.clocks[g.clock_head % CLOCKS]);
     gl.BufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(n * sizeof(Inst)), items, GL_STREAM_DRAW);
     gl.Viewport(0, 0, w, h);
     gl.Enable(GL_BLEND);
-    gl.ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-    gl.BindFramebuffer(GL_FRAMEBUFFER, g.mask_frame);
-    gl.Clear(GL_COLOR_BUFFER_BIT);
     gl.BindFramebuffer(GL_FRAMEBUFFER, g.target_frame);
     gl.ClearColor(((clear >> 16) & 255) / 255.0f, ((clear >> 8) & 255) / 255.0f, (clear & 255) / 255.0f, 1.0f);
     gl.Clear(GL_COLOR_BUFFER_BIT);
     gl.ClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-    const Program *all[] = { &g.paint, &g.carve, &g.settle };
-    for (int i = 0; i < 3; i++) {
-        gl.UseProgram(all[i]->id);
-        gl.Uniform2f(all[i]->size, w / g.scale, h / g.scale);
-        gl.Uniform1f(all[i]->scale, g.scale);
+    for (size_t i = 0; i < 3 + SDL_arraysize(LONE); i++) {
+        const Program *one = i < 3 ? (const Program *[]){ &g.paint, &g.carve, &g.settle }[i] : &g.alone[LONE[i - 3]];
+        gl.UseProgram(one->id);
+        gl.Uniform2f(one->size, w / g.scale, h / g.scale);
+        gl.Uniform1f(one->scale, g.scale);
+        gl.Uniform1f(one->fade, (float)MIN(1.0, age / 0.4));
+        gl.Uniform2f(one->now, (float)g.now.w, (float)g.now.h);
+        gl.Uniform2f(one->was, (float)g.was.w, (float)g.was.h);
+        gl.Uniform2f(one->film, (float)g.film.w, (float)g.film.h);
     }
-    gl.UseProgram(g.paint.id);
-    gl.Uniform1f(g.paint.fade, (float)MIN(1.0, (bc_now() - g.cover_at) / 0.4));
-    gl.Uniform2f(g.paint.now, (float)g.now.w, (float)g.now.h);
-    gl.Uniform2f(g.paint.was, (float)g.was.w, (float)g.was.h);
-    gl.Uniform2f(g.paint.film, (float)g.film.w, (float)g.film.h);
     bind(7, g.film.id);
     GLuint bound[] = { g.atlas.id, g.now.id, g.now_soft.id, g.was.id, g.was_soft.id, g.now.id };
     for (uint32_t i = 0; i < 6; i++) bind(i, bound[i]);
     for (size_t i = 0; i < n;) {
         uint32_t kind = items[i].kind, shown = shown_in(&items[i]);
+        const Program *way = program_of(&items[i], w / g.scale * h / g.scale);
         size_t j = i + 1;
-        for (; kind != BODY && j < n && items[j].kind != BODY && (items[j].kind == CAPSULE) == (kind == CAPSULE); j++) {
+        for (; kind != BODY && j < n && program_of(&items[j], w / g.scale * h / g.scale) == way; j++) {
             uint32_t other = shown_in(&items[j]);
             if (other == UINT32_MAX) continue;
             if (shown == UINT32_MAX) shown = other;
@@ -1132,7 +1158,7 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
             gl.BlendEquation(GL_FUNC_ADD);
             gl.BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         }
-        gl.UseProgram(kind == CAPSULE ? g.carve.id : kind == BODY ? g.settle.id : g.paint.id);
+        gl.UseProgram(way->id);
         point_at(i);
         gl.DrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)(j - i));
         if (kind == BODY) wipe_mask(&items[i], h);

@@ -186,6 +186,7 @@ fn Paint.put(mut p: Paint, i: Inst) {
         inst.hub_x = s.at.x
         inst.hub_y = s.at.y + p.low
     }
+    if (inst.fill | inst.edge) >> 24 == 0 && inst.kind != TORCH { return }
     p.items.push(inst)
 }
 
@@ -242,7 +243,9 @@ pub fn Paint.ring(mut p: Paint, at: P, r: f32, width: f32, edge: u32) { p.frame(
 
 pub fn Paint.glow(mut p: Paint, at: P, r: f32, soft: f32, fill: u32) { p.put(Inst { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0, a: r, c: soft, fill, kind: BOX }) }
 
-pub fn Paint.arc(mut p: Paint, at: P, r: f32, width: f32, from: f32, part: f32, fill: u32) { p.put(Inst { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0, a: from, b: part, c: width, fill, kind: ARC }) }
+pub fn Paint.arc(mut p: Paint, at: P, r: f32, width: f32, from: f32, part: f32, fill: u32) { p.put(Inst { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0, a: from, b: part, c: width, fill, edge: fill, kind: ARC }) }
+
+pub fn Paint.sweep(mut p: Paint, at: P, r: f32, width: f32, part: f32, from: u32, to: u32) { p.put(Inst { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0, b: part, c: width, fill: from, edge: to, kind: ARC }) }
 
 pub fn Paint.chevron(mut p: Paint, at: P, r: f32, width: f32, angle: f32, fill: u32) { p.put(Inst { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0, a: angle, b: width, fill, kind: CHEVRON }) }
 

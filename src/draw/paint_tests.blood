@@ -1,0 +1,28 @@
+namespace bloosu
+
+test "what cannot be seen is not drawn" {
+    let c = Paint {}
+    let a = Area { x: 0.0, y: 0.0, w: 10.0, h: 10.0 }
+    c.plate(a, 0.0, 0x00FFFFFF)
+    c.veil = 0.0
+    c.frame(a, 0.0, WHITE, WHITE, 1.0)
+    assert c.items.is_empty()
+    c.veil = 1.0
+    c.frame(a, 0.0, 0, WHITE, 1.0)
+    c.ramp(a, 0.0, 0, WHITE, false, 0.0)
+    assert c.items.len() == 2
+}
+
+test "the dark around the torch has no colour and is still drawn" {
+    let c = Paint {}
+    c.torch(P { x: 5.0, y: 5.0 }, 3.0, 0.5)
+    assert c.items.len() == 1
+}
+
+test "an arc has one colour and a sweep goes from one to the other" {
+    let c = Paint {}
+    c.arc(P {}, 5.0, 1.0, 0.25, 0.5, RED)
+    c.sweep(P {}, 5.0, 1.0, 0.5, RED, WHITE)
+    assert c.items[0].fill == RED && c.items[0].edge == RED
+    assert c.items[1].fill == RED && c.items[1].edge == WHITE && c.items[1].a == 0.0
+}

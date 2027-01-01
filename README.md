@@ -404,6 +404,9 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   means 10,000, and "own limit" is any number from 30 to 10,000, by the slider or typed in. Linux and Windows start with
   twice the refresh rate, as osu!lazer does. A Mac starts with the refresh rate: in a window macOS hands out new
   frames not much faster than that, and not evenly. A window that is not active draws 60 times a second at most.
+- **Shapes** are all drawn by one shader, so a frame needs few draw calls. A shape that covers more than 1/256 of the
+  window gets a short shader made only for its kind, and so do the drops of blood: with the long one every pixel of the
+  background paid for all the kinds. On a software renderer at 1366x768 the menu went from 125 ms a frame to 17.
 - **MP3 without an encoder delay** gets 529 samples of silence in front. macOS cuts them off and osu! does not,
   so the music would run 12 ms ahead of the notes.
 - **Slider ends** count from 36 ms before the end, as in osu!, but their sound waits for the end.

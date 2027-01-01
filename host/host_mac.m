@@ -37,7 +37,8 @@ enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6, 
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
 enum { ALT = 1, CTRL = 2, SHIFT = 4 };
 enum { BACKSPACE = 51, DELETE = 117, KEY_A = 0, KEY_X = 7, KEY_C = 8, KEY_V = 9, LEFT_ARROW = 123, RIGHT_ARROW = 124, PASTED = 256 };
-enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
+enum { BOX = 0, COVER = 3, ARC = 4, RAMP = 6, PICTURE = 7, TORCH = 8, FILM = 9, THUMB = 10, RIBBON = 13, GORE = 15, CAPSULE = 20, BODY = 21, SHAPES = 22 };
+static const float BROAD = 1.0f / 256.0f;
 enum { EMPTY, WANTED, BUSY, SHOWN, BROKEN };
 static const double WIDE = 1280.0, TALL = 800.0;
 
@@ -63,6 +64,8 @@ typedef struct { float size[2]; float scale, fade; float now[2]; float was[2]; f
 
 static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "using namespace metal;\n"
+"constant uint only [[function_constant(0)]];\n"
+"constant bool alone = is_function_constant_defined(only);\n"
 "struct Inst { packed_float4 rect; packed_float4 p; uint fill; uint edge; uint kind; float q; float turn; packed_float2 more; packed_float2 hub; };\n"
 "struct View { float2 size; float scale; float fade; float2 now; float2 was; float2 film; };\n"
 "struct V { float4 at [[position]]; float2 local; float2 half_size [[flat]]; float4 p [[flat]]; float4 fill [[flat]]; float4 edge [[flat]]; float2 uv; uint kind [[flat]]; float q [[flat]]; };\n"
@@ -140,41 +143,43 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "}\n"
 "static float3 hazed(texture2d<float> sharp, texture2d<float> soft, sampler s, float2 at, float k) {\n"
 "  float want = k * float(max(soft.get_width(), soft.get_height())) * 0.022;\n"
-"  return mix(sharp.sample(s, at).rgb, soft.sample(s, at, level(log2(max(want, 1.0)))).rgb, min(want, 1.0));\n"
+"  float3 c = want < 1.0 ? sharp.sample(s, at).rgb : float3(0.0);\n"
+"  return want > 0.0 ? mix(c, soft.sample(s, at, level(log2(max(want, 1.0)))).rgb, min(want, 1.0)) : c;\n"
 "}\n"
 "fragment float4 paint(V v [[stage_in]], constant View &view [[buffer(1)]], texture2d<float> atlas [[texture(0)]], texture2d<float> now [[texture(1)]], texture2d<float> now_soft [[texture(2)]], texture2d<float> was [[texture(3)]], texture2d<float> was_soft [[texture(4)]], texture2d<float> picture [[texture(5)]], texture2d<float> film [[texture(6)]]) {\n"
 "  constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);\n"
 "  float px = 1.0 / view.scale;\n"
-"  if (v.kind == 2) return over(v.fill, atlas.sample(s, v.uv).r);\n"
-"  if (v.kind == 7) {\n"
+"  uint kind = alone ? only : v.kind;\n"
+"  if (kind == 2) return over(v.fill, atlas.sample(s, v.uv).r);\n"
+"  if (kind == 7) {\n"
 "    if (v.p.w > v.p.z && (v.at.x < v.p.z * view.scale || v.at.x > v.p.w * view.scale)) return float4(0.0);\n"
 "    float4 c = picture.sample(s, v.uv, bias(-0.5));\n"
 "    return float4(c.rgb * v.fill.rgb, c.a * v.p.y) * v.fill.a;\n"
 "  }\n"
-"  if (v.kind == 13) {\n"
+"  if (kind == 13) {\n"
 "    float4 c = picture.sample(s, v.uv, bias(-0.5)), k = mix(v.fill, v.edge, v.local.y / v.half_size.y * 0.5 + 0.5);\n"
 "    return float4(c.rgb * k.rgb, c.a * v.p.z) * k.a;\n"
 "  }\n"
-"  if (v.kind == 8) {\n"
+"  if (kind == 8) {\n"
 "    float d = length(v.local + v.half_size - v.p.xy);\n"
 "    return float4(0.0, 0.0, 0.0, mix(smoothstep(v.p.z, v.p.z * 1.4, d), 1.0, v.p.w));\n"
 "  }\n"
-"  if (v.kind == 9) return over(float4(film.sample(s, filling(v.uv, v.half_size * 2.0, view.film)).rgb * v.fill.rgb, v.fill.a), 1.0);\n"
-"  if (v.kind == 3) {\n"
+"  if (kind == 9) return over(float4(film.sample(s, filling(v.uv, v.half_size * 2.0, view.film)).rgb * v.fill.rgb, v.fill.a), 1.0);\n"
+"  if (kind == 3) {\n"
 "    float2 room = v.half_size * 2.0;\n"
-"    float2 a = filling(v.uv, room, view.now), b = filling(v.uv, room, view.was);\n"
-"    float3 fresh = hazed(now, now_soft, s, a, v.p.y), old = hazed(was, was_soft, s, b, v.p.y);\n"
+"    float3 c = hazed(now, now_soft, s, filling(v.uv, room, view.now), v.p.y);\n"
+"    if (view.fade < 1.0) c = mix(hazed(was, was_soft, s, filling(v.uv, room, view.was), v.p.y), c, view.fade);\n"
 "    float d = box(v.local, v.half_size, v.p.x);\n"
-"    return over(float4(mix(old, fresh, view.fade) * v.fill.rgb, v.fill.a), saturate(0.5 - d / px));\n"
+"    return over(float4(c * v.fill.rgb, v.fill.a), saturate(0.5 - d / px));\n"
 "  }\n"
-"  if (v.kind == 4) {\n"
+"  if (kind == 4) {\n"
 "    float r = v.half_size.x - v.p.z * 0.5;\n"
 "    float turn = fract((precise::atan2(v.local.x, -v.local.y) / 6.2831853) - v.p.x + 1.0);\n"
 "    float d = abs(length(v.local) - r) - v.p.z * 0.5;\n"
 "    float ends = v.p.y >= 1.0 ? 1.0 : saturate(0.5 + min(turn, v.p.y - turn) * 6.2831853 * r / px);\n"
-"    return over(v.fill, saturate(0.5 - d / px) * ends);\n"
+"    return over(mix(v.fill, v.edge, turn), saturate(0.5 - d / px) * ends);\n"
 "  }\n"
-"  if (v.kind == 5) {\n"
+"  if (kind == 5) {\n"
 "    float c = cos(v.p.x), n = sin(v.p.x);\n"
 "    float2 p = float2(c * v.local.x + n * v.local.y, c * v.local.y - n * v.local.x);\n"
 "    float k = v.half_size.x * (1.0 - v.p.w);\n"
@@ -182,21 +187,21 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "    float d = leg(p, float2(k * 0.38, 0.0), float2(-k * 0.3, k * 0.66)) - v.p.y * 0.5;\n"
 "    return over(v.fill, saturate(0.5 - d / max(px, v.p.z)));\n"
 "  }\n"
-"  if (v.kind == 6) return over(mix(v.fill, v.edge, v.p.x > 0.5 ? v.uv.x : v.uv.y), saturate(0.5 - box(v.local, v.half_size, min(v.p.y, min(v.half_size.x, v.half_size.y))) / px));\n"
+"  if (kind == 6) return over(mix(v.fill, v.edge, v.p.x > 0.5 ? v.uv.x : v.uv.y), saturate(0.5 - box(v.local, v.half_size, min(v.p.y, min(v.half_size.x, v.half_size.y))) / px));\n"
 "  float wider = v.half_size.x + abs(v.p.w) * v.half_size.y;\n"
-"  if (v.kind == 10) return over(float4(picture.sample(s, filling(float2((v.local.x - v.p.w * v.local.y) / wider * 0.5 + 0.5, v.uv.y), float2(wider, v.half_size.y), float2(v.p.y, 1.0)), bias(-0.5)).rgb * v.fill.rgb, v.fill.a), saturate(0.5 - box(v.local, v.half_size, v.p.x) / px));\n"
-"  if (v.kind == 12) {\n"
+"  if (kind == 10) return over(float4(picture.sample(s, filling(float2((v.local.x - v.p.w * v.local.y) / wider * 0.5 + 0.5, v.uv.y), float2(wider, v.half_size.y), float2(v.p.y, 1.0)), bias(-0.5)).rgb * v.fill.rgb, v.fill.a), saturate(0.5 - box(v.local, v.half_size, v.p.x) / px));\n"
+"  if (kind == 12) {\n"
 "    float y = clamp(v.local.y / v.half_size.y, -1.0, 1.0);\n"
 "    float f = abs(v.local.x) - v.half_size.x * 1.299 * (1.0 + y) * sqrt((1.0 - y) * 0.5);\n"
 "    return over(mix(v.fill, v.edge, v.uv.y), saturate(0.5 - f / max(fwidth(f), 1e-4)));\n"
 "  }\n"
-"  if (v.kind == 14) {\n"
+"  if (kind == 14) {\n"
 "    float f = max((abs(v.local.x) * 2.0 * v.half_size.y - v.half_size.x * (v.local.y + v.half_size.y)) / length(float2(v.half_size.x, 2.0 * v.half_size.y)), v.local.y - v.half_size.y);\n"
 "    return over(v.fill, saturate(0.5 - f / px) - (v.p.x > 0.0 ? saturate(0.5 - (f + v.p.x) / px) : 0.0));\n"
 "  }\n"
-"  if (v.kind == 15) return gore(v.local, v.p, v.q, v.fill, px);\n"
-"  float d = box(v.local, v.half_size, v.kind == 11 ? 0.0 : min(v.p.x, min(v.half_size.x, v.half_size.y)));\n"
-"  if (v.kind == 11) return over(v.fill, saturate(0.5 - d / px));\n"
+"  if (alone && kind == 15) return gore(v.local, v.p, v.q, v.fill, px);\n"
+"  float d = box(v.local, v.half_size, kind == 11 ? 0.0 : min(v.p.x, min(v.half_size.x, v.half_size.y)));\n"
+"  if (kind == 11) return over(v.fill, saturate(0.5 - d / px));\n"
 "  if (v.p.z > 0.0) { float a = saturate(0.5 - d / (v.p.z * 2.0)); return over(v.fill, a * a * (3.0 - 2.0 * a)); }\n"
 "  float cover = saturate(0.5 - d / px);\n"
 "  if (v.p.y <= 0.0) return over(v.fill, cover);\n"
@@ -234,7 +239,7 @@ typedef struct { uint64_t key; Slot slot; } Kept;
 static struct {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
-    id<MTLRenderPipelineState> paint, carve, settle;
+    id<MTLRenderPipelineState> paint, carve, settle, alone[SHAPES];
     dispatch_semaphore_t flight;
     dispatch_source_t term;
     id<MTLBuffer> buffers[FLIGHT];
@@ -451,7 +456,8 @@ static void forget_glyphs(void) {
 }
 - (void)pace {
     float most = self.window.screen.maximumFramesPerSecond;
-    if (most > 0.0f) g.link.preferredFrameRateRange = CAFrameRateRangeMake(MIN(60.0f, most), most, most);
+    float pace = NSApp.active ? most : MIN(most, 60.0f);
+    if (most > 0.0f) g.link.preferredFrameRateRange = CAFrameRateRangeMake(MIN(60.0f, pace), pace, pace);
     g.screen = most > 0.0f ? most : 60.0;
     bool linked = g.sync == 1 || (!g.sync && g.times == 1);
     g.link.paused = !linked;
@@ -483,6 +489,8 @@ static void forget_glyphs(void) {
     g.flags |= TOUCHED;
     poke();
 }
+- (void)applicationDidBecomeActive:(NSNotification *)n { [g.view pace]; }
+- (void)applicationDidResignActive:(NSNotification *)n { [g.view pace]; }
 - (void)applicationDidChangeScreenParameters:(NSNotification *)n { [g.view pace]; }
 - (void)windowDidChangeScreen:(NSNotification *)n { [g.view pace]; }
 - (BOOL)windowShouldClose:(NSWindow *)w {
@@ -517,10 +525,13 @@ static id<MTLTexture> flat_texture(MTLPixelFormat format, NSUInteger w, NSUInteg
     return [g.device newTextureWithDescriptor:d];
 }
 
-static id<MTLRenderPipelineState> pipeline(id<MTLLibrary> lib, NSString *name, bool colour, bool mask) {
+static id<MTLRenderPipelineState> pipeline(id<MTLLibrary> lib, NSString *name, bool colour, bool mask, uint32_t only) {
+    NSError *error = nil;
+    MTLFunctionConstantValues *fixed = [MTLFunctionConstantValues new];
+    if (only < SHAPES) [fixed setConstantValue:&only type:MTLDataTypeUInt atIndex:0];
     MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
     d.vertexFunction = [lib newFunctionWithName:@"stage"];
-    d.fragmentFunction = [lib newFunctionWithName:name];
+    d.fragmentFunction = [lib newFunctionWithName:name constantValues:fixed error:&error];
     MTLRenderPipelineColorAttachmentDescriptor *c = d.colorAttachments[0], *m = d.colorAttachments[1];
     c.pixelFormat = MTLPixelFormatBGRA8Unorm;
     c.writeMask = colour ? MTLColorWriteMaskAll : MTLColorWriteMaskNone;
@@ -534,10 +545,18 @@ static id<MTLRenderPipelineState> pipeline(id<MTLLibrary> lib, NSString *name, b
         m.rgbBlendOperation = m.alphaBlendOperation = MTLBlendOperationMax;
         m.sourceRGBBlendFactor = m.sourceAlphaBlendFactor = m.destinationRGBBlendFactor = m.destinationAlphaBlendFactor = MTLBlendFactorOne;
     }
-    NSError *error = nil;
     id<MTLRenderPipelineState> p = [g.device newRenderPipelineStateWithDescriptor:d error:&error];
     if (!p) NSLog(@"%@: %@", name, error);
     return p;
+}
+
+static const uint32_t LONE[] = { BOX, COVER, ARC, RAMP, PICTURE, TORCH, FILM, GORE };
+
+static id<MTLRenderPipelineState> pipe_of(const Inst *i, float room) {
+    if (i->kind == CAPSULE) return g.carve;
+    if (i->kind == BODY) return g.settle;
+    bool broad = i->w * (1.0f + i->wider) * i->h * (1.0f + i->taller) > room * BROAD;
+    return (broad || i->kind == GORE) && g.alone[i->kind] ? g.alone[i->kind] : g.paint;
 }
 
 static void clear_atlas(void) {
@@ -557,9 +576,10 @@ static bool prepare(void) {
         NSLog(@"%@", error);
         return false;
     }
-    g.paint = pipeline(lib, @"paint", true, false);
-    g.carve = pipeline(lib, @"carve", false, true);
-    g.settle = pipeline(lib, @"settle", true, true);
+    g.paint = pipeline(lib, @"paint", true, false, SHAPES);
+    g.carve = pipeline(lib, @"carve", false, true, SHAPES);
+    g.settle = pipeline(lib, @"settle", true, true, SHAPES);
+    for (size_t i = 0; i < sizeof LONE / sizeof *LONE; i++) if (!(g.alone[LONE[i]] = pipeline(lib, @"paint", true, false, LONE[i]))) return false;
     g.flight = dispatch_semaphore_create(FLIGHT);
     g.now = g.now_soft = g.was = g.was_soft = flat_texture(MTLPixelFormatBGRA8Unorm, 1, 1, false, MTLTextureUsageShaderRead, MTLStorageModeShared);
     uint32_t dark = 0xFF14141A;
@@ -774,7 +794,7 @@ void bc_frames(uint32_t times, uint32_t most, uint32_t sync) {
 double bc_hertz(void) {
     if (!g.window) return 0.0;
     double rate = g.sync == 2 ? MIN(g.screen * 0.985, MAX(g.screen - 2.0, 1.0)) : g.times ? g.screen * g.times : MAX(g.most, 1);
-    return !g.link.paused || NSApp.active ? rate : MIN(rate, 60.0);
+    return NSApp.active ? rate : MIN(rate, 60.0);
 }
 
 uint32_t bc_wait(void) {
@@ -869,6 +889,10 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         os_unfair_lock_unlock(&g.lock);
         id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
         double age = bc_now() - g.cover_at;
+        if (age > 0.4) {
+            g.was = g.now;
+            g.was_soft = g.now_soft;
+        }
         View view = { { out.width / g.scale, out.height / g.scale }, g.scale, (float)MIN(1.0, age / 0.4), { g.now.width, g.now.height }, { g.was.width, g.was.height }, { g.films[g.film].width, g.films[g.film].height } };
         [enc setVertexBuffer:g.buffers[g.turn] offset:0 atIndex:0];
         [enc setVertexBytes:&view length:sizeof view atIndex:1];
@@ -881,10 +905,10 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         [enc setFragmentTexture:g.now atIndex:5];
         [enc setFragmentTexture:g.films[g.film] atIndex:6];
         for (size_t i = 0; i < n;) {
-            id<MTLRenderPipelineState> pipe = items[i].kind == CAPSULE ? g.carve : items[i].kind == BODY ? g.settle : g.paint;
+            id<MTLRenderPipelineState> pipe = pipe_of(&items[i], view.size[0] * view.size[1]);
             uint32_t shown = shown_in(&items[i]);
             size_t j = i + 1;
-            for (; j < n && (items[j].kind == CAPSULE ? g.carve : items[j].kind == BODY ? g.settle : g.paint) == pipe; j++) {
+            for (; j < n && pipe_of(&items[j], view.size[0] * view.size[1]) == pipe; j++) {
                 uint32_t other = shown_in(&items[j]);
                 if (other == UINT32_MAX) continue;
                 if (shown == UINT32_MAX) shown = other;
